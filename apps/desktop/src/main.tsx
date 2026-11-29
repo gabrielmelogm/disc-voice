@@ -1,7 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { App } from "./App";
-import { TitleBar } from "./components/TitleBar";
+import { TitleBar } from "./shared/TitleBar";
 import { preventDefaultContextMenu } from "./lib/contextMenu";
 import { preventFileNavigation } from "./lib/files";
 import { applyAppearance } from "./lib/theme";

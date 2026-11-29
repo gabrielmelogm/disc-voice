@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import type { AuthSession, Server, User } from "@disc-voice/shared";
-import { AuthScreen } from "./components/AuthScreen";
-import { InvitePage } from "./components/InvitePage";
-import { ServerWorkspace } from "./components/ServerWorkspace";
+import { AuthScreen } from "./features/auth/AuthScreen";
+import { InvitePage } from "./features/auth/InvitePage";
+import { ServerWorkspace } from "./features/workspace/ServerWorkspace";
 import { api, ApiError, clearPendingInvite, message, pendingInvite, sessionToken } from "./lib/api";
 import { completeDiscordRedirect, isDiscordCallback } from "./lib/discordLogin";
 import { completeGoogleRedirect, isGoogleCallback } from "./lib/google";

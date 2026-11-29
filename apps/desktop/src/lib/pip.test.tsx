@@ -16,7 +16,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 
 const { pipScreen, setPipEnabled, usePictureInPicture, pipEnabled } = await import("./pip");
-const { PipView } = await import("../components/PipView");
+const { PipView } = await import("../features/voice/PipView");
 type State = import("./voice").VoiceState;
 
 const user = (id: string, name: string) => ({ id, email: `${id}@example.com`, name });
