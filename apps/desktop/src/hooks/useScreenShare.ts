@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import type { ScreenInfo, ScreenRequest } from "@disc-voice/shared";
-import { errorMessage } from "../lib/audio";
-import { nativeScreen, type ScreenClaim } from "../lib/nativeScreen";
+import { errorMessage } from "@/lib/audio";
+import { nativeScreen, type ScreenClaim } from "@/lib/nativeScreen";
 
 /**
  * - `pending`: still asking the app whether native capture exists.

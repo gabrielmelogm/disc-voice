@@ -1,6 +1,6 @@
 import type { Role, ServerMember } from "@disc-voice/shared";
-import { accessOf, rolesOf, type Access, type MemberBadge } from "../lib/roles";
-import type { ServerRoles } from "../features/servers/ServerRoles";
+import { accessOf, rolesOf, type Access, type MemberBadge } from "@/lib/roles";
+import type { ServerRoles } from "@/features/servers/ServerRoles";
 
 /** @everyone of a test server, with what members can do by default. */
 export const everyone = (permissions = 2 | 8): Role => ({ id: "server", name: "@everyone", color: null, position: 0, permissions, everyone: true });

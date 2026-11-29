@@ -4,12 +4,12 @@ import {
   SignalZero, Video, Volume2, VolumeX, X, ZoomIn, ZoomOut, type LucideIcon,
 } from "lucide-react";
 import type { Channel, User, VoiceParticipant } from "@disc-voice/shared";
-import type { Realtime } from "../../../lib/realtime";
-import { DEFAULT_SCREEN_VOLUME, effectiveVolume, screenLabel, type ScreenFeed, type ScreenVolume, type VideoFeed, type Voice, type VoiceState } from "../../../lib/voice";
-import { NativeFramePreview } from "../NativeFramePreview";
-import { ProfileButton, useUserMenu } from "../../profile/ProfileCard";
-import { TextChannel } from "../../chat/TextChannel";
-import { Avatar, LiveTag } from "../../../shared/ui";
+import type { Realtime } from "@/lib/realtime";
+import { DEFAULT_SCREEN_VOLUME, effectiveVolume, screenLabel, type ScreenFeed, type ScreenVolume, type VideoFeed, type Voice, type VoiceState } from "@/lib/voice";
+import { NativeFramePreview } from "@/features/voice/NativeFramePreview";
+import { ProfileButton, useUserMenu } from "@/features/profile/ProfileCard";
+import { TextChannel } from "@/features/chat/TextChannel";
+import { Avatar, LiveTag } from "@/shared/ui";
 import "./VoiceChannel.css";
 
 export const voiceLabels: Record<VoiceState["status"], string> = {

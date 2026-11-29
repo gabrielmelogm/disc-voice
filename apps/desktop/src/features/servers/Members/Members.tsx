@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Ban, Search, Tags, X } from "lucide-react";
 import type { Activity, Channel, ChosenStatus, PresenceStatus, Server, ServerMember, User } from "@disc-voice/shared";
-import { activityLabel } from "../../../lib/activity";
-import { api, message } from "../../../lib/api";
-import { isOnline, STATUS_LABELS } from "../../../lib/presence";
-import { can, outranksRole, type MemberBadge } from "../../../lib/roles";
-import { ProfileButton, useActivity, useUserMenu } from "../../profile/ProfileCard";
-import { BanDialog, TopRoleBadge, useCanBan, useServerRoles } from "../ServerRoles";
-import { Avatar } from "../../../shared/ui";
+import { activityLabel } from "@/lib/activity";
+import { api, message } from "@/lib/api";
+import { isOnline, STATUS_LABELS } from "@/lib/presence";
+import { can, outranksRole, type MemberBadge } from "@/lib/roles";
+import { ProfileButton, useActivity, useUserMenu } from "@/features/profile/ProfileCard";
+import { BanDialog, TopRoleBadge, useCanBan, useServerRoles } from "@/features/servers/ServerRoles";
+import { Avatar } from "@/shared/ui";
 import "./Members.css";
 
 /** Where each person is in a voice room of the server, by user id. */

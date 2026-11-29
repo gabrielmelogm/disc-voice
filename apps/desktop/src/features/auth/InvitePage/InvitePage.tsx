@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { LinkIcon, LoaderCircle } from "lucide-react";
 import type { Invite, Server, User } from "@disc-voice/shared";
-import { api, message, parseInvite } from "../../../lib/api";
-import { Avatar, BrandMark } from "../../../shared/ui";
+import { api, message, parseInvite } from "@/lib/api";
+import { Avatar, BrandMark } from "@/shared/ui";
 import "./InvitePage.css";
 
 /** Full-page invitation shown after login when the app was opened from an invite link. */

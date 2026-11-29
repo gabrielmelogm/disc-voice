@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, ExternalLink, Hash, Import, RefreshCw, X } from "lucide-react";
 import type { DiscordImport, DiscordServer, Server } from "@disc-voice/shared";
-import { api, message } from "../../../lib/api";
-import { openExternal } from "../../../lib/external";
-import type { Realtime } from "../../../lib/realtime";
-import { Avatar } from "../../../shared/ui";
+import { api, message } from "@/lib/api";
+import { openExternal } from "@/lib/external";
+import type { Realtime } from "@/lib/realtime";
+import { Avatar } from "@/shared/ui";
 import "./DiscordImportDialog.css";
 
 const count = (n: number) => `${n.toLocaleString("pt-BR")} ${n === 1 ? "mensagem" : "mensagens"}`;

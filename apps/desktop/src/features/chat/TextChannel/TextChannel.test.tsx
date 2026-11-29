@@ -3,10 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatMessage, RealtimeEvent } from "@disc-voice/shared";
 import { refreshMessages, TextChannel } from "./TextChannel";
-import { ServerRolesProvider } from "../../servers/ServerRoles";
-import type { Realtime } from "../../../lib/realtime";
-import { api } from "../../../lib/api";
-import { everyone, role, serverRoles } from "../../../test/serverRoles";
+import { ServerRolesProvider } from "@/features/servers/ServerRoles";
+import type { Realtime } from "@/lib/realtime";
+import { api } from "@/lib/api";
+import { everyone, role, serverRoles } from "@/test/serverRoles";
 
 const channel = { id: "channel-1", serverId: "server-1", name: "geral", type: "text" as const };
 const author = { id: "user-1", email: "amigo@example.com", name: "Amigo" };

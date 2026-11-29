@@ -1,8 +1,8 @@
 import { Maximize2, Mic, MicOff, PhoneOff } from "lucide-react";
-import { exitPip } from "../../../lib/pip";
-import type { ScreenFeed, Voice, VoiceState } from "../../../lib/voice";
-import { NativeFramePreview } from "../NativeFramePreview";
-import { StreamVideo } from "../VoiceChannel";
+import { exitPip } from "@/lib/pip";
+import type { ScreenFeed, Voice, VoiceState } from "@/lib/voice";
+import { NativeFramePreview } from "@/features/voice/NativeFramePreview";
+import { StreamVideo } from "@/features/voice/VoiceChannel";
 import "./PipView.css";
 
 const ignoreFrameError = () => {};

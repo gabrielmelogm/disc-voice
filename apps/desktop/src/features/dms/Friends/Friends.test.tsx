@@ -2,9 +2,9 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Friends, User, UserProfile } from "@disc-voice/shared";
-import type { FriendsState } from "../../../hooks/useFriends";
-import { api } from "../../../lib/api";
-import { DirectProfilePanel } from "../DirectMessages";
+import type { FriendsState } from "@/hooks/useFriends";
+import { api } from "@/lib/api";
+import { DirectProfilePanel } from "@/features/dms/DirectMessages";
 import { FriendsPage, friendshipWith } from "./Friends";
 
 const elisa: User = { id: "elisa", email: "elisa@example.com", name: "Elisa Prado", pronouns: "ela/dela", bio: "Gosto de RPG." };

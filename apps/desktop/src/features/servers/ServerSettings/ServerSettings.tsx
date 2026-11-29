@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ImagePlus, Import, Plus, Search, Trash2, X } from "lucide-react";
 import type { Ban, Role, Server, ServerMember } from "@disc-voice/shared";
-import { api, message, type RoleChanges } from "../../../lib/api";
-import { fileProblem, isImage, uploadFile } from "../../../lib/files";
+import { api, message, type RoleChanges } from "@/lib/api";
+import { fileProblem, isImage, uploadFile } from "@/lib/files";
 import {
   can, canChange, colorHex, hasBit, outranksRole, parseColor, PERMISSION_OPTIONS, ROLE_COLORS, toggleBit, type Access,
-} from "../../../lib/roles";
-import { normalize } from "../Members";
-import { RoleChip, useServerRoles } from "../ServerRoles";
-import { Avatar, Switch } from "../../../shared/ui";
+} from "@/lib/roles";
+import { normalize } from "@/features/servers/Members";
+import { RoleChip, useServerRoles } from "@/features/servers/ServerRoles";
+import { Avatar, Switch } from "@/shared/ui";
 import "./ServerSettings.css";
 
 export type ServerSettingsPage = "overview" | "roles" | "bans";

@@ -1,9 +1,9 @@
 import { useCallback, useState } from "react";
 import { MonitorUp, Square } from "lucide-react";
 import type { ScreenSourceKind } from "@disc-voice/shared";
-import type { ScreenShareController } from "../../../hooks/useScreenShare";
-import { nativeScreen } from "../../../lib/nativeScreen";
-import { NativeFramePreview, type FrameStats } from "../NativeFramePreview";
+import type { ScreenShareController } from "@/hooks/useScreenShare";
+import { nativeScreen } from "@/lib/nativeScreen";
+import { NativeFramePreview, type FrameStats } from "@/features/voice/NativeFramePreview";
 import "./ScreenShareTest.css";
 
 export const RESOLUTIONS = [

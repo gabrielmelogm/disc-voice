@@ -4,12 +4,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CloudFile, RealtimeEvent } from "@disc-voice/shared";
 import { clipboardFiles, TextChannel } from "./TextChannel";
 import { FilesDrawer } from "./FilesDrawer";
-import type { Realtime } from "../../lib/realtime";
-import { api } from "../../lib/api";
-import * as files from "../../lib/files";
-import * as external from "../../lib/external";
+import type { Realtime } from "@/lib/realtime";
+import { api } from "@/lib/api";
+import * as files from "@/lib/files";
+import * as external from "@/lib/external";
 
-vi.mock("../../lib/files", async original => ({ ...await original<typeof import("../../lib/files")>(), uploadFile: vi.fn() }));
+vi.mock("@/lib/files", async original => ({ ...await original<typeof import("@/lib/files")>(), uploadFile: vi.fn() }));
 
 const channel = { id: "channel-1", serverId: "server-1", name: "geral", type: "text" as const };
 const realtime = {

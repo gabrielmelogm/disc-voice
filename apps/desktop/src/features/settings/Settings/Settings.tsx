@@ -2,24 +2,24 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Download, ExternalLink, IdCard, KeyRound, Link2, LogOut, Mic, Palette, RefreshCw, Search, Sparkles, Upload, UserRound, X, type LucideIcon } from "lucide-react";
 import type { BannerColor, DiscordStatus, GifChoice, ProfileUpdate, User } from "@disc-voice/shared";
-import { DeviceSettings } from "../DeviceSettings";
+import { DeviceSettings } from "@/features/settings/DeviceSettings";
 import { version as bundledVersion } from "../../../../package.json";
-import { api, message } from "../../../lib/api";
-import { CHANGELOG, releaseDate } from "../../../lib/changelog";
-import { maskEmail } from "../../../lib/display";
-import { openExternal } from "../../../lib/external";
-import type { Realtime } from "../../../lib/realtime";
-import { requestDesktopPermission, useNotificationPrefs } from "../../../lib/notifications";
-import { useTraySupported, useWindowPrefs } from "../../../lib/tray";
-import { useShowCallOnDiscord } from "../../../lib/discordPresence";
-import { lookForUpdates, UPDATE_CHANNELS, useAppVersion, useUpdateChannel, useUpdaterSupported, useUpdateState } from "../../../lib/updater";
+import { api, message } from "@/lib/api";
+import { CHANGELOG, releaseDate } from "@/lib/changelog";
+import { maskEmail } from "@/lib/display";
+import { openExternal } from "@/lib/external";
+import type { Realtime } from "@/lib/realtime";
+import { requestDesktopPermission, useNotificationPrefs } from "@/lib/notifications";
+import { useTraySupported, useWindowPrefs } from "@/lib/tray";
+import { useShowCallOnDiscord } from "@/lib/discordPresence";
+import { lookForUpdates, UPDATE_CHANNELS, useAppVersion, useUpdateChannel, useUpdaterSupported, useUpdateState } from "@/lib/updater";
 import {
   addTheme, fetchTheme, MAX_THEME_BYTES, parseTheme, removeTheme, resolveTheme, THEME_EXAMPLE, THEME_TOKENS, ThemeError,
   themeById, themeTemplate, useAppearance, useThemes, type Appearance, type CustomTheme,
-} from "../../../lib/theme";
-import { GifPicker } from "../../chat/GifPicker";
-import { BANNER_COLORS, ProfileBanner, ProfileSummary } from "../../profile/ProfileCard";
-import { Avatar, RadioCards, SoonTag, Switch } from "../../../shared/ui";
+} from "@/lib/theme";
+import { GifPicker } from "@/features/chat/GifPicker";
+import { BANNER_COLORS, ProfileBanner, ProfileSummary } from "@/features/profile/ProfileCard";
+import { Avatar, RadioCards, SoonTag, Switch } from "@/shared/ui";
 import "./Settings.css";
 
 export type SettingsPage = "overview" | "voice" | "profile" | "connections" | "themes" | "whatsnew";

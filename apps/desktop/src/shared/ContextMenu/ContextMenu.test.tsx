@@ -2,16 +2,16 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatMessage, RealtimeEvent, User } from "@disc-voice/shared";
-import { api } from "../../lib/api";
-import * as files from "../../lib/files";
-import { mediaFileName } from "../../lib/files";
-import type { Realtime } from "../../lib/realtime";
-import { serverRoles, everyone } from "../../test/serverRoles";
+import { api } from "@/lib/api";
+import * as files from "@/lib/files";
+import { mediaFileName } from "@/lib/files";
+import type { Realtime } from "@/lib/realtime";
+import { serverRoles, everyone } from "@/test/serverRoles";
 import { menuEntries, menuPosition, SEPARATOR, useContextMenu } from "./ContextMenu";
-import { ImageThumb } from "../../features/chat/MessageContent";
-import { ProfileButton, ProfileCardProvider } from "../../features/profile/ProfileCard";
-import { ServerRolesProvider } from "../../features/servers/ServerRoles";
-import { TextChannel } from "../../features/chat/TextChannel";
+import { ImageThumb } from "@/features/chat/MessageContent";
+import { ProfileButton, ProfileCardProvider } from "@/features/profile/ProfileCard";
+import { ServerRolesProvider } from "@/features/servers/ServerRoles";
+import { TextChannel } from "@/features/chat/TextChannel";
 
 const me: User = { id: "me", email: "me@example.com", name: "Eu" };
 const ana: User = { id: "ana", email: "ana@example.com", name: "Ana Souza" };

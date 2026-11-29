@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, ExternalLink, Import, LoaderCircle } from "lucide-react";
 import type { DiscordGuildOption, Server } from "@disc-voice/shared";
-import { api, message } from "../../../lib/api";
-import { openExternal } from "../../../lib/external";
-import type { Realtime } from "../../../lib/realtime";
-import { Avatar } from "../../../shared/ui";
+import { api, message } from "@/lib/api";
+import { openExternal } from "@/lib/external";
+import type { Realtime } from "@/lib/realtime";
+import { Avatar } from "@/shared/ui";
 import "./DiscordGuildPicker.css";
 
 /** Where the import of one Discord server stands. */

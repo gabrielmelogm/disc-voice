@@ -1,10 +1,10 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { ScreenShareController } from "../../../hooks/useScreenShare";
+import type { ScreenShareController } from "@/hooks/useScreenShare";
 import { ScreenShareTest } from "./ScreenShareTest";
 
-vi.mock("../../../lib/nativeScreen", () => ({
+vi.mock("@/lib/nativeScreen", () => ({
   nativeScreen: { frame: vi.fn(async () => new ArrayBuffer(0)) },
 }));
 

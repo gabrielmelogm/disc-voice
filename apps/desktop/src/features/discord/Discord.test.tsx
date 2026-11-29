@@ -2,13 +2,13 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Activity, ChatMessage, DiscordImport, DiscordServer, DiscordStatus, RealtimeEvent } from "@disc-voice/shared";
-import { api } from "../../lib/api";
-import { activityLabel, withActivity } from "../../lib/activity";
-import type { Realtime } from "../../lib/realtime";
+import { api } from "@/lib/api";
+import { activityLabel, withActivity } from "@/lib/activity";
+import type { Realtime } from "@/lib/realtime";
 import { DiscordImportDialog, importStatus } from "./DiscordImportDialog";
-import { ProfileCardProvider, ProfileSummary } from "../profile/ProfileCard";
-import { presenceHelp, Settings } from "../settings/Settings";
-import { TextChannel } from "../chat/TextChannel";
+import { ProfileCardProvider, ProfileSummary } from "@/features/profile/ProfileCard";
+import { presenceHelp, Settings } from "@/features/settings/Settings";
+import { TextChannel } from "@/features/chat/TextChannel";
 
 function realtime() {
   const listeners = new Set<(event: RealtimeEvent) => void>();

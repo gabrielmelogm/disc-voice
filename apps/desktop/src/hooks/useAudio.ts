@@ -5,7 +5,7 @@ import {
   type AudioDevices,
   type AudioStatus,
 } from "@disc-voice/shared";
-import { errorMessage, nativeAudio, selectDevice } from "../lib/audio";
+import { errorMessage, nativeAudio, selectDevice } from "@/lib/audio";
 
 export function useAudio() {
   const available = nativeAudio.available();

@@ -1,9 +1,9 @@
 import { Headphones, MoreHorizontal, MessageSquareText } from "lucide-react";
 import type { Channel, ChosenStatus, ServerMember, User, VoiceParticipant } from "@disc-voice/shared";
-import type { VoiceState } from "../../../lib/voice";
-import { peopleCount } from "../../../lib/presence";
-import { PeoplePanel, type RoomPresence } from "../../servers/Members";
-import { Avatar, LiveTag, SoonTag } from "../../../shared/ui";
+import type { VoiceState } from "@/lib/voice";
+import { peopleCount } from "@/lib/presence";
+import { PeoplePanel, type RoomPresence } from "@/features/servers/Members";
+import { Avatar, LiveTag, SoonTag } from "@/shared/ui";
 import "./ChannelDetails.css";
 
 export function ChannelHeader({ channel, memberCount }: { channel: Channel; memberCount?: number }) {

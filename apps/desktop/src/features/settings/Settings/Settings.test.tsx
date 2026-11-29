@@ -1,10 +1,10 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { App } from "../../../App";
-import { sessionToken } from "../../../lib/api";
-import { CHANGELOG } from "../../../lib/changelog";
-import { removeTheme, setAppearance, THEME_EXAMPLE, THEME_TOKENS, themeById } from "../../../lib/theme";
+import { App } from "@/App";
+import { sessionToken } from "@/lib/api";
+import { CHANGELOG } from "@/lib/changelog";
+import { removeTheme, setAppearance, THEME_EXAMPLE, THEME_TOKENS, themeById } from "@/lib/theme";
 
 const tauri = vi.hoisted(() => ({ isTauri: vi.fn(() => false), invoke: vi.fn(async (..._args: unknown[]): Promise<unknown> => undefined) }));
 vi.mock("@tauri-apps/api/core", async original => ({ ...await original<object>(), isTauri: tauri.isTauri, invoke: tauri.invoke }));

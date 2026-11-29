@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, Check, ChevronRight, Copy, ExternalLink, LinkIcon, MessageSquareText, PenLine, Plus, Search, Volume2, X } from "lucide-react";
 import type { Channel, DiscordStatus, Invite, Server } from "@disc-voice/shared";
-import { api, message, parseInvite } from "../../../lib/api";
-import { openExternal } from "../../../lib/external";
-import type { Realtime } from "../../../lib/realtime";
-import { DiscordGuildPicker } from "../../discord/DiscordGuildPicker";
-import { Avatar, DiscordMark, SoonTag, Switch } from "../../../shared/ui";
+import { api, message, parseInvite } from "@/lib/api";
+import { openExternal } from "@/lib/external";
+import type { Realtime } from "@/lib/realtime";
+import { DiscordGuildPicker } from "@/features/discord/DiscordGuildPicker";
+import { Avatar, DiscordMark, SoonTag, Switch } from "@/shared/ui";
 import "./ServerDialog.css";
 
 /** Creating a server: choosing how, naming it, or importing it from Discord. */

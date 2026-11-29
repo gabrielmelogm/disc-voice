@@ -2,11 +2,11 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Attachment, Gif, RealtimeEvent } from "@disc-voice/shared";
-import { api, ApiError } from "../../../lib/api";
-import type { Realtime } from "../../../lib/realtime";
+import { api, ApiError } from "@/lib/api";
+import type { Realtime } from "@/lib/realtime";
 import { GifPicker } from "./GifPicker";
-import { Attachments } from "../MessageContent";
-import { TextChannel } from "../TextChannel";
+import { Attachments } from "@/features/chat/MessageContent";
+import { TextChannel } from "@/features/chat/TextChannel";
 
 const gif = (id: string, title: string): Gif => ({
   id, slug: `slug-${id}`, title, width: 320, height: 240,

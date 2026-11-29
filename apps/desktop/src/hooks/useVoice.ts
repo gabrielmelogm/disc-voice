@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
-import type { Realtime } from "../lib/realtime";
-import { Voice } from "../lib/voice";
+import type { Realtime } from "@/lib/realtime";
+import { Voice } from "@/lib/voice";
 
 export function useVoice(realtime: Realtime) {
   const voice = useMemo(() => new Voice(realtime), [realtime]);

@@ -4,12 +4,12 @@ import {
   PhoneOff, Plus, Search, Settings2, Video, VideoOff,
 } from "lucide-react";
 import type { ChosenStatus, Server, User } from "@disc-voice/shared";
-import { CHOSEN_STATUSES, STATUS_LABELS } from "../../../lib/presence";
-import { CAMERA_QUALITIES, screenLabel, type CameraQuality, type Voice, type VoiceState } from "../../../lib/voice";
-import { CallChip } from "../../voice/CallNav";
-import { ScreenShareDialog } from "../../voice/ScreenShareDialog";
-import { UpdateButton } from "../../settings/UpdateDialog";
-import { Avatar, Badge, unreadLabel } from "../../../shared/ui";
+import { CHOSEN_STATUSES, STATUS_LABELS } from "@/lib/presence";
+import { CAMERA_QUALITIES, screenLabel, type CameraQuality, type Voice, type VoiceState } from "@/lib/voice";
+import { CallChip } from "@/features/voice/CallNav";
+import { ScreenShareDialog } from "@/features/voice/ScreenShareDialog";
+import { UpdateButton } from "@/features/settings/UpdateDialog";
+import { Avatar, Badge, unreadLabel } from "@/shared/ui";
 import "./AppBar.css";
 
 /**

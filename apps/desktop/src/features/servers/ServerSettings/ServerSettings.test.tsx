@@ -2,13 +2,13 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Server, ServerMember } from "@disc-voice/shared";
-import { api } from "../../../lib/api";
-import * as files from "../../../lib/files";
+import { api } from "@/lib/api";
+import * as files from "@/lib/files";
 import { ServerSettings } from "./ServerSettings";
-import { ServerRolesProvider } from "../ServerRoles";
-import { everyone, role, serverRoles } from "../../../test/serverRoles";
+import { ServerRolesProvider } from "@/features/servers/ServerRoles";
+import { everyone, role, serverRoles } from "@/test/serverRoles";
 
-vi.mock("../../../lib/files", async original => ({ ...await original<typeof import("../../../lib/files")>(), uploadFile: vi.fn() }));
+vi.mock("@/lib/files", async original => ({ ...await original<typeof import("@/lib/files")>(), uploadFile: vi.fn() }));
 
 const person = (id: string, name: string) => ({ id, email: `${id}@example.com`, name });
 const member = (user: ReturnType<typeof person>, roles: string[], owner = false): ServerMember =>

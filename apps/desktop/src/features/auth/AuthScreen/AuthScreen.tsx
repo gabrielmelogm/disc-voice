@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { LoaderCircle, MicOff } from "lucide-react";
 import type { AuthSession } from "@disc-voice/shared";
-import { api, message } from "../../../lib/api";
-import { signInWithDiscord } from "../../../lib/discordLogin";
-import { signInWithGoogle } from "../../../lib/google";
-import { Avatar, BrandMark, DiscordMark, GoogleMark } from "../../../shared/ui";
+import { api, message } from "@/lib/api";
+import { signInWithDiscord } from "@/lib/discordLogin";
+import { signInWithGoogle } from "@/lib/google";
+import { Avatar, BrandMark, DiscordMark, GoogleMark } from "@/shared/ui";
 import "./AuthScreen.css";
 
 type Provider = "discord" | "google";

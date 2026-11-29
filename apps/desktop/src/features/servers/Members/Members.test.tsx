@@ -2,15 +2,15 @@ import { act, render, renderHook, screen, waitFor, within } from "@testing-libra
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Channel, RealtimeCommand, RealtimeEvent, ServerMember, VoiceParticipant } from "@disc-voice/shared";
-import { useMembers } from "../../../hooks/useMembers";
-import { IDLE_AFTER_MS, usePresenceStatus } from "../../../hooks/usePresenceStatus";
-import { api } from "../../../lib/api";
-import type { Realtime } from "../../../lib/realtime";
-import { ChannelHeader, roomPresence } from "../../workspace/ChannelDetails";
+import { useMembers } from "@/hooks/useMembers";
+import { IDLE_AFTER_MS, usePresenceStatus } from "@/hooks/usePresenceStatus";
+import { api } from "@/lib/api";
+import type { Realtime } from "@/lib/realtime";
+import { ChannelHeader, roomPresence } from "@/features/workspace/ChannelDetails";
 import { activityText, MembersDialog, PeoplePanel } from "./Members";
-import { ProfileCardProvider } from "../../profile/ProfileCard";
-import { ServerRolesProvider } from "../ServerRoles";
-import { everyone, role, serverRoles } from "../../../test/serverRoles";
+import { ProfileCardProvider } from "@/features/profile/ProfileCard";
+import { ServerRolesProvider } from "@/features/servers/ServerRoles";
+import { everyone, role, serverRoles } from "@/test/serverRoles";
 
 const person = (id: string, name: string) => ({ id, email: `${id}@example.com`, name });
 const ana = person("ana", "Ana Lima");

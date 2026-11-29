@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Pause, Play, Search, X } from "lucide-react";
 import type { Gif, GifChoice } from "@disc-voice/shared";
-import { api, ApiError, message } from "../../../lib/api";
-import { motionSrc, useReducedMotion } from "../../../lib/motion";
+import { api, ApiError, message } from "@/lib/api";
+import { motionSrc, useReducedMotion } from "@/lib/motion";
 import "./GifPicker.css";
 
 /** Waits for a pause in typing before searching. */

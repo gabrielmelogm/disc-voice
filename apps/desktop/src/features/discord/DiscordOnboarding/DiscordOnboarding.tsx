@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import type { DiscordAccount, Server, User } from "@disc-voice/shared";
-import { api, message } from "../../../lib/api";
-import type { Realtime } from "../../../lib/realtime";
-import { DiscordGuildPicker } from "../DiscordGuildPicker";
-import { Avatar, DiscordMark, Switch } from "../../../shared/ui";
+import { api, message } from "@/lib/api";
+import type { Realtime } from "@/lib/realtime";
+import { DiscordGuildPicker } from "@/features/discord/DiscordGuildPicker";
+import { Avatar, DiscordMark, Switch } from "@/shared/ui";
 import "./DiscordOnboarding.css";
 
 /**

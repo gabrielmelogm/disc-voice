@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ChosenStatus } from "@disc-voice/shared";
-import type { Realtime } from "../lib/realtime";
+import type { Realtime } from "@/lib/realtime";
 
 const KEY = "discvoice.status";
 /** Without keyboard or pointer use for this long, "online" shows as idle. */

@@ -1,8 +1,11 @@
+import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig(({ mode }) => ({
   plugins: [react()],
+  // "@/..." is src/, so imports read the same from any folder.
+  resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   publicDir: "../../public",
   // Tests (Vitest runs in "test" mode) skip the developer's .env: they call
   // the API at "/api", whatever the local app is pointed to (src/test has no .env).

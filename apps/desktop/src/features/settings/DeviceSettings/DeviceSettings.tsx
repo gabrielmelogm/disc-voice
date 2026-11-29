@@ -3,14 +3,14 @@ import {
   Activity, Camera, Headphones, Mic, Monitor, Play, RefreshCw, ShieldCheck, Square, Volume2,
 } from "lucide-react";
 import { MAX_RECORDING_SECONDS, type AudioDevice } from "@disc-voice/shared";
-import { useAudio } from "../../../hooks/useAudio";
-import { useCamera } from "../../../hooks/useCamera";
-import { useScreenShare } from "../../../hooks/useScreenShare";
-import { NativeCameraPreview } from "../../voice/NativeCameraPreview";
-import { ScreenShareTest } from "../../voice/ScreenShareTest";
-import { Avatar, RadioCards, SoonTag, Switch } from "../../../shared/ui";
-import { usePipEnabled } from "../../../lib/pip";
-import { audioProcessing, saveAudioProcessing, type AudioProcessing } from "../../../lib/voice";
+import { useAudio } from "@/hooks/useAudio";
+import { useCamera } from "@/hooks/useCamera";
+import { useScreenShare } from "@/hooks/useScreenShare";
+import { NativeCameraPreview } from "@/features/voice/NativeCameraPreview";
+import { ScreenShareTest } from "@/features/voice/ScreenShareTest";
+import { Avatar, RadioCards, SoonTag, Switch } from "@/shared/ui";
+import { usePipEnabled } from "@/lib/pip";
+import { audioProcessing, saveAudioProcessing, type AudioProcessing } from "@/lib/voice";
 import "./DeviceSettings.css";
 
 const SEGMENTS = 30;

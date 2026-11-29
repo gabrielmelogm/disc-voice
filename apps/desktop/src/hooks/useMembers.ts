@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ServerMember } from "@disc-voice/shared";
-import { api, message } from "../lib/api";
-import type { Realtime } from "../lib/realtime";
+import { api, message } from "@/lib/api";
+import type { Realtime } from "@/lib/realtime";
 
 /** Adds a member, or replaces them when already listed. */
 function upsert(list: ServerMember[], member: ServerMember) {

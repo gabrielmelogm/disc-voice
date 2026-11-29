@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { pumpFrames } from "../../../lib/frames";
+import { pumpFrames } from "@/lib/frames";
 
 const STATS_INTERVAL_MS = 1000;
 

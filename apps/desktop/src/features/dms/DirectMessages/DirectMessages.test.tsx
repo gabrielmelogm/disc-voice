@@ -2,10 +2,10 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DirectConversation, Server, User } from "@disc-voice/shared";
-import { api } from "../../../lib/api";
-import { ChannelSidebar } from "../../workspace/ChannelSidebar";
+import { api } from "@/lib/api";
+import { ChannelSidebar } from "@/features/workspace/ChannelSidebar";
 import { DirectMessagesSidebar, NewMessageDialog } from "./DirectMessages";
-import type { VoiceState } from "../../../lib/voice";
+import type { VoiceState } from "@/lib/voice";
 
 const elisa: User = { id: "elisa", email: "elisa@example.com", name: "Elisa Prado" };
 const bruno: User = { id: "bruno", email: "bruno@example.com", name: "Bruno" };

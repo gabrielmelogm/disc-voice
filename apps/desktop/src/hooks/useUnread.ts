@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReadState } from "@disc-voice/shared";
-import { api } from "../lib/api";
-import type { Realtime } from "../lib/realtime";
+import { api } from "@/lib/api";
+import type { Realtime } from "@/lib/realtime";
 
 type Reads = Record<string, ReadState>;
 

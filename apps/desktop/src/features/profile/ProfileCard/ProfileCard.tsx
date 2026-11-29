@@ -2,14 +2,14 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { createPortal } from "react-dom";
 import { Ban, Gamepad2, MessageCircle, UserCheck, UserPlus, UserRound, UserX } from "lucide-react";
 import type { Activity, BannerColor, User } from "@disc-voice/shared";
-import type { FriendsState } from "../../../hooks/useFriends";
-import { activityDetail, activityLabel } from "../../../lib/activity";
-import { message } from "../../../lib/api";
-import { motionSrc, useReducedMotion } from "../../../lib/motion";
-import { SEPARATOR, useContextMenu } from "../../../shared/ContextMenu";
-import { friendshipWith } from "../../dms/Friends";
-import { BanDialog, canBanUser, RoleBadges, useCanBan, useServerRoles } from "../../servers/ServerRoles";
-import { Avatar } from "../../../shared/ui";
+import type { FriendsState } from "@/hooks/useFriends";
+import { activityDetail, activityLabel } from "@/lib/activity";
+import { message } from "@/lib/api";
+import { motionSrc, useReducedMotion } from "@/lib/motion";
+import { SEPARATOR, useContextMenu } from "@/shared/ContextMenu";
+import { friendshipWith } from "@/features/dms/Friends";
+import { BanDialog, canBanUser, RoleBadges, useCanBan, useServerRoles } from "@/features/servers/ServerRoles";
+import { Avatar } from "@/shared/ui";
 import "./ProfileCard.css";
 
 const ActivityContext = createContext<Record<string, Activity>>({});

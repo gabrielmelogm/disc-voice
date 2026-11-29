@@ -1,8 +1,8 @@
 import { History, MessageSquareText, Plus, RefreshCw, Settings, UserPlus, Volume2 } from "lucide-react";
 import type { Channel, Server, VoiceParticipant } from "@disc-voice/shared";
-import type { VoiceState } from "../../../lib/voice";
-import { CallBanner } from "../../voice/CallNav";
-import { Avatar, Badge, LiveTag, unreadLabel } from "../../../shared/ui";
+import type { VoiceState } from "@/lib/voice";
+import { CallBanner } from "@/features/voice/CallNav";
+import { Avatar, Badge, LiveTag, unreadLabel } from "@/shared/ui";
 import "./ChannelSidebar.css";
 
 export function ChannelSidebar({ server, channels, channelId, unread = {}, participants, voiceState, callServerName, viewingCall = false, onOpenCall, loading, error, onSelect, onJoin, onCreate, onInvite, onReload, onSettings }: {

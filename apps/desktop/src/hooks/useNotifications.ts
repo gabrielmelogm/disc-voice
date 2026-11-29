@@ -1,9 +1,9 @@
 import { useEffect, useRef } from "react";
 import type { Channel, ChosenStatus, RealtimeEvent, User } from "@disc-voice/shared";
-import { mentionText } from "../lib/mentions";
-import type { Realtime } from "../lib/realtime";
-import type { VoiceState } from "../lib/voice";
-import { notificationPrefs, playNotificationSound, playVoiceConnectSound, showDesktopNotification } from "../lib/notifications";
+import { mentionText } from "@/lib/mentions";
+import type { Realtime } from "@/lib/realtime";
+import type { VoiceState } from "@/lib/voice";
+import { notificationPrefs, playNotificationSound, playVoiceConnectSound, showDesktopNotification } from "@/lib/notifications";
 
 const PREVIEW_LENGTH = 100;
 

@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Clock, MessageCircle, Plus, RefreshCw, Search, UserCheck, UserPlus, Users, X } from "lucide-react";
 import type { DirectConversation, Friendship, PresenceStatus, User, UserProfile } from "@disc-voice/shared";
-import { api, message } from "../../../lib/api";
-import { mentionText } from "../../../lib/mentions";
-import type { Realtime } from "../../../lib/realtime";
-import { bannerColor } from "../../profile/ProfileCard";
-import { RoleBadges } from "../../servers/ServerRoles";
-import { TextChannel } from "../../chat/TextChannel";
-import { Avatar, Badge, unreadLabel } from "../../../shared/ui";
+import { api, message } from "@/lib/api";
+import { mentionText } from "@/lib/mentions";
+import type { Realtime } from "@/lib/realtime";
+import { bannerColor } from "@/features/profile/ProfileCard";
+import { RoleBadges } from "@/features/servers/ServerRoles";
+import { TextChannel } from "@/features/chat/TextChannel";
+import { Avatar, Badge, unreadLabel } from "@/shared/ui";
 import "./DirectMessages.css";
 
 /** One line about the newest message: "Você: Oi!", or "Anexo" for files only. */

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LoaderCircle, MessageSquareText, Search, Volume2 } from "lucide-react";
 import type { ChannelHit, MessageHit, SearchResults, User } from "@disc-voice/shared";
-import { api, message } from "../../../lib/api";
-import { messageTime } from "../../../lib/display";
-import { mentionText } from "../../../lib/mentions";
-import { Avatar } from "../../../shared/ui";
+import { api, message } from "@/lib/api";
+import { messageTime } from "@/lib/display";
+import { mentionText } from "@/lib/mentions";
+import { Avatar } from "@/shared/ui";
 import "./SearchDialog.css";
 
 export type SearchPick =

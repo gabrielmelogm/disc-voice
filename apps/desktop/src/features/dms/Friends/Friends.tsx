@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { Check, MessageCircle, Search, UserMinus, UserPlus, Users, X } from "lucide-react";
 import type { Friendship, User } from "@disc-voice/shared";
-import type { FriendsState } from "../../../hooks/useFriends";
-import { api, message } from "../../../lib/api";
-import { isOnline, STATUS_LABELS } from "../../../lib/presence";
-import { Avatar, Badge } from "../../../shared/ui";
+import type { FriendsState } from "@/hooks/useFriends";
+import { api, message } from "@/lib/api";
+import { isOnline, STATUS_LABELS } from "@/lib/presence";
+import { Avatar, Badge } from "@/shared/ui";
 import "./Friends.css";
 
 type Tab = "online" | "all" | "pending" | "add";

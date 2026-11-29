@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Download, Headphones, LogIn, Plus, Search, X } from "lucide-react";
 import type { Server } from "@disc-voice/shared";
-import { api } from "../../../lib/api";
-import { normalize } from "../Members";
-import { Avatar, Badge, unreadLabel } from "../../../shared/ui";
+import { api } from "@/lib/api";
+import { normalize } from "@/features/servers/Members";
+import { Avatar, Badge, unreadLabel } from "@/shared/ui";
 import "./ServersDialog.css";
 
 /** Avatar colors, in turn down the list ("EN" purple, "CL" green, "DB" yellow, "JS" red…). */

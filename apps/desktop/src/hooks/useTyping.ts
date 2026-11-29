@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { User } from "@disc-voice/shared";
-import type { Realtime } from "../lib/realtime";
+import type { Realtime } from "@/lib/realtime";
 
 /** Without a new announcement for this long, the person stopped typing. */
 export const TYPING_EXPIRY = 6_000;

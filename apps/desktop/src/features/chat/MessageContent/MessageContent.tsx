@@ -1,11 +1,11 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { Download, ExternalLink, FileText, FileX, X } from "lucide-react";
 import type { Attachment, User } from "@disc-voice/shared";
-import { mediaUrl, message } from "../../../lib/api";
-import { openExternal } from "../../../lib/external";
-import { downloadFile, saveMedia } from "../../../lib/files";
-import { useContextMenu } from "../../../shared/ContextMenu";
-import { GifImage } from "../GifPicker";
+import { mediaUrl, message } from "@/lib/api";
+import { openExternal } from "@/lib/external";
+import { downloadFile, saveMedia } from "@/lib/files";
+import { useContextMenu } from "@/shared/ContextMenu";
+import { GifImage } from "@/features/chat/GifPicker";
 import "./MessageContent.css";
 
 /** The right-click menu of an image, GIF or video: "Fazer download". Render `element` next to where `open` is called. */
