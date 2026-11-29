@@ -1,11 +1,11 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { INITIAL_AUDIO_STATUS } from "@disc-voice/shared";
-import { nativeAudio } from "../lib/audio";
+import { nativeAudio } from "@/lib/audio";
 import { useAudio } from "./useAudio";
 
-vi.mock("../lib/audio", async (original) => ({
-  ...await original<typeof import("../lib/audio")>(),
+vi.mock("@/lib/audio", async (original) => ({
+  ...await original<typeof import("@/lib/audio")>(),
   nativeAudio: { available: vi.fn(), devices: vi.fn(), status: vi.fn(), action: vi.fn() },
 }));
 

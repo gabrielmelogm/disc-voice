@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { Realtime } from "../lib/realtime";
+import { Realtime } from "@/lib/realtime";
 
 export function useRealtime(serverId: string | null) {
   const [client] = useState(() => new Realtime());

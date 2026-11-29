@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Channel, ChatMessage, ChosenStatus, RealtimeEvent, User, VoiceParticipant } from "@disc-voice/shared";
-import type { Realtime } from "../lib/realtime";
+import type { Realtime } from "@/lib/realtime";
 import { useNotifications } from "./useNotifications";
 
 const lib = vi.hoisted(() => ({
@@ -10,7 +10,7 @@ const lib = vi.hoisted(() => ({
   playVoiceConnectSound: vi.fn(),
   showDesktopNotification: vi.fn(async () => {}),
 }));
-vi.mock("../lib/notifications", () => ({
+vi.mock("@/lib/notifications", () => ({
   notificationPrefs: () => lib.prefs,
   playNotificationSound: lib.playNotificationSound,
   playVoiceConnectSound: lib.playVoiceConnectSound,

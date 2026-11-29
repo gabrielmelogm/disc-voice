@@ -1,0 +1,18 @@
+.search-dialog { width: min(640px, calc(100vw - 32px)); max-height: min(640px, calc(100vh - 64px)); margin-top: 10vh; padding: 0; overflow: hidden; border: 0; border-radius: var(--radius-xl); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-md); }
+.search-dialog::backdrop { background: rgba(10, 8, 14, .5); }
+.search-dialog[open] { display: flex; flex-direction: column; }
+.search-dialog :global(.search-field) { padding: 16px; border-bottom: 1px solid var(--line); }
+.search-dialog :global(.search-field) svg { left: 30px; }
+.search-dialog kbd { position: absolute; right: 30px; padding: 2px 6px; border-radius: var(--radius-sm); background: var(--surface-sunken); color: var(--ink-subtle); font-family: var(--font-mono); font-size: 11px; }
+.search-results { display: flex; flex-direction: column; gap: 4px; padding: 8px; overflow-y: auto; }
+.search-results h3 { padding: 10px 8px 4px; }
+.search-results [role="option"] { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 8px; border: 0; border-radius: var(--radius-md); background: none; color: var(--ink); text-align: left; }
+.search-results [role="option"][aria-selected="true"] { background: var(--fill); }
+.search-results [role="option"] > div { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.search-results [role="option"] strong { font-weight: 600; }
+.search-results [role="option"] small { color: var(--ink-subtle); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-results .result-snippet { color: var(--ink-muted); font-size: 13px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.search-results mark { background: var(--brand-soft); color: var(--brand-text); font-weight: 700; border-radius: 2px; }
+.search-icon { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: var(--radius-md); background: var(--surface-sunken); color: var(--ink-muted); }
+.search-status { padding: 24px 16px; color: var(--ink-muted); text-align: center; }
+.search-more { align-self: center; margin: 8px 0; }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Role } from "@disc-voice/shared";
-import { api } from "../lib/api";
-import type { Realtime } from "../lib/realtime";
+import { api } from "@/lib/api";
+import type { Realtime } from "@/lib/realtime";
 
 /**
  * The roles of a server, highest first (@everyone last). Loaded on each

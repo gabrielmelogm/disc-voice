@@ -1,0 +1,61 @@
+/* Buttons and form controls. */
+
+.button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 16px; border: 0; border-radius: var(--radius-md); font-weight: 700; font-size: 14px; white-space: nowrap; transition: background-color .15s, color .15s; }
+.button:disabled { opacity: .5; }
+.button.small { min-height: 32px; padding: 0 12px; font-size: 13px; border-radius: var(--radius-sm); }
+.button.large { min-height: 48px; padding: 0 20px; font-size: 15px; border-radius: var(--radius-lg); }
+.button.full { width: 100%; }
+.button.primary { background: var(--brand); color: var(--on-brand); }
+.button.primary:hover:not(:disabled) { background: var(--brand-hover); }
+.button.secondary { background: var(--fill); color: var(--ink); }
+.button.secondary:hover:not(:disabled) { background: var(--fill-hover); }
+.button.soft { background: var(--brand-soft); color: var(--brand-text); }
+.button.soft:hover:not(:disabled) { filter: brightness(.97); }
+.button.danger { background: var(--danger); color: var(--on-danger); }
+.button.danger:hover:not(:disabled) { background: var(--danger-hover); }
+.button.on-dark { background: #fff; color: #17141f; }
+.button-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.link-button { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: var(--brand-text); font-weight: 700; text-decoration: none; }
+.link-button:hover:not(:disabled) { text-decoration: underline; }
+.link-button:disabled { opacity: .5; }
+.link-button.subtle { color: var(--ink-muted); font-weight: 600; }
+.icon-button { display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--radius-full); background: transparent; color: var(--ink-muted); }
+.icon-button:hover:not(:disabled) { background: var(--fill); color: var(--ink); }
+.icon-button:disabled { opacity: .45; }
+.icon-button.small { width: 28px; height: 28px; }
+.icon-button.on-dark { color: var(--on-video-muted); }
+.icon-button.on-dark:hover { background: rgba(255,255,255,.1); color: var(--on-video); }
+.close-button { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border: 0; border-radius: var(--radius-full); background: var(--fill); color: var(--ink); }
+.close-button:hover { background: var(--fill-hover); }
+
+.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.field > label, .field-label { display: flex; align-items: center; gap: 8px; color: var(--ink-muted); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.field small, .field-help { color: var(--ink-subtle); font-size: 12px; }
+.field.narrow { max-width: 360px; }
+.field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; }
+.stack-form { display: flex; flex-direction: column; gap: 16px; }
+.inline-form { display: flex; gap: 8px; }
+.inline-form input { flex: 1; }
+.checkbox-label { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-muted); font-size: 13px; }
+.divider { display: flex; align-items: center; gap: 12px; color: var(--ink-muted); font-size: 12px; font-weight: 600; }
+.divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.search-field { position: relative; display: flex; align-items: center; }
+.search-field svg { position: absolute; left: 14px; color: var(--ink-subtle); pointer-events: none; }
+.search-field input.search-input { padding-left: 40px; }
+/* Discord's own blurple, the same in both themes. */
+.button.discord-button { background: #5865f2; color: #ffffff; }
+.button.discord-button:hover:not(:disabled) { background: #4752c4; }
+@media (max-width: 720px) {
+  .field-grid { grid-template-columns: 1fr; }
+}
+
+.field-error { color: var(--danger-text) !important; font-weight: 600; }
+.field-success { color: var(--success-text); font-size: 13px; font-weight: 600; }
+.search-field.compact svg { left: 12px; }
+.search-field.compact input.search-input { min-height: 36px; padding-left: 34px; font-size: 13px; }
+.icon-button.active { background: var(--brand-soft); color: var(--brand-text); }
+.icon-button.danger:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger-text); }
+.button.danger-soft { background: var(--danger-soft); color: var(--danger-text); }
+.button.danger-soft:hover:not(:disabled) { background: var(--danger); color: var(--on-danger); }
+.button.on-video { background: var(--video-surface); color: var(--on-video); }
+.button.on-video:hover:not(:disabled) { filter: brightness(1.15); }

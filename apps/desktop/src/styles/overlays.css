@@ -1,0 +1,29 @@
+/* Dialogs and popover menus. */
+
+.menu-anchor { position: relative; display: flex; }
+.popover-menu { position: absolute; left: 0; bottom: calc(100% + 12px); z-index: 10; display: flex; flex-direction: column; gap: 2px; width: 280px; max-height: 60vh; padding: 8px; overflow-y: auto; border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: var(--shadow-md), 0 0 0 1px var(--line); }
+.popover-menu button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 8px; border: 0; border-radius: var(--radius-md); background: none; color: var(--ink); font-weight: 600; text-align: left; }
+.popover-menu button span:not(.avatar):not(.menu-icon):not(.call-mark-host):not(.call-mark):not(.call-tag):not(.call-tag-dot) { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.popover-menu button:hover { background: var(--fill); }
+.popover-menu button > svg:last-child:not(:first-child) { color: var(--brand-text); }
+.menu-label { padding: 6px 8px 4px; color: var(--ink-muted); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.menu-empty { padding: 6px 8px; color: var(--ink-muted); font-size: 13px; }
+.menu-icon { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: var(--radius-full); background: var(--fill); color: var(--ink-muted); }
+
+.action-dialog { width: min(480px, calc(100vw - 32px)); padding: 24px; border: 0; border-radius: var(--radius-xl); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-md); }
+.action-dialog::backdrop { background: rgba(10, 8, 14, .5); }
+.action-dialog[open] { display: flex; flex-direction: column; gap: 16px; }
+.dialog-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.dialog-heading h2 { font-size: 22px; font-weight: 800; letter-spacing: -.01em; }
+.dialog-fieldset { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; border: 0; }
+.dialog-fieldset legend { margin-bottom: 8px; padding: 0; font-size: 13px; font-weight: 700; color: var(--ink-muted); }
+.choice-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; line-height: 1.2; }
+.choice-text strong { font-size: 15px; font-variant-numeric: tabular-nums; }
+.choice-text small { font-size: 12px; font-weight: 500; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.dialog-empty { color: var(--ink-muted); font-size: 13px; }
+
+.popover-menu.align-end { left: auto; right: 0; }
+.popover-menu button .menu-text { display: flex; flex-direction: column; white-space: normal; }
+.popover-menu button .menu-text small { color: var(--ink-subtle); font-size: 12px; font-weight: 500; white-space: normal; }
+.popover-menu button span.presence-dot, .presence-dot { flex: none; display: block; width: 12px; height: 12px; border-radius: 50%; background: var(--presence, var(--offline)); }

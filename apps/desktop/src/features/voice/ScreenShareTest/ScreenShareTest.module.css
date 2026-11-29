@@ -1,0 +1,6 @@
+.screen-stage { aspect-ratio: 16 / 9; }
+.screen-stage svg { color: var(--on-video-muted); }
+.screen-details { display: grid; gap: 6px; margin: 0; font-size: 13px; }
+.screen-details div { display: flex; justify-content: space-between; gap: 10px; }
+.screen-details dt { color: var(--ink-muted); }
+.screen-details dd { text-align: right; }

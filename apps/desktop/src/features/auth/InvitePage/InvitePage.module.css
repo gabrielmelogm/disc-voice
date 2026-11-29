@@ -1,0 +1,11 @@
+.invite-page { display: flex; flex-direction: column; min-height: 100%; padding: 32px 40px; background: var(--surface-sunken); }
+.invite-card { display: flex; flex-direction: column; align-items: center; gap: 14px; width: 100%; max-width: 440px; margin: auto; padding: 36px 32px 28px; border-radius: var(--radius-xl); background: var(--surface); box-shadow: var(--shadow-md); text-align: center; }
+.invite-card h1 { font-size: 30px; }
+.invite-card :global(.button) { margin-top: 8px; }
+.invite-from { color: var(--ink-muted); font-size: 14px; }
+.invite-account { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-muted); font-size: 13px; }
+.invite-loading { display: inline-flex; align-items: center; gap: 10px; color: var(--ink-muted); }
+.invite-broken { display: grid; place-items: center; width: 64px; height: 64px; border-radius: var(--radius-lg); background: var(--danger-soft); color: var(--danger-text); }
+@media (max-width: 720px) {
+  .invite-page { padding: 24px 16px; }
+}

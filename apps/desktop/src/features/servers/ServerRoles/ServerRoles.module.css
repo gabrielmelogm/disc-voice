@@ -1,0 +1,8 @@
+.role-badge { display: inline-flex; flex: none; align-items: center; gap: 3px; height: 18px; padding: 0 6px; border-radius: var(--radius-sm); background: var(--brand-soft); color: var(--brand-text) !important; font-size: 11px !important; font-weight: 700; line-height: 1; white-space: nowrap; }
+.role-badge:global(.role-moderator) { background: var(--success-soft); color: var(--success-text) !important; }
+/* Server roles, moderation and settings (#95). */
+.role-badge.role-owner { background: var(--warning-soft); color: var(--warning-text) !important; }
+.role-badge.role-chip { gap: 5px; max-width: 160px; background: var(--fill); color: var(--ink-muted) !important; }
+.role-badge.role-chip { overflow: hidden; text-overflow: ellipsis; }
+.role-dot { flex: none; width: 8px; height: 8px; border-radius: var(--radius-full); background: var(--ink-subtle); }
+:global(.role-badges) { display: flex; flex-wrap: wrap; gap: 6px; }

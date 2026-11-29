@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import type { Activity } from "@disc-voice/shared";
-import { api } from "../lib/api";
-import { withActivity } from "../lib/activity";
-import type { Realtime } from "../lib/realtime";
+import { api } from "@/lib/api";
+import { withActivity } from "@/lib/activity";
+import type { Realtime } from "@/lib/realtime";
 
 /**
  * What the people the user can see are doing, by user id. Loaded on each

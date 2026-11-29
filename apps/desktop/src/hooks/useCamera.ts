@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
-import { CameraSession, cameraError } from "../lib/camera";
-import { errorMessage, selectDevice } from "../lib/audio";
-import { nativeCamera, type CameraClaim } from "../lib/nativeCamera";
+import { CameraSession, cameraError } from "@/lib/camera";
+import { errorMessage, selectDevice } from "@/lib/audio";
+import { nativeCamera, type CameraClaim } from "@/lib/nativeCamera";
 
 export interface CameraOption {
   deviceId: string;

@@ -1,0 +1,16 @@
+/* Voice & video settings */
+.device-settings { display: flex; flex-direction: column; gap: 36px; }
+.test-box { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 2px solid transparent; border-radius: var(--radius-lg); background: var(--surface-sunken); }
+.test-box.is-active { border-color: var(--brand-soft); }
+.test-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.test-caption { display: flex; justify-content: space-between; gap: 12px; color: var(--ink-muted); font-size: 12px; }
+.segment-meter { display: grid; grid-template-columns: repeat(30, 1fr); gap: 4px; flex: 1; min-width: 200px; height: 16px; }
+.segment-meter span { border-radius: 3px; background: var(--fill); }
+.segment-meter span:global(.on) { background: var(--online); }
+.segment-meter span.hot { background: var(--danger); }
+.inline-range { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 220px; color: var(--ink-muted); font-size: 13px; }
+.inline-range input { flex: 1; }
+.video-resolution { position: absolute; right: 10px; top: 10px; padding: 3px 8px; border-radius: var(--radius-sm); background: var(--video-scrim); color: var(--on-video); font-family: var(--font-mono); font-size: 11px; }
+.settings-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.settings-footer > span { display: inline-flex; align-items: center; gap: 8px; flex: 1; color: var(--ink-muted); font-size: 13px; }
+.privacy-note { display: flex; align-items: center; gap: 6px; margin-top: -24px; color: var(--ink-subtle); font-size: 12px; }
