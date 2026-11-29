@@ -5,7 +5,7 @@ import { api, message } from "@/lib/api";
 import { openExternal } from "@/lib/external";
 import type { Realtime } from "@/lib/realtime";
 import { Avatar } from "@/shared/ui";
-import "./DiscordImportDialog.css";
+import styles from "./DiscordImportDialog.module.css";
 
 const count = (n: number) => `${n.toLocaleString("pt-BR")} ${n === 1 ? "mensagem" : "mensagens"}`;
 
@@ -111,7 +111,7 @@ export function DiscordImportDialog({ server, realtime, onClose, onOpenChannel }
     {error && <p className="inline-error" role="alert">{error}</p>}
     {loading && !view && <p className="muted" role="status">Carregando…</p>}
 
-    {view?.guilds.map(guild => <section key={guild.id} className="discord-guild" aria-label={`Servidor do Discord ${guild.name}`}>
+    {view?.guilds.map(guild => <section key={guild.id} className={styles.discordGuild} aria-label={`Servidor do Discord ${guild.name}`}>
       <header>
         <Avatar name={guild.name} src={guild.icon} size="sm" square />
         <strong>{guild.name}</strong>
@@ -122,15 +122,15 @@ export function DiscordImportDialog({ server, realtime, onClose, onOpenChannel }
       {confirm === guild.id && <p className="field-help">Os canais já importados continuam aqui com as mensagens. Importações em andamento param.</p>}
       {guild.error && <p className="inline-error">{guild.error}</p>}
       {guild.available && !guild.channels.length && <p className="muted">Nenhum canal de texto encontrado.</p>}
-      <ul className="discord-channels">
+      <ul className={styles.discordChannels}>
         {guild.channels.map(channel => {
           const item = channel.import;
           const state = item && importStatus(item);
           return <li key={channel.id}>
-            <div className="discord-channel-name"><Hash size={16} aria-hidden="true" /><span>{channel.name}</span>{channel.category && <small>{channel.category}</small>}
+            <div className={styles.discordChannelName}><Hash size={16} aria-hidden="true" /><span>{channel.name}</span>{channel.category && <small>{channel.category}</small>}
               {!item && channel.readable && channel.target && <small>vai para #{channel.target}</small>}</div>
             {item && state ? <>
-              <small className={`import-status ${state.tone}`} role={state.tone === "error" ? "alert" : undefined}>{state.text}</small>
+              <small className={`${styles.importStatus} ${state.tone}`} role={state.tone === "error" ? "alert" : undefined}>{state.text}</small>
               <div className="button-row">
                 {item.status === "error" && item.phase === "history" && <>
                   <button className="link-button" disabled={!!busy} onClick={() => void act(`retry:${item.channelId}`, async () => { await api.retryDiscord(item.channelId); })}>
@@ -148,19 +148,19 @@ export function DiscordImportDialog({ server, realtime, onClose, onOpenChannel }
                 const created = await api.importDiscord(server.id, guild.id, channel.id);
                 setView(current => current && withImport(current, created));
               })}><Import size={14} />{busy === `import:${channel.id}` ? "Importando…" : "Importar"}</button>
-              : <small className="import-status error" title="Dê ao bot as permissões Ver canal e Ler histórico de mensagens neste canal.">Sem permissão para ler</small>}
+              : <small className={`${styles.importStatus} error`} title="Dê ao bot as permissões Ver canal e Ler histórico de mensagens neste canal.">Sem permissão para ler</small>}
           </li>;
         })}
       </ul>
     </section>)}
 
-    {orphans.length > 0 && <section className="discord-guild" aria-label="Outras importações">
+    {orphans.length > 0 && <section className={styles.discordGuild} aria-label="Outras importações">
       <header><strong>Outras importações</strong></header>
-      <ul className="discord-channels">{orphans.map(item => {
+      <ul className={styles.discordChannels}>{orphans.map(item => {
         const state = importStatus(item);
         return <li key={item.channelId}>
-          <div className="discord-channel-name"><Hash size={16} aria-hidden="true" /><span>{item.discordChannelName}</span></div>
-          <small className={`import-status ${state.tone}`}>{state.text}</small>
+          <div className={styles.discordChannelName}><Hash size={16} aria-hidden="true" /><span>{item.discordChannelName}</span></div>
+          <small className={`${styles.importStatus} ${state.tone}`}>{state.text}</small>
           <button className="link-button" onClick={() => onOpenChannel(item.channelId)}>Abrir</button>
         </li>;
       })}</ul>

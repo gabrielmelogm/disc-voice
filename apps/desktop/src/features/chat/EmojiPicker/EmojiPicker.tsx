@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Clock, Search, X } from "lucide-react";
 import { EMOJI_CATEGORIES, recentEmoji, rememberEmoji, searchEmoji } from "@/lib/emoji";
-import "./EmojiPicker.css";
+import styles from "./EmojiPicker.module.css";
 
 /**
  * Emoji to insert in the composer or react with: search in Portuguese,
@@ -32,15 +32,15 @@ export function EmojiPicker({ onPick, onClose, label = "Escolher um emoji", clas
   }
 
   const results = query.trim() ? searchEmoji(query) : null;
-  const grid = (emojis: string[]) => <div className="emoji-grid">
-    {emojis.map(emoji => <button key={emoji} type="button" className="emoji-cell" aria-label={emoji} title={emoji} onClick={() => pick(emoji)}>{emoji}</button>)}
+  const grid = (emojis: string[]) => <div className={styles.emojiGrid}>
+    {emojis.map(emoji => <button key={emoji} type="button" className={styles.emojiCell} aria-label={emoji} title={emoji} onClick={() => pick(emoji)}>{emoji}</button>)}
   </div>;
   const sections = [
     ...(recent.length ? [{ id: "recent", label: "Usados recentemente", icon: <Clock size={16} aria-hidden="true" />, emojis: recent }] : []),
     ...EMOJI_CATEGORIES.map(category => ({ id: category.id, label: category.label, icon: category.icon, emojis: category.emojis.map(e => e.emoji) })),
   ];
 
-  return <div ref={root} className={`emoji-picker ${className}`} role="dialog" aria-label={label}
+  return <div ref={root} className={`${styles.emojiPicker} ${className}`} role="dialog" aria-label={label}
     onKeyDown={event => {
       if (event.key !== "Escape") return;
       event.preventDefault();
@@ -61,11 +61,11 @@ export function EmojiPicker({ onPick, onClose, label = "Escolher um emoji", clas
       </label>
       <button type="button" className="icon-button" aria-label="Fechar" title="Fechar (Esc)" onClick={onClose}><X size={18} /></button>
     </header>
-    {!results && <nav className="emoji-tabs" aria-label="Categorias de emoji">
-      {sections.map(section => <button key={section.id} type="button" className="emoji-tab" title={section.label} aria-label={section.label}
+    {!results && <nav className={styles.emojiTabs} aria-label="Categorias de emoji">
+      {sections.map(section => <button key={section.id} type="button" className={styles.emojiTab} title={section.label} aria-label={section.label}
         onClick={() => list.current?.querySelector(`[data-section="${section.id}"]`)?.scrollIntoView?.({ block: "start" })}>{section.icon}</button>)}
     </nav>}
-    <div ref={list} className="emoji-results">
+    <div ref={list} className={styles.emojiResults}>
       {results
         ? results.length ? grid(results.map(e => e.emoji)) : <p className="gif-status" role="status">Nenhum emoji encontrado.</p>
         : sections.map(section => <section key={section.id} data-section={section.id} aria-label={section.label}>

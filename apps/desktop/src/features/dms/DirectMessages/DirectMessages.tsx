@@ -8,7 +8,7 @@ import { bannerColor } from "@/features/profile/ProfileCard";
 import { RoleBadges } from "@/features/servers/ServerRoles";
 import { TextChannel } from "@/features/chat/TextChannel";
 import { Avatar, Badge, unreadLabel } from "@/shared/ui";
-import "./DirectMessages.css";
+import styles from "./DirectMessages.module.css";
 
 /** One line about the newest message: "Você: Oi!", or "Anexo" for files only. */
 export function previewText(conversation: DirectConversation, selfId: string) {
@@ -58,7 +58,7 @@ export function DirectMessagesSidebar({ conversations, selectedId, selfId, unrea
       {shown.map(conversation => {
         const selected = conversation.channel.id === selectedId;
         const count = selected ? 0 : unread[conversation.channel.id] || 0;
-        return <button key={conversation.channel.id} className={`channel-item dm-item ${selected ? "selected" : ""} ${count ? "unread" : ""}`}
+        return <button key={conversation.channel.id} className={`channel-item ${styles.dmItem} ${selected ? "selected" : ""} ${count ? "unread" : ""}`}
           aria-pressed={selected} onClick={() => onSelect(conversation)}>
           <Avatar name={conversation.user.name} src={conversation.user.avatar} still={conversation.user.avatarStill} size="sm" status={presence[conversation.user.id]} />
           <span className="dm-text"><span className="dm-name">{conversation.user.name}</span><small className="dm-preview">{previewText(conversation, selfId)}</small></span>
@@ -136,7 +136,7 @@ export function DirectProfilePanel({ user, friendship, status, onAddFriend }: {
   }
 
   const person = profile?.user.id === user.id ? { ...profile.user, ...user } : user;
-  return <aside className="details-panel dm-profile" aria-label={`Perfil de ${user.name}`}>
+  return <aside className={`details-panel ${styles.dmProfile}`} aria-label={`Perfil de ${user.name}`}>
     <div className="profile-preview">
       <div className="profile-banner" style={{ background: bannerColor(person.banner) }} />
       <Avatar name={person.name} src={person.avatar} still={person.avatarStill} size="xl" status={status} className="profile-avatar" />
@@ -147,8 +147,8 @@ export function DirectProfilePanel({ user, friendship, status, onAddFriend }: {
         <p>{new Date(profile.memberSince).toLocaleDateString("pt-BR", { day: "numeric", month: "long", year: "numeric" })}</p></div>}
       {profile && <div className="detail-card"><h3 className="eyebrow">Servidores em comum — {profile.mutualServers.length}</h3>
         {profile.mutualServers.length
-          ? <ul className="mutual-servers">{profile.mutualServers.map(server => <li key={server.id}>
-            <span className="mutual-server-name"><Avatar name={server.name} src={server.icon} size="xs" square />{server.name}</span>
+          ? <ul className={styles.mutualServers}>{profile.mutualServers.map(server => <li key={server.id}>
+            <span className={styles.mutualServerName}><Avatar name={server.name} src={server.icon} size="xs" square />{server.name}</span>
             {/* The person's roles in each shared server. */}
             <RoleBadges badge={{ owner: !!server.owner, roles: server.roles ?? [] }} label={`Cargos de ${person.name} em ${server.name}`} />
           </li>)}</ul>
@@ -156,7 +156,7 @@ export function DirectProfilePanel({ user, friendship, status, onAddFriend }: {
       </div>}
       {error && <p className="inline-error" role="alert">{error}</p>}
       {friendship === "friends" || friendship === "outgoing"
-        ? <p className="friend-state">{friendship === "friends" ? <><UserCheck size={16} />Vocês são amigos</> : <><Clock size={16} />Pedido de amizade enviado</>}</p>
+        ? <p className={styles.friendState}>{friendship === "friends" ? <><UserCheck size={16} />Vocês são amigos</> : <><Clock size={16} />Pedido de amizade enviado</>}</p>
         : <button className="button primary small full" disabled={busy} onClick={() => void add()}><UserPlus size={16} />{ACTIONS[friendship]}</button>}
     </div>
   </aside>;
@@ -212,8 +212,8 @@ export function NewMessageDialog({ selfId, onPick, onClose }: {
     {error && <p className="inline-error" role="alert">{error}</p>}
     {searching && <p className="muted" role="status">Buscando…</p>}
     {!searching && query.trim() && !people.length && !error && <p className="dialog-empty">Ninguém encontrado nos seus servidores.</p>}
-    <ul className="person-list" aria-label="Pessoas">
-      {people.map(person => <li key={person.id}><button className="channel-item dm-item" disabled={busy} onClick={() => void pick(person)}>
+    <ul className={styles.personList} aria-label="Pessoas">
+      {people.map(person => <li key={person.id}><button className={`channel-item ${styles.dmItem}`} disabled={busy} onClick={() => void pick(person)}>
         <Avatar name={person.name} src={person.avatar} still={person.avatarStill} size="sm" /><span>{person.name}</span>
       </button></li>)}
     </ul>

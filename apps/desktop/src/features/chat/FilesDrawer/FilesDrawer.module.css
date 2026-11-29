@@ -11,10 +11,10 @@
 .files-usage span, .files-usage small { color: var(--ink-muted); font-size: 13px; }
 .usage-bar { height: 8px; overflow: hidden; border-radius: var(--radius-full); background: var(--fill); }
 .usage-bar span { display: block; height: 100%; border-radius: inherit; background: var(--brand); }
-.usage-bar.full span { background: var(--danger); }
+.usage-bar:global(.full) span { background: var(--danger); }
 .files-filters { display: flex; gap: 6px; padding: 14px 20px 6px; }
 .files-filters button { min-height: 30px; padding: 0 12px; border: 0; border-radius: var(--radius-full); background: var(--fill); color: var(--ink-muted); font-size: 13px; font-weight: 600; }
-.files-filters button.selected { background: var(--brand-soft); color: var(--brand-text); }
+.files-filters button:global(.selected) { background: var(--brand-soft); color: var(--brand-text); }
 .files-error { margin: 8px 20px 0; }
 .files-status { display: flex; align-items: center; gap: 8px; margin: 16px 20px; color: var(--ink-muted); }
 .files-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 32px 20px; color: var(--ink-subtle); text-align: center; }

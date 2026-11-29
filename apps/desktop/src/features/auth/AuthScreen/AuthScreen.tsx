@@ -5,7 +5,7 @@ import { api, message } from "@/lib/api";
 import { signInWithDiscord } from "@/lib/discordLogin";
 import { signInWithGoogle } from "@/lib/google";
 import { Avatar, BrandMark, DiscordMark, GoogleMark } from "@/shared/ui";
-import "./AuthScreen.css";
+import styles from "./AuthScreen.module.css";
 
 type Provider = "discord" | "google";
 
@@ -54,10 +54,10 @@ export function AuthScreen({ onAuthenticated, hasInvite, notice }: {
 
   const waiting = <><LoaderCircle size={17} className="spin" />Continue no navegador…</>;
 
-  return <main className="auth-page">
-    <section className="auth-panel">
+  return <main className={styles.authPage}>
+    <section className={styles.authPanel}>
       <BrandMark />
-      <div className="auth-form">
+      <div className={styles.authForm}>
         <h1>Boas-vindas ao Disc Voice</h1>
         <p className="lede">{discord
           ? "Entre com o Discord para trazer sua foto, sua atividade e seus servidores, ou use sua conta Google."
@@ -68,22 +68,22 @@ export function AuthScreen({ onAuthenticated, hasInvite, notice }: {
         {discord && <button type="button" className="button primary full large discord-button" disabled={!!busy} onClick={() => void signIn("discord")}>
           {busy === "discord" ? waiting : <><DiscordMark />Continuar com Discord</>}
         </button>}
-        <button type="button" className={`button ${discord ? "secondary" : "primary"} full large google-button`} disabled={!!busy} onClick={() => void signIn("google")}>
+        <button type="button" className={`button ${discord ? "secondary" : "primary"} full large ${styles.googleButton}`} disabled={!!busy} onClick={() => void signIn("google")}>
           {busy === "google" ? waiting : <><GoogleMark />Continuar com Google</>}
         </button>
         {busy && <button type="button" className="link-button" onClick={cancel}>Cancelar</button>}
         {error && <p className="inline-error" role="alert">{error}</p>}
-        <p className="auth-switch">Primeira vez por aqui? Sua conta é criada no primeiro acesso.</p>
+        <p className={styles.authSwitch}>Primeira vez por aqui? Sua conta é criada no primeiro acesso.</p>
       </div>
     </section>
 
-    <section className="auth-showcase" aria-hidden="true">
-      <div className="showcase">
-        <div className="showcase-call">
-          <div className="showcase-tile is-speaking"><Avatar name="Ana Souza" size="xl" /><span className="tile-name">Ana Souza</span></div>
-          <div className="showcase-tile"><Avatar name="Diego Rocha" size="xl" /><span className="tile-name"><MicOff size={13} />Diego Rocha</span></div>
+    <section className={styles.authShowcase} aria-hidden="true">
+      <div className={styles.showcase}>
+        <div className={styles.showcaseCall}>
+          <div className={`${styles.showcaseTile} is-speaking`}><Avatar name="Ana Souza" size="xl" /><span className="tile-name">Ana Souza</span></div>
+          <div className={styles.showcaseTile}><Avatar name="Diego Rocha" size="xl" /><span className="tile-name"><MicOff size={13} />Diego Rocha</span></div>
         </div>
-        <div className="showcase-message">
+        <div className={styles.showcaseMessage}>
           <Avatar name="Carla Mendes" />
           <div><p><strong>Carla Mendes</strong><time>Hoje às 10:04</time></p><p>Bora começar a call em 5 min?</p></div>
         </div>

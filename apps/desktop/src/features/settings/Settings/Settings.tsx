@@ -20,7 +20,7 @@ import {
 import { GifPicker } from "@/features/chat/GifPicker";
 import { BANNER_COLORS, ProfileBanner, ProfileSummary } from "@/features/profile/ProfileCard";
 import { Avatar, RadioCards, SoonTag, Switch } from "@/shared/ui";
-import "./Settings.css";
+import styles from "./Settings.module.css";
 
 export type SettingsPage = "overview" | "voice" | "profile" | "connections" | "themes" | "whatsnew";
 
@@ -71,17 +71,17 @@ export function Settings({ user, page, onPage, onClose, onLogout, leaving, error
   // Each page starts at the top.
   useEffect(() => { main.current?.scrollTo?.(0, 0); }, [page]);
 
-  return <dialog ref={ref} className="settings-dialog" aria-labelledby="settings-title"
+  return <dialog ref={ref} className={styles.settingsDialog} aria-labelledby="settings-title"
     onCancel={event => { event.preventDefault(); onClose(); }}
     onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); onClose(); } }}
     onClick={event => { if (event.target === ref.current) onClose(); }}>
-    <header className="settings-titlebar">
+    <header className={styles.settingsTitlebar}>
       <h2 id="settings-title">Configurações</h2>
       <button className="icon-button" aria-label="Fechar configurações" title="Fechar (Esc)" onClick={onClose}><X size={20} /></button>
     </header>
-    <div className="settings-shell">
-      <nav className="settings-nav" aria-label="Configurações">
-        <div className="search-field settings-search">
+    <div className={styles.settingsShell}>
+      <nav className={styles.settingsNav} aria-label="Configurações">
+        <div className={`search-field ${styles.settingsSearch}`}>
           <Search size={16} />
           <input className="search-input" type="search" aria-label="Buscar nas configurações" placeholder="Buscar" value={filter}
             onChange={event => setFilter(event.target.value)}
@@ -90,15 +90,15 @@ export function Settings({ user, page, onPage, onClose, onLogout, leaving, error
         {visible.map(item => <button key={item.id} className={`settings-link ${page === item.id ? "selected" : ""}`} aria-current={page === item.id ? "page" : undefined} onClick={() => onPage(item.id)}>
           <item.icon size={18} />{item.label}
         </button>)}
-        {!visible.length && <p className="settings-empty">Nada encontrado.</p>}
-        <div className="settings-nav-footer">
+        {!visible.length && <p className={styles.settingsEmpty}>Nada encontrado.</p>}
+        <div className={styles.settingsNavFooter}>
           {error && <p className="inline-error" role="alert">{error}</p>}
           <button className="settings-link danger" disabled={leaving} onClick={onLogout}><LogOut size={18} />{leaving ? "Saindo…" : "Sair da conta"}</button>
         </div>
       </nav>
-      <main ref={main} className="settings-main">
-        <div className="settings-content">
-          <header className="settings-header">
+      <main ref={main} className={styles.settingsMain}>
+        <div className={styles.settingsContent}>
+          <header className={styles.settingsHeader}>
             <h1>{title}</h1>
             {page === "themes" && <p className="lede">Escolha como o Disc Voice aparece. O tema muda só as cores; fontes e tamanhos continuam os mesmos.</p>}
             {page === "connections" && <p className="lede">Vincule outras contas para trazer o que você já faz nelas para o Disc Voice.</p>}
@@ -124,17 +124,17 @@ function Overview({ user, onEditProfile, onThemes }: { user: User; onEditProfile
   const [windowPrefs, setWindowPrefs] = useWindowPrefs();
   const traySupported = useTraySupported();
   return <>
-    <section className="account-card">
+    <section className={styles.accountCard}>
       <ProfileBanner user={user} />
-      <div className="account-identity">
+      <div className={styles.accountIdentity}>
         <Avatar name={user.name} src={user.avatar} still={user.avatarStill} size="xl" status="online" className="profile-avatar" />
         <div><strong>{user.name}</strong><span>{user.email}</span></div>
         <button className="button primary small" onClick={onEditProfile}>Editar perfil</button>
       </div>
-      <dl className="account-fields">
+      <dl className={styles.accountFields}>
         <div><dt>Nome de exibição</dt><dd>{user.name}</dd><button className="button secondary small" onClick={onEditProfile}>Editar</button></div>
         <div><dt>E-mail</dt><dd>{showEmail ? user.email : maskEmail(user.email)}</dd><button className="link-button" onClick={() => setShowEmail(!showEmail)}>{showEmail ? "Ocultar" : "Mostrar"}</button></div>
-        <div className="with-icon"><KeyRound size={20} /><dt>Login</dt><dd>Google</dd><span className="status-chip">Conectada</span></div>
+        <div className={styles.withIcon}><KeyRound size={20} /><dt>Login</dt><dd>Google</dd><span className="status-chip">Conectada</span></div>
       </dl>
     </section>
 
@@ -169,7 +169,7 @@ function Overview({ user, onEditProfile, onThemes }: { user: User; onEditProfile
 
     <Updates />
 
-    <section className="danger-zone">
+    <section className={styles.dangerZone}>
       <div><h2>Excluir conta</h2><p>Suas mensagens ficam, mas seu nome vira “Usuário removido”. Não dá para desfazer.</p></div>
       <button className="button danger" disabled title="Exclusão de conta em breve">Excluir conta</button>
     </section>
@@ -215,13 +215,13 @@ function WhatsNew() {
   return <>{CHANGELOG.map(entry => {
     const current = entry.version === installed;
     const id = `release-${entry.version.replace(/\W/g, "-")}`;
-    return <section key={entry.version} className={`release-card ${current ? "current" : ""}`} aria-labelledby={id}>
-      <div className="section-row">
+    return <section key={entry.version} className={`${styles.releaseCard} ${current ? "current" : ""}`} aria-labelledby={id}>
+      <div className={styles.sectionRow}>
         <h2 id={id} className="settings-section-title">Versão {entry.version}</h2>
         {current && <span className="status-chip brand">Sua versão</span>}
       </div>
       <p className="field-help"><time dateTime={entry.date}>{releaseDate(entry.date)}</time></p>
-      {changeGroups.filter(group => entry[group.key]?.length).map(group => <div key={group.key} className="release-group">
+      {changeGroups.filter(group => entry[group.key]?.length).map(group => <div key={group.key} className={styles.releaseGroup}>
         <h3>{group.title}</h3>
         <ul>{entry[group.key]!.map(change => <li key={change}>{change}</li>)}</ul>
       </div>)}
@@ -295,7 +295,7 @@ function Profile({ user, onUserChange }: { user: User; onUserChange: (user: User
   if (avatarGif) Object.assign(preview, { avatar: avatarGif.url, avatarStill: avatarGif.still, avatarSource: "gif" });
   else if (avatarGif === null && user.avatarSource === "gif") Object.assign(preview, { avatar: null, avatarStill: null, avatarSource: null });
   if (bannerGif !== undefined) Object.assign(preview, { bannerGif: bannerGif?.url ?? null, bannerStill: bannerGif?.still ?? null });
-  return <div className="profile-layout">
+  return <div className={styles.profileLayout}>
     <form className="stack-form" noValidate onSubmit={save} onChange={() => setDone(false)}>
       <div className="field"><label htmlFor="profile-name">Nome de exibição</label>
         <input id="profile-name" maxLength={64} value={name} aria-invalid={!!show("name")} aria-describedby="profile-name-help" onChange={e => setName(e.target.value)} onBlur={() => setTouched(true)} />
@@ -306,7 +306,7 @@ function Profile({ user, onUserChange }: { user: User; onUserChange: (user: User
         {show("pronouns") && <small className="field-error">{errors.pronouns}</small>}
       </div>
       {/* Uploading a photo and the unique username: issue #7. */}
-      <div className="field gif-field"><span className="field-label">Avatar</span>
+      <div className={`field ${styles.gifField}`}><span className="field-label">Avatar</span>
         <div className="button-row">
           <button type="button" className="button primary small" aria-haspopup="dialog" aria-expanded={picking === "avatar"} onPointerDown={keepOpen("avatar")}
             onClick={() => setPicking(picking === "avatar" ? null : "avatar")}>{gifAvatar ? "Trocar GIF" : "Escolher GIF"}</button>
@@ -316,12 +316,12 @@ function Profile({ user, onUserChange }: { user: User; onUserChange: (user: User
           onPick={gif => { setAvatarGif(gif); setPicking(null); setDone(false); }} />}
         <small>Um GIF do Klipy no lugar da foto. Sem ele, fica a foto do Google ou do Discord.</small>
       </div>
-      <fieldset className="field color-field"><legend className="field-label">Cor do banner</legend>
-        <div className="color-swatches">{BANNER_COLORS.map(color => <label key={color.id} title={color.name} style={{ background: color.value }} className={banner === color.id ? "checked" : ""}>
+      <fieldset className={`field ${styles.colorField}`}><legend className="field-label">Cor do banner</legend>
+        <div className={styles.colorSwatches}>{BANNER_COLORS.map(color => <label key={color.id} title={color.name} style={{ background: color.value }} className={banner === color.id ? "checked" : ""}>
           <input type="radio" name="banner" className="sr-only" checked={banner === color.id} onChange={() => setBanner(color.id)} /><span className="sr-only">{color.name}</span>
         </label>)}</div>
       </fieldset>
-      <div className="field gif-field"><span className="field-label">GIF do banner</span>
+      <div className={`field ${styles.gifField}`}><span className="field-label">GIF do banner</span>
         <div className="button-row">
           <button type="button" className="button secondary small" aria-haspopup="dialog" aria-expanded={picking === "banner"} onPointerDown={keepOpen("banner")}
             onClick={() => setPicking(picking === "banner" ? null : "banner")}>{gifBanner ? "Trocar GIF" : "Escolher GIF"}</button>
@@ -333,7 +333,7 @@ function Profile({ user, onUserChange }: { user: User; onUserChange: (user: User
       </div>
       <div className="field"><label htmlFor="profile-bio">Sobre mim</label>
         <textarea id="profile-bio" rows={4} maxLength={190} value={bio} aria-invalid={!!show("bio")} onChange={e => setBio(e.target.value)} />
-        {show("bio") ? <small className="field-error">{errors.bio}</small> : <small className="counter">{[...bio].length}/190</small>}
+        {show("bio") ? <small className="field-error">{errors.bio}</small> : <small className={styles.counter}>{[...bio].length}/190</small>}
       </div>
       {error && <p className="inline-error" role="alert">{error}</p>}
       {done && !changed && <p className="field-success" role="status">Perfil salvo.</p>}
@@ -393,8 +393,8 @@ function Connections({ realtime }: { realtime?: Realtime }) {
   }
 
   const account = status?.account;
-  return <section className="connection-card" aria-labelledby="discord-connection-title">
-    <div className="section-row">
+  return <section className={styles.connectionCard} aria-labelledby="discord-connection-title">
+    <div className={styles.sectionRow}>
       <h2 id="discord-connection-title" className="settings-section-title">Discord</h2>
       {account && <span className="status-chip">Conectada</span>}
     </div>
@@ -465,7 +465,7 @@ function readText(file: File) {
 
 function ThemePreview({ theme }: { theme: CustomTheme }) {
   const colors = resolveTheme(theme.base, theme.colors).colors;
-  return <div className="theme-preview" aria-hidden="true" style={{ background: colors.surface, borderColor: colors.line }}>
+  return <div className={styles.themePreview} aria-hidden="true" style={{ background: colors.surface, borderColor: colors.line }}>
     <span style={{ background: colors["surface-sunken"] }} /><span style={{ background: colors.ink }} /><span style={{ background: colors["ink-muted"] }} /><span style={{ background: colors.brand }} />
   </div>;
 }
@@ -506,13 +506,13 @@ function Themes() {
   }
 
   return <>
-    <section className="import-card" aria-labelledby="import-title">
+    <section className={styles.importCard} aria-labelledby="import-title">
       <h2 id="import-title">Importar tema</h2>
-      <div className={`dropzone ${dragging ? "dragging" : ""}`} aria-busy={busy}
+      <div className={`${styles.dropzone} ${dragging ? styles.dragging : ""}`} aria-busy={busy}
         onDragOver={event => { event.preventDefault(); setDragging(true); }}
         onDragLeave={() => setDragging(false)}
         onDrop={event => { event.preventDefault(); setDragging(false); importFile(event.dataTransfer.files[0]); }}>
-        <span className="dropzone-icon"><Upload size={20} /></span>
+        <span className={styles.dropzoneIcon}><Upload size={20} /></span>
         <strong>Arraste o arquivo do tema para cá</strong>
         <small>Arquivo .json de até 200 KB</small>
         <input ref={picker} type="file" accept=".json,application/json" className="sr-only" tabIndex={-1} aria-label="Arquivo do tema"
@@ -536,15 +536,15 @@ function Themes() {
 
     <section aria-labelledby="your-themes-title">
       <h2 id="your-themes-title" className="settings-section-title">Seus temas</h2>
-      <div className="theme-grid">
-        {builtInThemes.map(theme => <article key={theme.id} className={`theme-card ${appearance === theme.id ? "selected" : ""}`}>
-          <div className={`theme-preview preview-${theme.id}`} aria-hidden="true"><span /><span /><span /><span /></div>
+      <div className={styles.themeGrid}>
+        {builtInThemes.map(theme => <article key={theme.id} className={`${styles.themeCard} ${appearance === theme.id ? "selected" : ""}`}>
+          <div className={`${styles.themePreview} preview-${theme.id}`} aria-hidden="true"><span /><span /><span /><span /></div>
           <strong>{theme.name}</strong><small>{theme.by}</small>
           {appearance === theme.id ? <span className="status-chip brand">Em uso</span> : <button className="button secondary small" aria-label={`Usar tema ${theme.name}`} onClick={() => setAppearance(theme.id)}>Usar</button>}
         </article>)}
         {themes.map(theme => {
           const id = `theme:${theme.id}` as const;
-          return <article key={theme.id} className={`theme-card ${appearance === id ? "selected" : ""}`}>
+          return <article key={theme.id} className={`${styles.themeCard} ${appearance === id ? "selected" : ""}`}>
             <ThemePreview theme={theme} />
             <strong>{theme.name}</strong><small>{[theme.author && `por ${theme.author}`, theme.base === "dark" ? "Base escura" : "Base clara"].filter(Boolean).join(" · ")}</small>
             <div className="button-row">
@@ -557,7 +557,7 @@ function Themes() {
     </section>
 
     <section aria-labelledby="theme-howto-title">
-      <div className="section-row">
+      <div className={styles.sectionRow}>
         <h2 id="theme-howto-title" className="settings-section-title">Como montar um tema</h2>
         <button type="button" className="link-button" onClick={() => void saveTemplate()}><Download size={16} />Baixar modelo</button>
       </div>
@@ -568,7 +568,7 @@ function Themes() {
         O modelo baixado traz todas as cores do tema em uso: mude as que quiser e apague as outras.
         Cores de texto com pouco contraste são ajustadas automaticamente.
       </p>
-      <pre className="code-block"><code>{exampleJson}</code></pre>
+      <pre className={styles.codeBlock}><code>{exampleJson}</code></pre>
       <details className="token-list"><summary>Nomes de cor disponíveis</summary><p>{THEME_TOKENS.map(token => <code key={token}>{token}</code>)}</p></details>
     </section>
   </>;

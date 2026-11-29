@@ -4,7 +4,7 @@ import type { Permission, Role, User } from "@disc-voice/shared";
 import { api, message } from "@/lib/api";
 import { can, colorHex, NO_ACCESS, outranks, type Access, type MemberBadge } from "@/lib/roles";
 import { Avatar } from "@/shared/ui";
-import "./ServerRoles.css";
+import styles from "./ServerRoles.module.css";
 
 /** The open server's roles and what the user may do there; empty outside a server. */
 export interface ServerRoles {
@@ -46,12 +46,12 @@ export function useCanBan(userId: string) {
 }
 
 export function OwnerBadge() {
-  return <span className="role-badge role-owner" title="Dono do servidor"><Crown size={11} aria-hidden="true" />Dono</span>;
+  return <span className={`${styles.roleBadge} ${styles.roleOwner}`} title="Dono do servidor"><Crown size={11} aria-hidden="true" />Dono</span>;
 }
 
 export function RoleChip({ role }: { role: Pick<Role, "name" | "color"> }) {
-  return <span className="role-badge role-chip" title={role.name}>
-    <span className="role-dot" style={role.color !== null ? { background: colorHex(role.color) } : undefined} aria-hidden="true" />{role.name}
+  return <span className={`${styles.roleBadge} ${styles.roleChip}`} title={role.name}>
+    <span className={styles.roleDot} style={role.color !== null ? { background: colorHex(role.color) } : undefined} aria-hidden="true" />{role.name}
   </span>;
 }
 

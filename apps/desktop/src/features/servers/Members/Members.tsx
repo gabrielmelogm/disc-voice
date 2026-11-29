@@ -8,7 +8,7 @@ import { can, outranksRole, type MemberBadge } from "@/lib/roles";
 import { ProfileButton, useActivity, useUserMenu } from "@/features/profile/ProfileCard";
 import { BanDialog, TopRoleBadge, useCanBan, useServerRoles } from "@/features/servers/ServerRoles";
 import { Avatar } from "@/shared/ui";
-import "./Members.css";
+import styles from "./Members.module.css";
 
 /** Where each person is in a voice room of the server, by user id. */
 export type RoomPresence = Record<string, { channel: Channel; screen: boolean }>;
@@ -82,7 +82,7 @@ export function PeoplePanel({ self, selfStatus, members, loading, error, rooms, 
   }
 
   return <section className="detail-card people-card" aria-label="Pessoas">
-    <div className="detail-heading">
+    <div className={styles.detailHeading}>
       <h2 className="eyebrow">Pessoas · {onlineCount} online</h2>
       <button className="icon-button small" aria-label={searching ? "Fechar busca de pessoas" : "Buscar pessoas"} aria-expanded={searching} onClick={toggleSearch}>{searching ? <X size={16} /> : <Search size={16} />}</button>
     </div>
@@ -97,11 +97,11 @@ export function PeoplePanel({ self, selfStatus, members, loading, error, rooms, 
     {!!offline.length && (q
       // While searching, offline matches are listed like everyone else.
       ? <ul className="people-list" aria-label="Pessoas offline">{offline.map(m => <MemberRow key={m.user.id} member={m} selfId={self.id} />)}</ul>
-      : <button type="button" className="offline-group" aria-label={`Ver todas as pessoas (${offline.length} offline)`} onClick={onShowAll}>
-        <span className="offline-label">Offline · {offline.length}</span>
-        <div className="offline-stack" aria-hidden="true">
+      : <button type="button" className={styles.offlineGroup} aria-label={`Ver todas as pessoas (${offline.length} offline)`} onClick={onShowAll}>
+        <span className={styles.offlineLabel}>Offline · {offline.length}</span>
+        <div className={styles.offlineStack} aria-hidden="true">
           {offline.slice(0, OFFLINE_PREVIEW).map(m => <Avatar key={m.user.id} name={m.user.name} src={m.user.avatar} still={m.user.avatarStill} size="sm" />)}
-          {offline.length > OFFLINE_PREVIEW && <span className="avatar avatar-sm more-count">+{offline.length - OFFLINE_PREVIEW}</span>}
+          {offline.length > OFFLINE_PREVIEW && <span className={`avatar avatar-sm ${styles.moreCount}`}>+{offline.length - OFFLINE_PREVIEW}</span>}
         </div>
       </button>)}
     {loading && !members.length && <p className="muted" role="status">Carregando pessoas…</p>}
@@ -148,13 +148,13 @@ export function MembersDialog({ server, self, selfStatus, members, rooms, onClos
 
   const assignable = can(access, "manageRoles") ? roles.filter(role => !role.everyone && outranksRole(access, role.position)) : [];
 
-  return <dialog ref={ref} className="action-dialog members-dialog" aria-labelledby="members-title" onCancel={event => { event.preventDefault(); onClose(); }}>
+  return <dialog ref={ref} className={`action-dialog ${styles.membersDialog}`} aria-labelledby="members-title" onCancel={event => { event.preventDefault(); onClose(); }}>
     <div className="dialog-heading"><h2 id="members-title">Pessoas em {server.name}</h2><button type="button" className="icon-button" aria-label="Fechar" onClick={onClose}><X size={20} /></button></div>
     <div className="search-field"><Search size={16} /><label className="sr-only" htmlFor="members-search">Buscar pessoas</label>
       <input id="members-search" className="search-input" autoFocus placeholder="Buscar pelo nome" value={query} onChange={event => setQuery(event.target.value)} /></div>
     {error && <p className="inline-error" role="alert">{error}</p>}
     {!groups.length && <p className="dialog-empty">Ninguém encontrado com esse nome.</p>}
-    {groups.map(group => <div key={group.id} role="group" aria-label={group.title} className="member-group">
+    {groups.map(group => <div key={group.id} role="group" aria-label={group.title} className={styles.memberGroup}>
       <h3 className="eyebrow">{group.title} · {group.list.length}</h3>
       <ul className="people-list">
         {group.list.map(m => <MemberRow key={m.user.id} member={m} room={rooms[m.user.id]} selfId={self.id}>
@@ -196,12 +196,12 @@ function MemberActions({ server, member, assignable, onBan, onError }: {
   }
 
   if (member.owner || (!assignable.length && !canBan)) return null;
-  return <div className="member-actions" ref={menu}>
+  return <div className={styles.memberActions} ref={menu}>
     {!!assignable.length && <button type="button" className="icon-button small" aria-label={`Cargos de ${member.user.name}`} title="Cargos"
       aria-expanded={open} onClick={() => setOpen(!open)}><Tags size={16} /></button>}
     {canBan && <button type="button" className="icon-button small danger" aria-label={`Banir ${member.user.name}`} title="Banir"
       onClick={() => onBan(member.user)}><Ban size={16} /></button>}
-    {open && <div className="role-menu" role="group" aria-label={`Cargos de ${member.user.name}`}>
+    {open && <div className={styles.roleMenu} role="group" aria-label={`Cargos de ${member.user.name}`}>
       {assignable.map(role => <label key={role.id}>
         <input type="checkbox" checked={member.roles.includes(role.id)} disabled={busy === role.id}
           onChange={event => void toggle(role.id, event.target.checked)} />{role.name}
@@ -215,7 +215,7 @@ function MemberDetails({ member, room, selfId }: { member: ServerMember; room?: 
   const { badges } = useServerRoles();
   const text = activityText(member.status, room, activity, member.user.id === selfId ? "Você" : undefined);
   return <div>
-    <span className="member-name"><strong><ProfileButton user={member.user} /></strong><TopRoleBadge badge={badges[member.user.id]} /></span>
+    <span className={styles.memberName}><strong><ProfileButton user={member.user} /></strong><TopRoleBadge badge={badges[member.user.id]} /></span>
     {text && <small title={text}>{text}</small>}
   </div>;
 }

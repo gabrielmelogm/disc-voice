@@ -10,7 +10,7 @@ import { CallChip } from "@/features/voice/CallNav";
 import { ScreenShareDialog } from "@/features/voice/ScreenShareDialog";
 import { UpdateButton } from "@/features/settings/UpdateDialog";
 import { Avatar, Badge, unreadLabel } from "@/shared/ui";
-import "./AppBar.css";
+import styles from "./AppBar.module.css";
 
 /**
  * Shares the screen in the call. Each time, a dialog asks for the quality,
@@ -67,14 +67,14 @@ export function CameraButton({ voice, state, menuOpen, onMenu, onPicked }: {
   const off = !on && !unavailable;
   // Clicking a dimmed button only looks for the webcam again (and turns it on if it's back).
   const toggle = () => (on ? voice.stopCamera() : void voice.startCamera());
-  return <div className="split-button">
-    <span className="bar-tip-anchor">
+  return <div className={styles.splitButton}>
+    <span className={styles.barTipAnchor}>
       <button className={`bar-button ${off ? "off" : ""} ${unavailable ? "unavailable" : ""}`} aria-label={label} aria-pressed={on}
         aria-disabled={unavailable || undefined} aria-describedby={notice ? "camera-notice" : undefined} title={notice ? undefined : label}
         disabled={!on && state.status !== "connected"} onClick={toggle}>
         {state.camera === "starting" ? <LoaderCircle size={20} className="spin" /> : on ? <Video size={20} /> : <VideoOff size={20} />}
       </button>
-      {notice && <span id="camera-notice" role="tooltip" className="bar-tip">
+      {notice && <span id="camera-notice" role="tooltip" className={styles.barTip}>
         <strong>{notice.title}</strong><span>{notice.hint}</span>
       </span>}
     </span>
@@ -119,7 +119,7 @@ export function MicButton({ voice, state, menuOpen, onMenu, onPicked, onVoiceSet
     <button key={device.deviceId} role="menuitemradio" aria-checked={device.deviceId === current} disabled={disabled} onClick={pick(() => void choose(device.deviceId))}>
       <span>{device.label || `${fallback} ${index + 1}`}</span>{device.deviceId === current && <Check size={16} />}
     </button>;
-  return <div className="split-button">
+  return <div className={styles.splitButton}>
     <button className={`bar-button ${silent ? "off" : ""}`} aria-pressed={state.muted} aria-label={label} title={label} onClick={voice.toggleMute}>
       {silent ? <MicOff size={20} /> : <Mic size={20} />}
     </button>
@@ -214,11 +214,11 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
 
   const pick = (action: () => void) => () => { setMenu(null); action(); };
 
-  return <nav ref={ref} className="app-bar" aria-label="Barra do app">
+  return <nav ref={ref} className={styles.appBar} aria-label="Barra do app">
     <div className="menu-anchor">
-      <button className="server-switch" aria-haspopup="menu" aria-expanded={menu === "servers"} aria-label={`Trocar de servidor. Atual: ${server?.name || "nenhum"}${callServerName ? `. Em chamada em ${callServerName}` : ""}`} title="Trocar de servidor" onClick={() => setMenu(menu === "servers" ? null : "servers")}>
+      <button className={styles.serverSwitch} aria-haspopup="menu" aria-expanded={menu === "servers"} aria-label={`Trocar de servidor. Atual: ${server?.name || "nenhum"}${callServerName ? `. Em chamada em ${callServerName}` : ""}`} title="Trocar de servidor" onClick={() => setMenu(menu === "servers" ? null : "servers")}>
         {server ? <CallMark on={!!server && server.id === callServerId}><Avatar name={server.name} src={server.icon} size="sm" /></CallMark> :<span className="avatar avatar-sm"><Home size={15} /></span>}
-        {mode !== "call" && <span className="server-switch-name">{server?.name || "Início"}</span>}
+        {mode !== "call" && <span className={styles.serverSwitchName}>{server?.name || "Início"}</span>}
         <ChevronUp size={16} />
       </button>
       {menu === "servers" && <div className="popover-menu" role="menu" aria-label="Servidores">
@@ -227,7 +227,7 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
           const here = item.id === callServerId;
           return <button key={item.id} role="menuitem" aria-label={`Abrir servidor ${item.name}${here ? ", em chamada" : ""}`} onClick={pick(() => onSelectServer(item))}>
             <CallMark on={here}><Avatar name={item.name} src={item.icon} size="sm" /></CallMark>
-            {here ? <span className="menu-text"><span>{item.name}</span><small className="call-sub">{voiceState.channel?.name} · você está lá</small></span> : <span>{item.name}</span>}
+            {here ? <span className="menu-text"><span>{item.name}</span><small className={styles.callSub}>{voiceState.channel?.name} · você está lá</small></span> : <span>{item.name}</span>}
             {here && <span className="call-tag"><span className="call-tag-dot" />Em chamada</span>}
             {item.id === server?.id && view === "server" && <Check size={16} />}
           </button>;
@@ -241,33 +241,33 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
     </div>
 
     {mode === "away" && <>
-      <span className="bar-divider" />
+      <span className={styles.barDivider} />
       <CallChip voice={voice} state={voiceState} serverName={callServerName} onOpen={onOpenCall ?? onVoice} />
     </>}
 
     {mode === "call" && <>
-      <span className="bar-divider" />
-      <div role="toolbar" aria-label="Controles da chamada" className="bar-group">
+      <span className={styles.barDivider} />
+      <div role="toolbar" aria-label="Controles da chamada" className={styles.barGroup}>
         <MicButton voice={voice} state={voiceState} menuOpen={menu === "mic"} onMenu={() => setMenu(menu === "mic" ? null : "mic")} onPicked={() => setMenu(null)} onVoiceSettings={onVoiceSettings} />
         <DeafenButton voice={voice} state={voiceState} />
         <CameraButton voice={voice} state={voiceState} menuOpen={menu === "camera"} onMenu={() => setMenu(menu === "camera" ? null : "camera")} onPicked={() => setMenu(null)} />
         <ScreenButton voice={voice} state={voiceState} />
-        <button className="bar-button danger wide" aria-label="Sair da chamada" title="Sair da chamada" onClick={voice.hangUp}><PhoneOff size={20} /></button>
+        <button className={`bar-button danger ${styles.wide}`} aria-label="Sair da chamada" title="Sair da chamada" onClick={voice.hangUp}><PhoneOff size={20} /></button>
       </div>
     </>}
 
-    <span className="bar-divider" />
+    <span className={styles.barDivider} />
     <button className="bar-button" aria-haspopup="dialog" aria-keyshortcuts="Control+K" aria-label="Buscar mensagens, pessoas e canais" title="Buscar (Ctrl+K)" onClick={onSearch}><Search size={20} /></button>
     {onFiles && <button className="bar-button" aria-haspopup="dialog" aria-label="Seus arquivos na nuvem" title="Seus arquivos" onClick={onFiles}><Cloud size={20} /></button>}
     <button className={`bar-button ${view === "dms" ? "current" : ""}`} aria-current={view === "dms" ? "page" : undefined}
       aria-label={dmUnread > 0 ? `Mensagens diretas, ${unreadLabel(dmUnread)}` : "Mensagens diretas"} title="Mensagens diretas" onClick={onDms}>
-      <MessageCircle size={20} />{dmUnread > 0 && <span className="bar-badge"><Badge count={dmUnread} /></span>}
+      <MessageCircle size={20} />{dmUnread > 0 && <span className={styles.barBadge}><Badge count={dmUnread} /></span>}
     </button>
     {!inCall && <button className="bar-button" disabled={!canJoinVoice} aria-label="Ir para a sala de voz" title="Sala de voz" onClick={onVoice}><Headphones size={20} /></button>}
     <UpdateButton inCall={inCall} onLeaveCall={voice.hangUp} />
-    <span className="bar-divider" />
+    <span className={styles.barDivider} />
     <div className="menu-anchor">
-      <button className="bar-avatar" aria-haspopup="menu" aria-expanded={menu === "account"} aria-label="Sua conta e configurações" title={`Sua conta · ${STATUS_LABELS[status]}`}
+      <button className={styles.barAvatar} aria-haspopup="menu" aria-expanded={menu === "account"} aria-label="Sua conta e configurações" title={`Sua conta · ${STATUS_LABELS[status]}`}
         onClick={() => setMenu(menu === "account" ? null : "account")}><Avatar name={user.name} src={user.avatar} still={user.avatarStill} status={status} /></button>
       {menu === "account" && <div className="popover-menu align-end" role="menu" aria-label="Sua conta">
         <span className="menu-label">Status</span>

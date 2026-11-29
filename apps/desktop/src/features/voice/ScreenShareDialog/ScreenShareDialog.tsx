@@ -4,7 +4,7 @@ import {
   SCREEN_FRAME_RATES, SCREEN_QUALITIES, type ScreenFrameRate, type ScreenOptions, type ScreenQuality,
 } from "@/lib/voice";
 import { RadioCards, Switch } from "@/shared/ui";
-import "./ScreenShareDialog.css";
+import styles from "./ScreenShareDialog.module.css";
 
 const FRAME_RATE_HINTS: Record<ScreenFrameRate, string> = {
   30: "textos e slides",
@@ -32,7 +32,7 @@ export function ScreenShareDialog({ initial, onShare, onClose }: {
     return () => dialog?.close();
   }, []);
 
-  return <dialog ref={ref} className="action-dialog screen-share-dialog" aria-labelledby="screen-share-title"
+  return <dialog ref={ref} className={`action-dialog ${styles.screenShareDialog}`} aria-labelledby="screen-share-title"
     onCancel={event => { event.preventDefault(); onClose(); }}>
     <div className="dialog-heading"><h2 id="screen-share-title">Compartilhar tela</h2>
       <button type="button" className="icon-button" aria-label="Fechar" onClick={onClose}><X size={20} /></button></div>

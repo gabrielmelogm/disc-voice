@@ -5,7 +5,7 @@ import { api, message } from "@/lib/api";
 import { openExternal } from "@/lib/external";
 import type { Realtime } from "@/lib/realtime";
 import { Avatar } from "@/shared/ui";
-import "./DiscordGuildPicker.css";
+import styles from "./DiscordGuildPicker.module.css";
 
 /** Where the import of one Discord server stands. */
 type Progress =
@@ -84,7 +84,7 @@ export function DiscordGuildPicker({ realtime, onServer, onOpen }: {
 
   return <div className="stack-form">
     {!guilds.length && <p className="dialog-empty">Você não é dono nem gerencia nenhum servidor do Discord. Só dá para importar servidores em que você tem a permissão Gerenciar Servidor.</p>}
-    {!!guilds.length && <ul className="guild-options" aria-label="Seus servidores do Discord">
+    {!!guilds.length && <ul className={styles.guildOptions} aria-label="Seus servidores do Discord">
       {guilds.map(guild => {
         const state = progress[guild.id];
         const hint = state?.stage === "installing" ? "Adicione o bot no navegador; os canais aparecem sozinhos."
@@ -94,7 +94,7 @@ export function DiscordGuildPicker({ realtime, onServer, onOpen }: {
           : "O bot do Disc Voice será adicionado para ler os canais";
         return <li key={guild.id}>
           <Avatar name={guild.name} src={guild.icon} size="md" square />
-          <span className="guild-option-name"><strong>{guild.name}</strong><small role={state ? "status" : undefined}>{hint}</small></span>
+          <span className={styles.guildOptionName}><strong>{guild.name}</strong><small role={state ? "status" : undefined}>{hint}</small></span>
           {state?.stage === "importing" ? <button className="button secondary small" disabled><LoaderCircle size={15} className="spin" />Importando…</button>
             : state?.stage === "installing" ? <button className="button secondary small" disabled><ExternalLink size={15} />No navegador</button>
             : state?.stage === "done" || guild.importedServerId

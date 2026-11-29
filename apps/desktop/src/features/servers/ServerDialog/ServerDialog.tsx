@@ -6,7 +6,7 @@ import { openExternal } from "@/lib/external";
 import type { Realtime } from "@/lib/realtime";
 import { DiscordGuildPicker } from "@/features/discord/DiscordGuildPicker";
 import { Avatar, DiscordMark, SoonTag, Switch } from "@/shared/ui";
-import "./ServerDialog.css";
+import styles from "./ServerDialog.module.css";
 
 /** Creating a server: choosing how, naming it, or importing it from Discord. */
 export type CreateStep = "choose" | "name" | "discord";
@@ -157,14 +157,14 @@ export function ServerDialog({ mode, onClose, onServer, onChannel, onOpenServer,
       <button className="button secondary full" onClick={onClose}>Concluir</button>
     </div> : mode.kind === "invite" ? null : choosing ? <div className="stack-form">
       <p className="lede">Um lugar para sua comunidade. Comece do zero ou traga um servidor que você já tem no Discord.</p>
-      <div className="create-choices">
-        <button type="button" className="create-choice" onClick={() => setStep("name")}>
-          <span className="create-choice-icon"><PenLine size={20} /></span>
+      <div className={styles.createChoices}>
+        <button type="button" className={styles.createChoice} onClick={() => setStep("name")}>
+          <span className={styles.createChoiceIcon}><PenLine size={20} /></span>
           <span><strong>Criar do zero</strong><small>Você só precisa de um nome.</small></span>
           <ChevronRight size={18} />
         </button>
-        {discord?.enabled !== false && <button type="button" className="create-choice" onClick={() => setStep("discord")}>
-          <span className="create-choice-icon discord"><DiscordMark size={20} /></span>
+        {discord?.enabled !== false && <button type="button" className={styles.createChoice} onClick={() => setStep("discord")}>
+          <span className={`${styles.createChoiceIcon} discord`}><DiscordMark size={20} /></span>
           <span><strong>Importar do Discord</strong><small>Nome, ícone e canais de um servidor que você gerencia.</small></span>
           <ChevronRight size={18} />
         </button>}
@@ -185,7 +185,7 @@ export function ServerDialog({ mode, onClose, onServer, onChannel, onOpenServer,
     </div> : <form onSubmit={submit} className="stack-form">
       {mode.kind === "create" && <button type="button" className="link-button subtle" onClick={() => setStep("choose")}><ArrowLeft size={16} />Voltar</button>}
       <p className="lede">{mode.kind === "create" ? "Dê um nome ao seu servidor para começar." : mode.kind === "channel" ? `Um novo assunto para ${mode.server.name}.` : "Cole o link que você recebeu de um amigo."}</p>
-      {mode.kind === "channel" && <fieldset className="channel-type"><legend className="field-label">Tipo de canal</legend>
+      {mode.kind === "channel" && <fieldset className={styles.channelType}><legend className="field-label">Tipo de canal</legend>
         <label className={channelType === "text" ? "checked" : ""}><input type="radio" name="channel-type" value="text" checked={channelType === "text"} disabled={busy} onChange={() => setChannelType("text")} /><MessageSquareText size={18} />Texto</label>
         <label className={channelType === "voice" ? "checked" : ""}><input type="radio" name="channel-type" value="voice" checked={channelType === "voice"} disabled={busy} onChange={() => setChannelType("voice")} /><Volume2 size={18} />Voz</label>
       </fieldset>}
@@ -196,7 +196,7 @@ export function ServerDialog({ mode, onClose, onServer, onChannel, onOpenServer,
           value={value} onChange={e => { setValue(e.target.value); if (mode.kind === "join") setInvite(null); }} />
         {mode.kind === "channel" && <small>Letras, números, hífens e sublinhados. O nome será salvo em minúsculas.</small>}
       </div>
-      {mode.kind === "join" && invite && <div className="invite-preview"><Avatar name={invite.server.name} src={invite.server.icon} size="lg" square /><div><small>Você foi convidado para</small><strong>{invite.server.name}</strong></div></div>}
+      {mode.kind === "join" && invite && <div className={styles.invitePreview}><Avatar name={invite.server.name} src={invite.server.icon} size="lg" square /><div><small>Você foi convidado para</small><strong>{invite.server.name}</strong></div></div>}
       <button className="button primary full large" disabled={busy || !value.trim()}>{mode.kind === "join" ? null : <Plus size={16} />}{busy ? "Aguarde…" : mode.kind === "create" ? "Criar servidor" : mode.kind === "channel" ? "Criar canal" : invite ? "Aceitar convite" : "Ver convite"}</button>
     </form>}
     {error && <p className="inline-error" role="alert">{error}</p>}

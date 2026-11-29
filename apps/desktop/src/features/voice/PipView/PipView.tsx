@@ -3,7 +3,7 @@ import { exitPip } from "@/lib/pip";
 import type { ScreenFeed, Voice, VoiceState } from "@/lib/voice";
 import { NativeFramePreview } from "@/features/voice/NativeFramePreview";
 import { StreamVideo } from "@/features/voice/VoiceChannel";
-import "./PipView.css";
+import styles from "./PipView.module.css";
 
 const ignoreFrameError = () => {};
 
@@ -18,14 +18,14 @@ export function PipView({ voice, state, screen }: {
   const name = state.participants.find(p => p.peerId === screen.peerId)?.user.name ?? "alguém";
   const label = `Tela de ${name}`;
   const muted = state.muted || state.deafened;
-  return <section className="pip-view" aria-label="Picture-in-picture da chamada">
-    <div className="pip-screen" data-tauri-drag-region>
+  return <section className={styles.pipView} aria-label="Picture-in-picture da chamada">
+    <div className={styles.pipScreen} data-tauri-drag-region>
       {"pull" in screen.feed
         ? <NativeFramePreview active pull={screen.feed.pull} label={label} onError={ignoreFrameError} />
         : <StreamVideo stream={screen.feed} label={label} />}
     </div>
-    <p className="pip-label" data-tauri-drag-region>{label}</p>
-    <div className="pip-controls" role="toolbar" aria-label="Controles da chamada">
+    <p className={styles.pipLabel} data-tauri-drag-region>{label}</p>
+    <div className={styles.pipControls} role="toolbar" aria-label="Controles da chamada">
       <button className={`bar-button ${muted ? "off" : ""}`} aria-pressed={state.muted}
         aria-label={state.muted ? "Ativar microfone" : "Silenciar microfone"} title={state.muted ? "Ativar microfone" : "Silenciar microfone"}
         onClick={voice.toggleMute}>{muted ? <MicOff size={18} /> : <Mic size={18} />}</button>

@@ -37,7 +37,7 @@ import { ServersDialog } from "@/features/servers/ServersDialog";
 import { Settings, type SettingsPage } from "@/features/settings/Settings";
 import { TextChannel } from "@/features/chat/TextChannel";
 import { CallStatus, VoiceChannel, VoiceDevices } from "@/features/voice/VoiceChannel";
-import "./ServerWorkspace.css";
+import styles from "./ServerWorkspace.module.css";
 
 type View = "server" | "dms";
 
@@ -349,7 +349,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
     void messagePerson(person).catch(cause => { setDmError(message(cause)); show("dms"); });
   };
 
-  return <ServerRolesProvider value={view === "server" ? rolesValue : null}><ProfileCardProvider profiles={visibleProfiles} activities={activities} selfId={user.id} onMessage={profileMessage} friends={friends}><div className={`app-shell workspace-shell ${showDetails || showProfile ? "with-details" : ""}`}>
+  return <ServerRolesProvider value={view === "server" ? rolesValue : null}><ProfileCardProvider profiles={visibleProfiles} activities={activities} selfId={user.id} onMessage={profileMessage} friends={friends}><div className={`${styles.appShell} ${styles.workspaceShell} ${showDetails || showProfile ? styles.withDetails : ""}`}>
     {view === "dms" ? <DirectMessagesSidebar conversations={dms.conversations} selectedId={dmId} selfId={user.id} unread={unread.counts} presence={presence}
       friendsOpen={!dmId} requests={friends.incoming.length} loading={dms.loading}
       error={dmError || dms.error} onSelect={next => { setDmError(""); setDmId(next.channel.id); }} onFriends={() => { setDmError(""); setDmId(null); }}
@@ -365,9 +365,9 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
     </aside>}
 
     <div className={`stage ${viewingRoom ? "dark-stage" : ""}`}>
-      {realtime.status !== "connected" && !loading && <p className="connection-banner" role="status"><WifiOff size={15} />{realtime.status === "reconnecting" ? "Reconectando ao servidor…" : "Conectando ao servidor…"}</p>}
-      {notice && <p className="notice-banner" role="status">{notice}<button type="button" className="icon-button small" aria-label="Fechar aviso" onClick={() => setNotice("")}><X size={15} /></button></p>}
-      {error && <div className="workspace-error"><p className="error-banner" role="alert">{error}</p><button className="button secondary" onClick={() => setReload(n => n + 1)} disabled={loading}>Tentar novamente</button></div>}
+      {realtime.status !== "connected" && !loading && <p className={styles.connectionBanner} role="status"><WifiOff size={15} />{realtime.status === "reconnecting" ? "Reconectando ao servidor…" : "Conectando ao servidor…"}</p>}
+      {notice && <p className={styles.noticeBanner} role="status">{notice}<button type="button" className="icon-button small" aria-label="Fechar aviso" onClick={() => setNotice("")}><X size={15} /></button></p>}
+      {error && <div className={styles.workspaceError}><p className="error-banner" role="alert">{error}</p><button className="button secondary" onClick={() => setReload(n => n + 1)} disabled={loading}>Tentar novamente</button></div>}
 
       {view === "dms" ? (dmId
         ? <DirectMessages conversation={conversation} realtime={realtime.client} revision={realtime.revision} self={user}
@@ -387,7 +387,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
           <p>{server.description || "Organize sua comunidade criando uma conversa de texto ou uma sala de voz."}</p>
           {selfAccess && can(selfAccess, "manageChannels") && <button className="button primary" onClick={() => setDialog({ kind: "channel", server })}><Plus size={16} />Criar primeiro canal</button>}
         </div>
-      ) : <div className="empty-state welcome-state">
+      ) : <div className={`empty-state ${styles.welcomeState}`}>
         <span className="eyebrow">Seu próximo encontro começa aqui</span>
         <h1>Um lugar para chamar de seu.</h1>
         <p>Crie um servidor para seus amigos ou entre em uma comunidade com um convite.</p>
@@ -396,7 +396,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
 
       {view === "dms" && inCall && <MiniCall state={voiceState} serverName={callServerName} onOpen={goToVoice} />}
 
-      <div className="bar-dock">
+      <div className={styles.barDock}>
         <CallStatus voice={voice} state={voiceState} serverName={callServerName} onOpen={goToVoice} />
         <AppBar user={user} status={myStatus.status} chosenStatus={myStatus.chosen} onStatus={myStatus.choose} servers={servers} server={server} view={view} voice={voice} voiceState={voiceState}
           viewingCall={viewingCall} onOpenCall={goToVoice} canJoinVoice={voiceChannels.length > 0} dmUnread={unread.dmUnread} onSelectServer={selectServer}

@@ -9,7 +9,7 @@ import {
 import { normalize } from "@/features/servers/Members";
 import { RoleChip, useServerRoles } from "@/features/servers/ServerRoles";
 import { Avatar, Switch } from "@/shared/ui";
-import "./ServerSettings.css";
+import styles from "./ServerSettings.module.css";
 
 export type ServerSettingsPage = "overview" | "roles" | "bans";
 
@@ -47,10 +47,10 @@ export function ServerSettings({ server, members, onClose, onDiscord }: {
   useEffect(() => { if (!pages.length) onClose(); }, [pages.length, onClose]);
   const shown = pages.includes(page) ? page : pages[0];
 
-  return <dialog ref={ref} className="action-dialog server-settings" aria-labelledby="server-settings-title" onCancel={event => { event.preventDefault(); onClose(); }}>
+  return <dialog ref={ref} className={`action-dialog ${styles.serverSettings}`} aria-labelledby="server-settings-title" onCancel={event => { event.preventDefault(); onClose(); }}>
     <div className="dialog-heading"><h2 id="server-settings-title">Configurações de {server.name}</h2>
       <button type="button" className="icon-button" aria-label="Fechar" onClick={onClose}><X size={20} /></button></div>
-    {pages.length > 1 && <div className="settings-tabs" role="tablist" aria-label="Seções">
+    {pages.length > 1 && <div className={styles.settingsTabs} role="tablist" aria-label="Seções">
       {pages.map(item => <button key={item} type="button" role="tab" aria-selected={item === shown} className={item === shown ? "active" : ""}
         onClick={() => setPage(item)}>{PAGE_LABELS[item]}</button>)}
     </div>}
@@ -135,12 +135,12 @@ function Overview({ server, access, onDiscord }: { server: Server; access: Acces
     catch (cause) { setError(message(cause)); setDeleting(false); }
   }
 
-  return <div className="settings-section">
+  return <div className={styles.settingsSection}>
     {editable && <form onSubmit={event => { event.preventDefault(); void save(); }}>
       <div className="field"><span className="field-label" id="server-icon-label">Ícone do servidor</span>
-        <div className="server-icon-field" role="group" aria-labelledby="server-icon-label">
+        <div className={styles.serverIconField} role="group" aria-labelledby="server-icon-label">
           <Avatar name={name.trim() || server.name} src={shownIcon} size="xl" square />
-          <div className="server-icon-actions">
+          <div className={styles.serverIconActions}>
             <input ref={picker} type="file" hidden accept="image/png,image/jpeg,image/gif,image/webp" aria-label="Arquivo do ícone"
               onChange={event => { pickIcon(event.target.files?.[0]); event.target.value = ""; }} />
             <button type="button" className="button secondary small" disabled={busy} onClick={() => picker.current?.click()}><ImagePlus size={16} />Alterar ícone</button>
@@ -160,12 +160,12 @@ function Overview({ server, access, onDiscord }: { server: Server; access: Acces
       </div>
     </form>}
     {error && <p className="inline-error" role="alert">{error}</p>}
-    {access.owner && onDiscord && <section className="server-import" aria-labelledby="import-title">
+    {access.owner && onDiscord && <section className={styles.serverImport} aria-labelledby="import-title">
       <h3 id="import-title">Importar do Discord</h3>
       <p className="muted">Traz canais e mensagens de um servidor do Discord que você gerencia para este servidor.</p>
       <button type="button" className="button secondary" onClick={onDiscord}><Import size={16} />Importar do Discord</button>
     </section>}
-    {access.owner && <section className="server-danger" aria-labelledby="danger-title">
+    {access.owner && <section className={styles.serverDanger} aria-labelledby="danger-title">
       <h3 id="danger-title">Excluir servidor</h3>
       <p className="muted">Apaga o servidor para todo mundo, com canais, mensagens, cargos e convites. Não dá para desfazer.</p>
       {confirming ? <form onSubmit={event => { event.preventDefault(); void remove(); }}>
@@ -214,16 +214,16 @@ function Roles({ server, members, access }: { server: Server; members: ServerMem
     return !!other && outranksRole(access, role.position) && outranksRole(access, other.position);
   };
 
-  return <div className="roles-settings">
-    <div className="roles-list">
+  return <div className={styles.rolesSettings}>
+    <div className={styles.rolesList}>
       <button type="button" className="button primary small full" disabled={busy} onClick={() => void create()}><Plus size={16} />Criar cargo</button>
       <p className="field-help">Cargos de cima vêm antes na lista de pessoas e mandam nos de baixo.</p>
       <ul aria-label="Cargos do servidor">
         {roles.map(role => <li key={role.id} className={role.id === selected?.id ? "selected" : ""}>
-          <button type="button" className="role-pick" aria-pressed={role.id === selected?.id} onClick={() => setSelectedId(role.id)}>
+          <button type="button" className={styles.rolePick} aria-pressed={role.id === selected?.id} onClick={() => setSelectedId(role.id)}>
             <RoleChip role={role} /><small>{role.everyone ? "Todos" : `${members.filter(m => m.roles.includes(role.id)).length}`}</small>
           </button>
-          {!role.everyone && <span className="role-order">
+          {!role.everyone && <span className={styles.roleOrder}>
             <button type="button" className="icon-button small" aria-label={`Subir ${role.name}`} disabled={!movable(role, -1)} onClick={() => void move(role, -1)}><ArrowUp size={14} /></button>
             <button type="button" className="icon-button small" aria-label={`Descer ${role.name}`} disabled={!movable(role, 1)} onClick={() => void move(role, 1)}><ArrowDown size={14} /></button>
           </span>}
@@ -286,28 +286,28 @@ function RoleEditor({ server, role, members, access, onDeleted }: {
     ...(!role.everyone ? [{ id: "members" as const, label: `Gerenciar membros (${holders.length})` }] : []),
   ];
 
-  return <section className="role-editor" aria-label={`Editar ${role.name}`}>
-    <div className="settings-tabs" role="tablist" aria-label={`Seções de ${role.name}`}>
+  return <section className={styles.roleEditor} aria-label={`Editar ${role.name}`}>
+    <div className={styles.settingsTabs} role="tablist" aria-label={`Seções de ${role.name}`}>
       {tabs.map(item => <button key={item.id} type="button" role="tab" aria-selected={tab === item.id} className={tab === item.id ? "active" : ""}
         onClick={() => setTab(item.id)}>{item.label}</button>)}
     </div>
     {!editable && <p className="field-help">Você só pode editar cargos abaixo do seu cargo mais alto.</p>}
 
-    {tab === "display" && <div className="settings-section">
+    {tab === "display" && <div className={styles.settingsSection}>
       <div className="field"><label htmlFor="role-name">Nome do cargo</label>
         <input id="role-name" maxLength={100} value={name} disabled={!editable || busy} onChange={event => setName(event.target.value)} /></div>
-      <fieldset className="role-colors" disabled={!editable || busy}><legend className="field-label">Cor do cargo</legend>
-        <button type="button" className={`role-swatch none ${color === null ? "checked" : ""}`} aria-pressed={color === null} aria-label="Sem cor" onClick={() => setColor(null)} />
-        {ROLE_COLORS.map(value => <button key={value} type="button" className={`role-swatch ${color === value ? "checked" : ""}`} aria-pressed={color === value}
+      <fieldset className={styles.roleColors} disabled={!editable || busy}><legend className="field-label">Cor do cargo</legend>
+        <button type="button" className={`${styles.roleSwatch} none ${color === null ? "checked" : ""}`} aria-pressed={color === null} aria-label="Sem cor" onClick={() => setColor(null)} />
+        {ROLE_COLORS.map(value => <button key={value} type="button" className={`${styles.roleSwatch} ${color === value ? "checked" : ""}`} aria-pressed={color === value}
           aria-label={`Cor ${colorHex(value)}`} style={{ background: colorHex(value) }} onClick={() => setColor(value)} />)}
         <input type="color" aria-label="Outra cor" value={color === null ? "#99aab5" : colorHex(color)} onChange={event => setColor(parseColor(event.target.value))} />
       </fieldset>
     </div>}
 
-    {tab === "permissions" && <div className="settings-section">
+    {tab === "permissions" && <div className={styles.settingsSection}>
       <div className="search-field"><Search size={16} /><label className="sr-only" htmlFor="permission-search">Buscar permissões</label>
         <input id="permission-search" className="search-input" placeholder="Buscar permissões" value={query} onChange={event => setQuery(event.target.value)} /></div>
-      <div className="permissions-heading"><h3>Permissões do servidor</h3>
+      <div className={styles.permissionsHeading}><h3>Permissões do servidor</h3>
         <button type="button" className="link-button" disabled={!editable || !permissions || !canChange(access, permissions, 0)} onClick={() => setPermissions(0)}>Limpar permissões</button></div>
       {options.map(option => {
         const on = hasBit(permissions, option.id);
@@ -318,7 +318,7 @@ function RoleEditor({ server, role, members, access, onDeleted }: {
       {!options.length && <p className="muted">Nenhuma permissão encontrada.</p>}
     </div>}
 
-    {tab === "members" && <div className="settings-section">
+    {tab === "members" && <div className={styles.settingsSection}>
       {editable && can(access, "manageRoles") && <div className="inline-form">
         <label className="sr-only" htmlFor="role-add">Adicionar membro ao cargo</label>
         <select id="role-add" value={adding} onChange={event => setAdding(event.target.value)}>
@@ -365,7 +365,7 @@ function Bans({ server }: { server: Server }) {
     finally { setBusy(null); }
   }
 
-  return <div className="settings-section">
+  return <div className={styles.settingsSection}>
     {error && <p className="inline-error" role="alert">{error}</p>}
     {!bans && !error && <p className="muted" role="status">Carregando banimentos…</p>}
     {bans && !bans.length && <p className="muted">Ninguém foi banido deste servidor.</p>}

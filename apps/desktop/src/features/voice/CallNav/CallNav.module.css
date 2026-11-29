@@ -22,9 +22,9 @@
 .chip-button.toggle.open svg { transform: rotate(180deg); }
 .chip-button { display: grid; flex: none; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--radius-full); background: var(--surface-raised); color: var(--ink); }
 .chip-button:hover { background: var(--fill-hover); }
-.chip-button.off { background: var(--danger-soft); color: var(--danger-text); }
-.chip-button.danger { background: var(--danger); color: var(--on-danger); }
-.chip-button.danger:hover { background: var(--danger-hover); }
+.chip-button:global(.off) { background: var(--danger-soft); color: var(--danger-text); }
+.chip-button:global(.danger) { background: var(--danger); color: var(--on-danger); }
+.chip-button:global(.danger):hover { background: var(--danger-hover); }
 
 .call-banner { display: flex; flex: none; align-items: center; gap: 10px; width: 100%; padding: 10px 12px 10px 10px; border: 0; border-radius: var(--radius-lg); background: var(--success-soft); color: var(--ink); text-align: left; }
 .call-banner-text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
@@ -40,10 +40,10 @@
 .mini-call-title strong { font-size: 13px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mini-call-title span { color: var(--on-video-muted); font-size: 12px; line-height: 16px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .mini-tile { position: relative; display: grid; place-items: center; overflow: hidden; aspect-ratio: 16 / 9; border: 2px solid transparent; border-radius: var(--radius-md); background: var(--video-surface); }
-.mini-tile.is-speaking { border-color: var(--speaking); }
-.mini-tile .tile-name { z-index: 1; left: 6px; bottom: 6px; font-size: 12px; }
+.mini-tile:global(.is-speaking) { border-color: var(--speaking); }
+.mini-tile :global(.tile-name) { z-index: 1; left: 6px; bottom: 6px; font-size: 12px; }
 .mini-call-people { display: flex; align-items: center; gap: 8px; min-height: 24px; color: var(--on-video-muted); font-size: 12px; font-weight: 500; }
-.mini-call-people .avatar-stack .avatar { box-shadow: 0 0 0 2px var(--video-bg); }
+.mini-call-people :global(.avatar-stack) :global(.avatar) { box-shadow: 0 0 0 2px var(--video-bg); }
 .mini-call-back { width: 100%; background: var(--surface-raised); color: var(--ink); font-size: 13px; }
 .mini-call-back:hover { background: var(--fill-hover); }
 @media (max-width: 720px) {

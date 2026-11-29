@@ -6,7 +6,7 @@
 .test-caption { display: flex; justify-content: space-between; gap: 12px; color: var(--ink-muted); font-size: 12px; }
 .segment-meter { display: grid; grid-template-columns: repeat(30, 1fr); gap: 4px; flex: 1; min-width: 200px; height: 16px; }
 .segment-meter span { border-radius: 3px; background: var(--fill); }
-.segment-meter span.on { background: var(--online); }
+.segment-meter span:global(.on) { background: var(--online); }
 .segment-meter span.hot { background: var(--danger); }
 .inline-range { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 220px; color: var(--ink-muted); font-size: 13px; }
 .inline-range input { flex: 1; }

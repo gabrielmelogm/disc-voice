@@ -4,7 +4,7 @@ import type { VoiceState } from "@/lib/voice";
 import { peopleCount } from "@/lib/presence";
 import { PeoplePanel, type RoomPresence } from "@/features/servers/Members";
 import { Avatar, LiveTag, SoonTag } from "@/shared/ui";
-import "./ChannelDetails.css";
+import styles from "./ChannelDetails.module.css";
 
 export function ChannelHeader({ channel, memberCount }: { channel: Channel; memberCount?: number }) {
   const kind = channel.readOnly ? "Importando do Discord…" : channel.source === "discord" ? "Canal de texto · importado do Discord" : "Canal de texto";
@@ -57,9 +57,9 @@ export function ChannelDetails({ user, selfStatus, members, voiceChannels, parti
   const sharer = people.find(p => p.screen);
 
   return <aside className="details-panel" aria-label="Detalhes da conversa">
-    {live && <section className="live-room">
-      <div className="live-room-heading"><h2>{live.name} agora</h2>{sharer && <LiveTag />}</div>
-      <div className="live-room-people">{people.slice(0, 5).map(p => <Avatar key={p.peerId} name={p.user.name} src={p.user.avatar} still={p.user.avatarStill} speaking={voiceState.speaking.includes(p.peerId)} />)}</div>
+    {live && <section className={styles.liveRoom}>
+      <div className={styles.liveRoomHeading}><h2>{live.name} agora</h2>{sharer && <LiveTag />}</div>
+      <div className={styles.liveRoomPeople}>{people.slice(0, 5).map(p => <Avatar key={p.peerId} name={p.user.name} src={p.user.avatar} still={p.user.avatarStill} speaking={voiceState.speaking.includes(p.peerId)} />)}</div>
       <p>{sharer ? `${sharer.user.name} está compartilhando a tela` : people.length === 1 ? `${people[0].user.name} está na sala` : `${people.length} pessoas conversando`}</p>
       {connectedId === live.id
         ? <button className="button on-dark full" onClick={() => onJoin(live)}><Headphones size={17} />Voltar para a chamada</button>

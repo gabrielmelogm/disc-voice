@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowDownToLine, LoaderCircle, RefreshCw, X } from "lucide-react";
 import { installUpdate, useUpdateState, type UpdateState } from "@/lib/updater";
-import "./UpdateDialog.css";
+import styles from "./UpdateDialog.module.css";
 
 function progress(state: UpdateState) {
   if (!state.total) return null;
@@ -23,9 +23,9 @@ export function UpdateButton({ inCall, onLeaveCall }: { inCall: boolean; onLeave
     : state.status === "installing" ? `Instalando a versão ${state.version}`
     : `Nova versão disponível: ${state.version}`;
   return <>
-    <button className="bar-button update-button" aria-haspopup="dialog" aria-label={label} title={label} onClick={() => setOpen(true)}>
+    <button className={`bar-button ${styles.updateButton}`} aria-haspopup="dialog" aria-label={label} title={label} onClick={() => setOpen(true)}>
       {busy ? <LoaderCircle size={20} className="spin" /> : <ArrowDownToLine size={20} />}
-      {!busy && <span className="update-dot" aria-hidden="true" />}
+      {!busy && <span className={styles.updateDot} aria-hidden="true" />}
     </button>
     {open && <UpdateDialog state={state} inCall={inCall} onLeaveCall={onLeaveCall} onClose={() => setOpen(false)} />}
   </>;
@@ -50,13 +50,13 @@ export function UpdateDialog({ state, inCall, onLeaveCall, onClose }: {
   const update = () => void installUpdate(() => { if (inCall) onLeaveCall(); });
   const leavesCall = inCall && !state.manual;
 
-  return <dialog ref={ref} className="action-dialog update-dialog" aria-labelledby="update-title"
+  return <dialog ref={ref} className={`action-dialog ${styles.updateDialog}`} aria-labelledby="update-title"
     onCancel={event => { event.preventDefault(); onClose(); }}>
     <div className="dialog-heading"><h2 id="update-title">Nova versão: {state.version}</h2>
       <button type="button" className="icon-button" aria-label="Fechar" onClick={onClose}><X size={20} /></button></div>
-    {state.notes ? <div className="update-notes" aria-label="Novidades">{state.notes}</div> : <p className="lede">Correções e melhorias.</p>}
+    {state.notes ? <div className={styles.updateNotes} aria-label="Novidades">{state.notes}</div> : <p className="lede">Correções e melhorias.</p>}
 
-    {busy && <div className="update-progress">
+    {busy && <div className={styles.updateProgress}>
       <progress max={100} value={state.status === "installing" ? 100 : percent ?? undefined} aria-label="Progresso do download" />
       <span>{state.status === "installing" ? "Instalando…" : percent === null ? "Baixando…" : `Baixando… ${percent}%`}</span>
     </div>}

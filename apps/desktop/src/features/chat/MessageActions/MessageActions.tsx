@@ -4,7 +4,7 @@ import type { ChatMessage, Reaction, ReplyPreview, User } from "@disc-voice/shar
 import { QUICK_REACTIONS } from "@/lib/emoji";
 import { EVERYONE_NAME, mentionText } from "@/lib/mentions";
 import { Avatar } from "@/shared/ui";
-import "./MessageActions.css";
+import styles from "./MessageActions.module.css";
 
 /** Reactions after the user adds (or removes) theirs, before the API answers. */
 export function applyReaction(reactions: Reaction[] = [], emoji: string, userId: string, add: boolean): Reaction[] {
@@ -40,7 +40,7 @@ export function ReplyQuote({ reply, onJump }: { reply: ReplyPreview; onJump?: ()
   const content = <>
     <CornerUpLeft size={14} aria-hidden="true" />
     <Avatar name={reply.author.name} src={reply.author.avatar} still={reply.author.avatarStill} size="xs" />
-    <strong>{reply.author.name}</strong><span className="message-reply-text">{text}</span>
+    <strong>{reply.author.name}</strong><span className={styles.messageReplyText}>{text}</span>
   </>;
   return onJump
     ? <button type="button" className="message-reply" aria-label={`Resposta a ${reply.author.name}: ${text}. Ir para a mensagem`} onClick={onJump}>{content}</button>
@@ -64,16 +64,16 @@ export function Reactions({ reactions, names, selfId, onToggle, onAdd }: {
   onToggle: (emoji: string, add: boolean) => void;
   onAdd: () => void;
 }) {
-  return <div className="reactions" role="group" aria-label="Reações">
+  return <div className={styles.reactions} role="group" aria-label="Reações">
     {reactions.map(reaction => {
       const mine = !!selfId && reaction.users.includes(selfId);
       const label = reactionLabel(reaction, names, selfId);
-      return <button key={reaction.emoji} type="button" className={`reaction ${mine ? "mine" : ""}`} aria-pressed={mine} disabled={!selfId}
+      return <button key={reaction.emoji} type="button" className={`${styles.reaction} ${mine ? styles.mine : ""}`} aria-pressed={mine} disabled={!selfId}
         title={label} aria-label={`${label}. ${mine ? "Remover sua reação" : "Reagir também"}`} onClick={() => onToggle(reaction.emoji, !mine)}>
-        <span className="reaction-emoji" aria-hidden="true">{reaction.emoji}</span><span className="reaction-count">{reaction.count}</span>
+        <span className={styles.reactionEmoji} aria-hidden="true">{reaction.emoji}</span><span className="reaction-count">{reaction.count}</span>
       </button>;
     })}
-    {selfId && <button type="button" className="reaction add-reaction" aria-label="Adicionar reação" title="Adicionar reação" onClick={onAdd}><SmilePlus size={16} /></button>}
+    {selfId && <button type="button" className={`${styles.reaction} add-reaction`} aria-label="Adicionar reação" title="Adicionar reação" onClick={onAdd}><SmilePlus size={16} /></button>}
   </div>;
 }
 
@@ -148,7 +148,7 @@ export function MentionSuggestions({ people, everyone = false, active, empty, on
   const shift = everyone ? 1 : 0;
   const option = (id: string, index: number, name: string, content: ReactNode, label = name) =>
     <div key={id} id={`mention-${id}`} role="option" aria-selected={index === active} aria-label={label}
-      className={`mention-option ${index === active ? "active" : ""}`}
+      className={`${styles.mentionOption} ${index === active ? "active" : ""}`}
       // Keeps the focus in the composer.
       onPointerDown={event => event.preventDefault()}
       onPointerEnter={() => onHover(index)} onClick={() => onPick(name)}>
@@ -157,13 +157,13 @@ export function MentionSuggestions({ people, everyone = false, active, empty, on
   return <div className="mention-suggestions" role="listbox" id="mention-suggestions" aria-label="Mencionar alguém">
     <p className="gif-heading">Mencionar</p>
     {everyone && option(EVERYONE_NAME, 0, EVERYONE_NAME, <>
-      <span className="mention-everyone-icon" aria-hidden="true"><AtSign size={14} /></span>
-      <strong>@{EVERYONE_NAME}</strong><span className="mention-hint">Todos do servidor</span>
+      <span className={styles.mentionEveryoneIcon} aria-hidden="true"><AtSign size={14} /></span>
+      <strong>@{EVERYONE_NAME}</strong><span className={styles.mentionHint}>Todos do servidor</span>
     </>, `@${EVERYONE_NAME}, todos do servidor`)}
     {people.map((person, index) => option(person.id, index + shift, person.name, <>
       <Avatar name={person.name} src={person.avatar} still={person.avatarStill} size="xs" />
       <strong>{person.name}</strong>
     </>))}
-    {!everyone && !people.length && empty && <p className="mention-empty">{empty}</p>}
+    {!everyone && !people.length && empty && <p className={styles.mentionEmpty}>{empty}</p>}
   </div>;
 }

@@ -4,7 +4,7 @@ import type { Server } from "@disc-voice/shared";
 import { api } from "@/lib/api";
 import { normalize } from "@/features/servers/Members";
 import { Avatar, Badge, unreadLabel } from "@/shared/ui";
-import "./ServersDialog.css";
+import styles from "./ServersDialog.module.css";
 
 /** Avatar colors, in turn down the list ("EN" purple, "CL" green, "DB" yellow, "JS" red…). */
 const TONES = ["brand", "green", "yellow", "red"] as const;
@@ -102,30 +102,30 @@ export function ServersDialog({ servers, currentId, callServerId, unread = {}, o
   const subtitle = !q ? serverCount(servers.length)
     : shown.length ? `${shown.length} de ${serverCount(servers.length)}` : "Nenhum resultado";
 
-  return <dialog ref={ref} className="servers-dialog" aria-labelledby="servers-title" aria-describedby="servers-count"
+  return <dialog ref={ref} className={styles.serversDialog} aria-labelledby="servers-title" aria-describedby="servers-count"
     onCancel={event => { event.preventDefault(); onClose(); }}>
-    <div className={`servers-shell ${drawer ? "with-drawer" : ""}`}>
-      {drawer && <aside className="servers-drawer" aria-label="Buscar servidores">
-        <div className="servers-drawer-heading">
+    <div className={`${styles.serversShell} ${drawer ? styles.withDrawer : ""}`}>
+      {drawer && <aside className={styles.serversDrawer} aria-label="Buscar servidores">
+        <div className={styles.serversDrawerHeading}>
           <h3 className="eyebrow">Buscar servidores</h3>
           <button type="button" className="icon-button small" aria-label="Fechar busca" onClick={closeDrawer}><X size={16} /></button>
         </div>
-        <div className="search-field servers-search">
+        <div className={`search-field ${styles.serversSearch}`}>
           <Search size={16} />
           <label className="sr-only" htmlFor="servers-search">Buscar servidores pelo nome</label>
           <input ref={input} id="servers-search" className="search-input" autoFocus placeholder="Buscar" autoComplete="off" aria-describedby="servers-search-hint"
             value={query} onChange={event => setQuery(event.target.value)} onKeyDown={onSearchKey} />
-          {query && <button type="button" className="icon-button small search-clear" aria-label="Limpar busca" onClick={clearSearch}><X size={14} /></button>}
+          {query && <button type="button" className={`icon-button small ${styles.searchClear}`} aria-label="Limpar busca" onClick={clearSearch}><X size={14} /></button>}
         </div>
-        <p id="servers-search-hint" className="servers-hint">Esc limpa a busca; com o campo vazio, fecha.</p>
-        <h3 className="eyebrow servers-drawer-section">Adicionar</h3>
+        <p id="servers-search-hint" className={styles.serversHint}>Esc limpa a busca; com o campo vazio, fecha.</p>
+        <h3 className={`eyebrow ${styles.serversDrawerSection}`}>Adicionar</h3>
         <button type="button" className="settings-link" onClick={pick(onCreate)}><Plus size={16} />Criar servidor</button>
         <button type="button" className="settings-link" onClick={pick(onJoin)}><LogIn size={16} />Entrar com convite</button>
         {discord && <button type="button" className="settings-link" onClick={pick(onImport)}><Download size={16} />Importar do Discord</button>}
       </aside>}
 
-      <section className="servers-main">
-        <header className="servers-heading">
+      <section className={styles.serversMain}>
+        <header className={styles.serversHeading}>
           <div>
             <h2 id="servers-title">Seus servidores</h2>
             <p id="servers-count" aria-live="polite">{subtitle}</p>
@@ -133,18 +133,18 @@ export function ServersDialog({ servers, currentId, callServerId, unread = {}, o
           <button ref={toggle} type="button" className={`icon-button servers-toggle ${drawer ? "active" : ""}`} aria-pressed={drawer}
             aria-label={drawer ? "Fechar busca de servidores" : "Buscar servidores"} title="Buscar servidores"
             onClick={() => (drawer ? closeDrawer() : openDrawer())}><Search size={18} /></button>
-          <button type="button" className="icon-button servers-close" aria-label="Fechar" onClick={onClose}><X size={18} /></button>
+          <button type="button" className={`icon-button ${styles.serversClose}`} aria-label="Fechar" onClick={onClose}><X size={18} /></button>
         </header>
 
-        {q && !shown.length ? <div className="servers-empty">
-          <span className="servers-empty-icon"><Search size={20} /></span>
+        {q && !shown.length ? <div className={styles.serversEmpty}>
+          <span className={styles.serversEmptyIcon}><Search size={20} /></span>
           <h3>Nenhum servidor com “{query.trim()}”</h3>
           <p>Confira se o nome está certo. Se o servidor ainda não é seu, entre com um convite.</p>
           <div className="button-row">
             <button type="button" className="button secondary small" onClick={clearSearch}>Limpar busca</button>
             <button type="button" className="button primary small" onClick={pick(onJoin)}>Entrar com convite</button>
           </div>
-        </div> : <ul className="servers-grid" aria-label="Seus servidores">
+        </div> : <ul className={styles.serversGrid} aria-label="Seus servidores">
           {shown.map(server => {
             const here = server.id === currentId;
             const calling = server.id === callServerId;
@@ -153,17 +153,17 @@ export function ServersDialog({ servers, currentId, callServerId, unread = {}, o
             const unreadCount = unread[server.id] || 0;
             const details = [here && "você está aqui", calling && "em chamada", unreadCount > 0 && unreadLabel(unreadCount)].filter(Boolean).join(", ");
             return <li key={server.id}>
-              <button type="button" className={`server-card ${here ? "current" : ""}`} aria-current={here ? "true" : undefined}
+              <button type="button" className={`${styles.serverCard} ${here ? "current" : ""}`} aria-current={here ? "true" : undefined}
                 aria-label={`Abrir ${server.name}${details ? `, ${details}` : ""}`} onClick={pick(() => onOpen(server))}>
-                <span className="server-card-top">
-                  <span className={`server-card-avatar tone-${tones[server.id]}`}>
+                <span className={styles.serverCardTop}>
+                  <span className={`${styles.serverCardAvatar} tone-${tones[server.id]}`}>
                     <Avatar name={server.name} src={server.icon} size="sm" />
-                    {calling && <span className="server-card-call" aria-hidden="true"><Headphones size={10} strokeWidth={3} /></span>}
+                    {calling && <span className={styles.serverCardCall} aria-hidden="true"><Headphones size={10} strokeWidth={3} /></span>}
                   </span>
-                  {here ? <span className="here-tag">Você está aqui</span> : <Badge count={unreadCount} />}
+                  {here ? <span className={styles.hereTag}>Você está aqui</span> : <Badge count={unreadCount} />}
                 </span>
-                <strong className="server-card-name">{server.name}</strong>
-                {members !== undefined && <small className="server-card-meta">
+                <strong className={styles.serverCardName}>{server.name}</strong>
+                {members !== undefined && <small className={styles.serverCardMeta}>
                   <span>{memberCount(members)}</span>
                   {online !== undefined && <><span aria-hidden="true">·</span><span className="status-dot ok" /><span>{`${number(online)} online`}</span></>}
                 </small>}
@@ -171,8 +171,8 @@ export function ServersDialog({ servers, currentId, callServerId, unread = {}, o
             </li>;
           })}
           {!q && <li>
-            <button type="button" className="server-card add-card" onClick={pick(onCreate)}>
-              <span className="add-card-icon"><Plus size={18} /></span>
+            <button type="button" className={`${styles.serverCard} ${styles.addCard}`} onClick={pick(onCreate)}>
+              <span className={styles.addCardIcon}><Plus size={18} /></span>
               Criar ou entrar em um servidor
             </button>
           </li>}

@@ -4,7 +4,7 @@ import type { ScreenSourceKind } from "@disc-voice/shared";
 import type { ScreenShareController } from "@/hooks/useScreenShare";
 import { nativeScreen } from "@/lib/nativeScreen";
 import { NativeFramePreview, type FrameStats } from "@/features/voice/NativeFramePreview";
-import "./ScreenShareTest.css";
+import styles from "./ScreenShareTest.module.css";
 
 export const RESOLUTIONS = [
   { id: "720p", label: "720p · 1280 × 720", width: 1280, height: 720 },
@@ -50,7 +50,7 @@ export function ScreenShareTest({ screen }: { screen: ScreenShareController }) {
       <p className="field-help">Escolha uma tela ou janela e veja como ela seria transmitida. Nada sai do seu dispositivo neste teste.</p>
       {status === "unavailable" && <p className="inline-error">O compartilhamento de tela está disponível somente no aplicativo para Windows e Linux.</p>}
       <div className="video-settings">
-        <div className={`video-stage screen-stage ${live ? "is-live" : ""}`}>
+        <div className={`video-stage ${styles.screenStage} ${live ? "is-live" : ""}`}>
           <NativeFramePreview active={live} pull={nativeScreen.frame} label="Prévia do compartilhamento de tela" onError={screen.previewFailed} onStats={onStats} />
           {!live && <div className="camera-placeholder"><MonitorUp size={36} aria-hidden="true" /><p>{picking ? "Escolha uma tela ou janela na janela do sistema." : "Sua tela aparece aqui"}</p>{picking && <span role="status">Aguardando a escolha…</span>}</div>}
           {live && <span className="tile-name"><span className="live-dot" />AO VIVO</span>}
@@ -71,7 +71,7 @@ export function ScreenShareTest({ screen }: { screen: ScreenShareController }) {
             {live || picking ? <Square size={15} /> : <MonitorUp size={16} />}{picking ? "Cancelar" : live ? "Parar compartilhamento" : "Compartilhar tela"}
           </button>
           {live && info && (
-            <dl className="screen-details" aria-label="Detalhes do compartilhamento">
+            <dl className={styles.screenDetails} aria-label="Detalhes do compartilhamento">
               <div><dt>Fonte</dt><dd>{SOURCE_NAMES[info.source]}{info.width ? ` · ${info.width} × ${info.height}` : ""}</dd></div>
               <div><dt>Prévia</dt><dd className="mono">{stats?.width ? `${stats.width} × ${stats.height}` : "—"}</dd></div>
               <div><dt>Quadros</dt><dd className="mono">{stats ? `${stats.fps} fps` : "—"} / até {info.frameRate}</dd></div>

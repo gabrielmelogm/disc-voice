@@ -10,7 +10,7 @@ import { SEPARATOR, useContextMenu } from "@/shared/ContextMenu";
 import { friendshipWith } from "@/features/dms/Friends";
 import { BanDialog, canBanUser, RoleBadges, useCanBan, useServerRoles } from "@/features/servers/ServerRoles";
 import { Avatar } from "@/shared/ui";
-import "./ProfileCard.css";
+import styles from "./ProfileCard.module.css";
 
 const ActivityContext = createContext<Record<string, Activity>>({});
 
@@ -21,9 +21,9 @@ export function ActivityLine({ activity }: { activity: Activity }) {
   const detail = activityDetail(activity);
   const [broken, setBroken] = useState<string | null>(null);
   const image = activity.image && activity.image !== broken ? activity.image : null;
-  return <div className={`activity-line ${image ? "with-art" : ""}`} title={activity.source === "discord" ? "Atividade sincronizada com o Discord" : undefined}>
+  return <div className={`${styles.activityLine} ${image ? styles.withArt : ""}`} title={activity.source === "discord" ? "Atividade sincronizada com o Discord" : undefined}>
     {image
-      ? <img className="activity-art" src={image} alt={activity.imageText || activity.name} title={activity.imageText || undefined} loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(image)} />
+      ? <img className={styles.activityArt} src={image} alt={activity.imageText || activity.name} title={activity.imageText || undefined} loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(image)} />
       : <Gamepad2 size={16} aria-hidden="true" />}
     <div><strong>{activityLabel(activity)}</strong>{detail && <small>{detail}</small>}</div>
   </div>;
@@ -47,7 +47,7 @@ export function ProfileBanner({ user }: { user: Pick<User, "banner" | "bannerGif
   const [failed, setFailed] = useState<string | null>(null);
   const gif = user.bannerGif ? motionSrc(user.bannerGif, user.bannerStill, reduced) : null;
   return <div className="profile-banner" style={{ background: bannerColor(user.banner) }}>
-    {gif && gif !== failed && <img className="profile-banner-gif" src={gif} alt="" referrerPolicy="no-referrer" draggable={false} onError={() => setFailed(gif)} />}
+    {gif && gif !== failed && <img className={styles.profileBannerGif} src={gif} alt="" referrerPolicy="no-referrer" draggable={false} onError={() => setFailed(gif)} />}
   </div>;
 }
 
@@ -202,7 +202,7 @@ function ProfilePopover({ user, anchor, onClose, onMessage }: { user: User; anch
 
   // A modal dialog sits in the top layer and makes the rest of the page inert,
   // so a card opened from inside one has to live in it to show above it.
-  return createPortal(<div ref={ref} className="profile-preview profile-card" role="dialog" aria-label={`Perfil de ${user.name}`} tabIndex={-1}
+  return createPortal(<div ref={ref} className={`profile-preview ${styles.profileCard}`} role="dialog" aria-label={`Perfil de ${user.name}`} tabIndex={-1}
     style={position ? { left: position.left, top: position.top } : { visibility: "hidden" }}>
     <ProfileSummary user={user} />
     {badge && (badge.owner || badge.roles.length > 0) && <div className="detail-card"><h3 className="eyebrow">Cargos em {serverName}</h3><RoleBadges badge={badge} /></div>}
@@ -217,7 +217,7 @@ export function ProfileButton({ user, className = "", children, title }: { user:
   const open = useProfileCard();
   const menu = useUserMenu();
   return <>
-    <button type="button" className={`profile-trigger ${className}`} title={title} aria-haspopup="dialog"
+    <button type="button" className={`${styles.profileTrigger} ${className}`} title={title} aria-haspopup="dialog"
       onClick={event => open(user, event.currentTarget)} onContextMenu={event => menu.open(event, user)}>{children ?? user.name}</button>
     {menu.element}
   </>;

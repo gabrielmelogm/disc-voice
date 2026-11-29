@@ -5,7 +5,7 @@ import { api, message } from "@/lib/api";
 import { messageTime } from "@/lib/display";
 import { mentionText } from "@/lib/mentions";
 import { Avatar } from "@/shared/ui";
-import "./SearchDialog.css";
+import styles from "./SearchDialog.module.css";
 
 export type SearchPick =
   | { kind: "channel"; channel: ChannelHit }
@@ -81,7 +81,7 @@ export function SearchDialog({ onClose, onPick }: { onClose: () => void; onPick:
   let index = 0;
   const q = searched.current;
 
-  return <dialog ref={ref} className="search-dialog" aria-label="Buscar" onCancel={event => { event.preventDefault(); onClose(); }}
+  return <dialog ref={ref} className={styles.searchDialog} aria-label="Buscar" onCancel={event => { event.preventDefault(); onClose(); }}
     onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); onClose(); } }}
     onClick={event => { if (event.target === ref.current) onClose(); }}>
     <div className="search-field">
@@ -103,15 +103,15 @@ export function SearchDialog({ onClose, onPick }: { onClose: () => void; onPick:
         }} />
       <kbd>Esc</kbd>
     </div>
-    <div id="search-results" className="search-results" role="listbox" aria-label="Resultados" aria-busy={loading}>
-      {error && <p className="inline-error search-status" role="alert">{error}</p>}
-      {!query.trim() && <p className="search-status">Digite para buscar canais e salas, pessoas dos seus servidores e mensagens.</p>}
-      {query.trim() && loading && !results && <p className="search-status" role="status"><LoaderCircle size={18} className="spin" /> Buscando…</p>}
-      {results && !picks.length && !loading && <p className="search-status" role="status">Nada encontrado para “{q}”.</p>}
+    <div id="search-results" className={styles.searchResults} role="listbox" aria-label="Resultados" aria-busy={loading}>
+      {error && <p className={`inline-error ${styles.searchStatus}`} role="alert">{error}</p>}
+      {!query.trim() && <p className={styles.searchStatus}>Digite para buscar canais e salas, pessoas dos seus servidores e mensagens.</p>}
+      {query.trim() && loading && !results && <p className={styles.searchStatus} role="status"><LoaderCircle size={18} className="spin" /> Buscando…</p>}
+      {results && !picks.length && !loading && <p className={styles.searchStatus} role="status">Nada encontrado para “{q}”.</p>}
 
       {!!results?.channels.length && <div role="group" aria-label="Canais e salas"><h3 className="eyebrow">Canais e salas</h3>
         {results.channels.map(channel => option(index++, <>
-          <span className="search-icon">{channel.type === "voice" ? <Volume2 size={16} /> : <MessageSquareText size={16} />}</span>
+          <span className={styles.searchIcon}>{channel.type === "voice" ? <Volume2 size={16} /> : <MessageSquareText size={16} />}</span>
           <div><strong>{highlight(channel.name, q)}</strong><small>{channel.type === "voice" ? "Sala de voz" : "Canal de texto"} · {channel.serverName}</small></div>
         </>, `${channel.type === "voice" ? "Sala" : "Canal"} ${channel.name} em ${channel.serverName}`))}
       </div>}
@@ -128,11 +128,11 @@ export function SearchDialog({ onClose, onPick }: { onClose: () => void; onPick:
           <Avatar name={item.author.name} src={item.author.avatar} still={item.author.avatarStill} size="sm" />
           <div>
             <small><strong>{item.author.name}</strong> em #{item.channelName} · {item.serverName} · {messageTime(item.createdAt)}</small>
-            <span className="result-snippet">{highlight(mentionText(item.content, item.mentions), q)}</span>
+            <span className={styles.resultSnippet}>{highlight(mentionText(item.content, item.mentions), q)}</span>
           </div>
         </>, `Mensagem de ${item.author.name} em ${item.channelName}: ${mentionText(item.content, item.mentions)}`))}
       </div>}
-      {results?.nextCursor && <button className="button secondary small search-more" disabled={more} onClick={() => void loadMore()}>{more ? "Carregando…" : "Mais mensagens"}</button>}
+      {results?.nextCursor && <button className={`button secondary small ${styles.searchMore}`} disabled={more} onClick={() => void loadMore()}>{more ? "Carregando…" : "Mais mensagens"}</button>}
     </div>
   </dialog>;
 }

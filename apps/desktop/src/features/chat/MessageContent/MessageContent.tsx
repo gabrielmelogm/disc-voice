@@ -6,7 +6,7 @@ import { openExternal } from "@/lib/external";
 import { downloadFile, saveMedia } from "@/lib/files";
 import { useContextMenu } from "@/shared/ContextMenu";
 import { GifImage } from "@/features/chat/GifPicker";
-import "./MessageContent.css";
+import styles from "./MessageContent.module.css";
 
 /** The right-click menu of an image, GIF or video: "Fazer download". Render `element` next to where `open` is called. */
 export function useMediaMenu() {
@@ -113,17 +113,17 @@ function render(segments: Segment[], context: MentionContext): ReactNode {
     switch (segment.kind) {
       case "mention": {
         // `@everyone` reaches the reader too, so it stands out like their own name.
-        if (segment.id === "everyone") return <span key={index} className="mention self">@everyone</span>;
+        if (segment.id === "everyone") return <span key={index} className={`mention ${styles.self}`}>@everyone</span>;
         const person = context.mentions?.find(user => user.id === segment.id);
-        return <span key={index} className={`mention ${segment.id === context.selfId ? "self" : ""}`}>@{person?.name || "alguém"}</span>;
+        return <span key={index} className={`mention ${segment.id === context.selfId ? styles.self : ""}`}>@{person?.name || "alguém"}</span>;
       }
       case "text": return <Fragment key={index}>{segment.text}</Fragment>;
-      case "code": return <code key={index} className="inline-code">{segment.text}</code>;
-      case "codeblock": return <pre key={index} className="message-code"><code>{segment.text}</code></pre>;
+      case "code": return <code key={index} className={styles.inlineCode}>{segment.text}</code>;
+      case "codeblock": return <pre key={index} className={styles.messageCode}><code>{segment.text}</code></pre>;
       case "bold": return <strong key={index}>{render(segment.children, context)}</strong>;
       case "italic": return <em key={index}>{render(segment.children, context)}</em>;
       case "strike": return <s key={index}>{render(segment.children, context)}</s>;
-      case "link": return <a key={index} href={segment.url} className="message-link" title={segment.url} target="_blank" rel="noopener noreferrer"
+      case "link": return <a key={index} href={segment.url} className={styles.messageLink} title={segment.url} target="_blank" rel="noopener noreferrer"
         onClick={event => { event.preventDefault(); void openExternal(segment.url); }}>{segment.url}</a>;
     }
   });
@@ -131,7 +131,7 @@ function render(segments: Segment[], context: MentionContext): ReactNode {
 
 /** `suffix` follows the last line, like the "(editado)" marker. */
 export function MessageText({ text, mentions, selfId, suffix }: { text: string; suffix?: ReactNode } & MentionContext) {
-  return <div className="message-text">{render(parseMessage(text), { mentions, selfId })}{suffix}</div>;
+  return <div className={styles.messageText}>{render(parseMessage(text), { mentions, selfId })}{suffix}</div>;
 }
 
 export function mediaKind(file: Attachment): "image" | "video" | "audio" | "file" {
@@ -166,13 +166,13 @@ function stored(file: Attachment) {
 }
 
 function DownloadButton({ file, className = "" }: { file: Attachment; className?: string }) {
-  return <button type="button" className={`icon-button download-button ${className}`} aria-label={`Baixar ${file.filename}`} title="Baixar"
+  return <button type="button" className={`icon-button ${styles.downloadButton} ${className}`} aria-label={`Baixar ${file.filename}`} title="Baixar"
     onClick={() => downloadFile(mediaUrl(file.url))}><Download size={16} /></button>;
 }
 
 function FileCard({ file }: { file: Attachment }) {
   const url = mediaUrl(file.url);
-  return <div className="file-card">
+  return <div className={styles.fileCard}>
     <FileText size={22} aria-hidden="true" />
     <span><a href={url} target="_blank" rel="noopener noreferrer" onClick={event => { event.preventDefault(); stored(file) ? downloadFile(url) : void openExternal(url); }}
       title={file.unavailable ? "Não foi possível copiar este arquivo do Discord; o link original pode ter expirado." : `Baixar ${file.filename}`}><strong>{file.filename}</strong></a>
@@ -182,7 +182,7 @@ function FileCard({ file }: { file: Attachment }) {
 }
 
 function DeletedFile({ file }: { file: Attachment }) {
-  return <div className="file-card deleted" title="Quem enviou apagou este arquivo da nuvem.">
+  return <div className={`${styles.fileCard} deleted`} title="Quem enviou apagou este arquivo da nuvem.">
     <FileX size={22} aria-hidden="true" />
     <span><strong>{file.filename}</strong><small>Arquivo apagado por quem enviou</small></span>
   </div>;
@@ -193,7 +193,7 @@ export function ImageThumb({ url, name, width, height, onView }: { url: string; 
   const menu = useMediaMenu();
   if (failed) return null;
   return <>
-    <button type="button" className="media-thumb" style={thumbStyle(width, height)} aria-label={`Ver imagem ${name}`} onClick={() => onView({ url, name, kind: "image" })}
+    <button type="button" className={styles.mediaThumb} style={thumbStyle(width, height)} aria-label={`Ver imagem ${name}`} onClick={() => onView({ url, name, kind: "image" })}
       onContextMenu={event => menu.open(event, url, name)}>
       <img src={url} alt={name} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
     </button>
@@ -217,26 +217,26 @@ export function GifAttachment({ file, onView }: { file: Attachment; onView: (med
 
 export function Attachments({ files, onView }: { files: Attachment[]; onView: (media: Media) => void }) {
   const menu = useMediaMenu();
-  return <div className="attachment-list" aria-label="Anexos">
+  return <div className={styles.attachmentList} aria-label="Anexos">
     {menu.element}
     {files.map(file => {
       if (file.provider === "klipy") return <GifAttachment key={file.id} file={file} onView={onView} />;
       if (file.deleted) return <DeletedFile key={file.id} file={file} />;
       const url = mediaUrl(file.url);
       const kind = mediaKind(file);
-      const download = stored(file) && <DownloadButton file={file} className="overlay" />;
-      if (kind === "image") return <div key={file.id} className="media-item">
+      const download = stored(file) && <DownloadButton file={file} className={styles.overlay} />;
+      if (kind === "image") return <div key={file.id} className={styles.mediaItem}>
         <ImageThumb url={url} name={file.filename} width={file.width} height={file.height} onView={onView} />{download}
       </div>;
-      if (kind === "video") return <div key={file.id} className="media-video">
+      if (kind === "video") return <div key={file.id} className={styles.mediaVideo}>
         <video src={url} controls preload="metadata" style={thumbStyle(file.width, file.height)} aria-label={file.filename}
           onContextMenu={event => menu.open(event, url, file.filename)} />
-        <span className="media-actions">
+        <span className={styles.mediaActions}>
           <button type="button" className="link-button subtle" onClick={() => onView({ url, name: file.filename, kind: "video" })}>Ampliar</button>
           {stored(file) && <button type="button" className="link-button subtle" onClick={() => downloadFile(url)}><Download size={14} />Baixar</button>}
         </span>
       </div>;
-      if (kind === "audio") return <div key={file.id} className="media-audio"><small>{file.filename}</small><audio src={url} controls preload="metadata" aria-label={file.filename} />
+      if (kind === "audio") return <div key={file.id} className={styles.mediaAudio}><small>{file.filename}</small><audio src={url} controls preload="metadata" aria-label={file.filename} />
         {stored(file) && <button type="button" className="link-button subtle" onClick={() => downloadFile(url)}><Download size={14} />Baixar</button>}</div>;
       return <FileCard key={file.id} file={file} />;
     })}
@@ -252,7 +252,7 @@ export function MediaViewer({ media, onClose }: { media: Media; onClose: () => v
     dialog?.showModal();
     return () => dialog?.close();
   }, []);
-  return <dialog ref={ref} className="media-viewer" aria-label={media.name}
+  return <dialog ref={ref} className={styles.mediaViewer} aria-label={media.name}
     onCancel={event => { event.preventDefault(); onClose(); }}
     onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
     <header>

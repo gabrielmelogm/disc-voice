@@ -1,8 +1,8 @@
 .search-dialog { width: min(640px, calc(100vw - 32px)); max-height: min(640px, calc(100vh - 64px)); margin-top: 10vh; padding: 0; overflow: hidden; border: 0; border-radius: var(--radius-xl); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-md); }
 .search-dialog::backdrop { background: rgba(10, 8, 14, .5); }
 .search-dialog[open] { display: flex; flex-direction: column; }
-.search-dialog .search-field { padding: 16px; border-bottom: 1px solid var(--line); }
-.search-dialog .search-field svg { left: 30px; }
+.search-dialog :global(.search-field) { padding: 16px; border-bottom: 1px solid var(--line); }
+.search-dialog :global(.search-field) svg { left: 30px; }
 .search-dialog kbd { position: absolute; right: 30px; padding: 2px 6px; border-radius: var(--radius-sm); background: var(--surface-sunken); color: var(--ink-subtle); font-family: var(--font-mono); font-size: 11px; }
 .search-results { display: flex; flex-direction: column; gap: 4px; padding: 8px; overflow-y: auto; }
 .search-results h3 { padding: 10px 8px 4px; }

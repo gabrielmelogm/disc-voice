@@ -11,7 +11,7 @@ import { ScreenShareTest } from "@/features/voice/ScreenShareTest";
 import { Avatar, RadioCards, SoonTag, Switch } from "@/shared/ui";
 import { usePipEnabled } from "@/lib/pip";
 import { audioProcessing, saveAudioProcessing, type AudioProcessing } from "@/lib/voice";
-import "./DeviceSettings.css";
+import styles from "./DeviceSettings.module.css";
 
 const SEGMENTS = 30;
 
@@ -87,7 +87,7 @@ export function DeviceSettings({ inCall = false, callDevices, userName = "Você"
     saveAudioProcessing(next);
   };
 
-  return <div className="device-settings">
+  return <div className={styles.deviceSettings}>
     {callDevices}
     {inCall && <div className="notice"><Headphones size={19} /><p>Chamada em andamento. Os testes locais de áudio ficam disponíveis ao sair da sala de voz.</p></div>}
 
@@ -100,27 +100,27 @@ export function DeviceSettings({ inCall = false, callDevices, userName = "Você"
         <DeviceSelect id="output" label="Dispositivo de saída" devices={audio.devices.outputs} value={audio.outputId} onChange={audio.setOutputId} disabled={audioLocked || outputActive} />
       </div>
 
-      <div className={`test-box ${inputActive ? "is-active" : ""}`}>
-        <div className="test-row">
+      <div className={`${styles.testBox} ${inputActive ? styles.isActive : ""}`}>
+        <div className={styles.testRow}>
           <button className={`button ${inputActive ? "danger" : "secondary"}`} disabled={!audio.available || !audio.inputId || audioLocked || outputActive} onClick={() => void audio.act(inputActive ? { type: "stopMicrophone" } : { type: "startMicrophone", deviceId: audio.inputId })}>
             {inputActive ? <Square size={15} /> : <Mic size={16} />}{inputActive ? "Finalizar gravação" : "Testar microfone"}
           </button>
-          <div className="segment-meter" role="meter" aria-label="Nível do microfone" aria-valuemin={0} aria-valuemax={100} aria-valuenow={level}>
-            {Array.from({ length: SEGMENTS }, (_, index) => <span key={index} className={index < lit ? (index >= SEGMENTS * 0.85 ? "hot" : "on") : ""} />)}
+          <div className={styles.segmentMeter} role="meter" aria-label="Nível do microfone" aria-valuemin={0} aria-valuemax={100} aria-valuenow={level}>
+            {Array.from({ length: SEGMENTS }, (_, index) => <span key={index} className={index < lit ? (index >= SEGMENTS * 0.85 ? styles.hot : "on") : ""} />)}
           </div>
         </div>
-        <p className="test-caption"><span>{inputActive ? "Fale normalmente. Estamos ouvindo." : audio.status.recordingReady ? "Gravação pronta para ouvir na saída selecionada." : "Grave até 10 segundos e depois ouça sua própria voz para conferir."}</span><span className="mono">{inputActive ? `${db} dBFS · ` : ""}{audio.status.recordedSeconds.toFixed(1)} / {MAX_RECORDING_SECONDS}s</span></p>
+        <p className={styles.testCaption}><span>{inputActive ? "Fale normalmente. Estamos ouvindo." : audio.status.recordingReady ? "Gravação pronta para ouvir na saída selecionada." : "Grave até 10 segundos e depois ouça sua própria voz para conferir."}</span><span className="mono">{inputActive ? `${db} dBFS · ` : ""}{audio.status.recordedSeconds.toFixed(1)} / {MAX_RECORDING_SECONDS}s</span></p>
       </div>
 
-      <div className={`test-box ${outputActive ? "is-active" : ""}`}>
-        <div className="test-row">
+      <div className={`${styles.testBox} ${outputActive ? styles.isActive : ""}`}>
+        <div className={styles.testRow}>
           <button className={`button ${outputActive ? "danger" : "secondary"}`} disabled={!audio.available || !audio.outputId || audioLocked || inputActive} onClick={() => void audio.act(outputActive ? { type: "stopOutput" } : { type: "playTone", deviceId: audio.outputId, volume: volume / 100 })}>
             {outputActive ? <Square size={15} /> : <Volume2 size={16} />}{outputActive ? "Parar áudio" : "Tocar som"}
           </button>
           <button className="button secondary" disabled={!audio.available || !audio.outputId || !audio.status.recordingReady || inputActive || outputActive || audioLocked} onClick={() => void audio.act({ type: "playRecording", deviceId: audio.outputId, volume: volume / 100 })}><Play size={15} />Ouvir gravação</button>
-          <label className="inline-range" htmlFor="volume"><span>Volume do teste</span><input id="volume" type="range" min="0" max="100" step="1" value={volume} disabled={outputActive} onChange={(e) => setVolume(Number(e.target.value))} /><span className="mono">{volume}%</span></label>
+          <label className={styles.inlineRange} htmlFor="volume"><span>Volume do teste</span><input id="volume" type="range" min="0" max="100" step="1" value={volume} disabled={outputActive} onChange={(e) => setVolume(Number(e.target.value))} /><span className="mono">{volume}%</span></label>
         </div>
-        <p className="test-caption"><span>Tom de 440 Hz por 3 segundos na saída selecionada.</span></p>
+        <p className={styles.testCaption}><span>Tom de 440 Hz por 3 segundos na saída selecionada.</span></p>
       </div>
     </section>
 
@@ -143,7 +143,7 @@ export function DeviceSettings({ inCall = false, callDevices, userName = "Você"
             : <CameraPreview stream={camera.stream} onError={camera.previewFailed} mirrored={mirrored} />}
           {!camera.live && <div className="camera-placeholder"><Avatar name={userName} size="xl" /><p>{camera.busy ? "Aceite a solicitação de acesso à câmera." : "Sua câmera aparece aqui"}</p>{camera.busy && <span role="status">Aguardando a câmera…</span>}</div>}
           <span className="tile-name">{userName}</span>
-          {camera.live && <span className="video-resolution">{camera.settings.width} × {camera.settings.height}{camera.settings.frameRate ? ` · ${Math.round(camera.settings.frameRate)} fps` : ""}</span>}
+          {camera.live && <span className={styles.videoResolution}>{camera.settings.width} × {camera.settings.height}{camera.settings.frameRate ? ` · ${Math.round(camera.settings.frameRate)} fps` : ""}</span>}
         </div>
         <div className="video-controls">
           <div className="field"><label htmlFor="camera">Câmera</label><select id="camera" value={camera.deviceId} disabled={camera.busy || camera.live} onChange={(e) => camera.setDeviceId(e.target.value)}>
@@ -180,13 +180,13 @@ export function DeviceSettings({ inCall = false, callDevices, userName = "Você"
       <p className="field-help">{inCall ? "As mudanças valem a partir da próxima vez que você entrar em uma sala." : "Aplicado ao entrar em uma sala de voz."}</p>
     </section>
 
-    <div className="settings-footer">
+    <div className={styles.settingsFooter}>
       <button className="button secondary" disabled={audio.refreshing || audio.busy} onClick={() => { void audio.refresh(); void camera.refresh(); }}>
         <RefreshCw size={15} className={audio.refreshing ? "spin" : ""} />{audio.refreshing ? "Buscando…" : "Atualizar dispositivos"}
       </button>
       <span role="status"><span className={`status-dot ${active ? "ok" : ""}`} />{active ? "Teste em andamento" : "Nenhum teste em andamento"}</span>
       <button className="link-button" disabled={!active || audio.busy} onClick={stopAll}><Square size={12} />Encerrar todos os testes</button>
     </div>
-    <p className="privacy-note"><ShieldCheck size={13} />Os testes de áudio e vídeo acontecem só no seu dispositivo.</p>
+    <p className={styles.privacyNote}><ShieldCheck size={13} />Os testes de áudio e vídeo acontecem só no seu dispositivo.</p>
   </div>;
 }

@@ -5,7 +5,7 @@ import type { FriendsState } from "@/hooks/useFriends";
 import { api, message } from "@/lib/api";
 import { isOnline, STATUS_LABELS } from "@/lib/presence";
 import { Avatar, Badge } from "@/shared/ui";
-import "./Friends.css";
+import styles from "./Friends.module.css";
 
 type Tab = "online" | "all" | "pending" | "add";
 
@@ -47,7 +47,7 @@ export function FriendsPage({ friends, selfId, onMessage }: {
     { id: "add", label: "Adicionar amigo" },
   ];
 
-  return <main className="channel-main friends-page">
+  return <main className={`channel-main ${styles.friendsPage}`}>
     <header className="channel-header">
       <span className="channel-icon"><Users size={20} /></span>
       <div><h1>Amigos</h1><p>{friends.friends.length === 1 ? "1 amigo" : `${friends.friends.length} amigos`} · {online.length} online</p></div>
@@ -61,7 +61,7 @@ export function FriendsPage({ friends, selfId, onMessage }: {
       </nav>
     </header>
 
-    <div className="friends-body">
+    <div className={styles.friendsBody}>
       {error && <p className="inline-error" role="alert">{error}</p>}
       {friends.error && <p className="inline-error" role="alert">{friends.error} <button className="link-button" onClick={friends.retry}>Tentar novamente</button></p>}
       {friends.loading && <p className="muted" role="status">Carregando amigos…</p>}
@@ -71,15 +71,15 @@ export function FriendsPage({ friends, selfId, onMessage }: {
         {!shown.length && <p className="dialog-empty">{friends.friends.length
           ? "Nenhum amigo online agora."
           : "Você ainda não tem amigos por aqui. Adicione pessoas dos seus servidores."}</p>}
-        <ul className="friend-list" aria-label="Amigos">
-          {shown.map(({ user, status }) => <li key={user.id} className="friend-row">
+        <ul className={styles.friendList} aria-label="Amigos">
+          {shown.map(({ user, status }) => <li key={user.id} className={styles.friendRow}>
             <Avatar name={user.name} src={user.avatar} still={user.avatarStill} status={status} />
             <div><strong>{user.name}</strong><small>{STATUS_LABELS[status]}</small></div>
-            {confirming === user.id ? <span className="friend-actions">
+            {confirming === user.id ? <span className={styles.friendActions}>
               <span className="muted">Remover {user.name}?</span>
               <button className="button danger small" disabled={!!busy} onClick={() => void run(user.id, () => friends.remove(user.id))}>Remover</button>
               <button className="button secondary small" disabled={!!busy} onClick={() => setConfirming(null)}>Cancelar</button>
-            </span> : <span className="friend-actions">
+            </span> : <span className={styles.friendActions}>
               <button className="icon-button" aria-label={`Enviar mensagem para ${user.name}`} title="Enviar mensagem" disabled={!!busy}
                 onClick={() => void run(user.id, () => onMessage(user))}><MessageCircle size={18} /></button>
               <button className="icon-button" aria-label={`Remover ${user.name} dos amigos`} title="Remover amigo" disabled={!!busy}
@@ -92,11 +92,11 @@ export function FriendsPage({ friends, selfId, onMessage }: {
       {tab === "pending" && !friends.loading && <>
         {!pending && <p className="dialog-empty">Nenhum pedido de amizade pendente.</p>}
         {!!friends.incoming.length && <h2 className="eyebrow">Recebidos — {friends.incoming.length}</h2>}
-        <ul className="friend-list" aria-label="Pedidos recebidos">
-          {friends.incoming.map(({ user }) => <li key={user.id} className="friend-row">
+        <ul className={styles.friendList} aria-label="Pedidos recebidos">
+          {friends.incoming.map(({ user }) => <li key={user.id} className={styles.friendRow}>
             <Avatar name={user.name} src={user.avatar} still={user.avatarStill} />
             <div><strong>{user.name}</strong><small>Quer ser seu amigo</small></div>
-            <span className="friend-actions">
+            <span className={styles.friendActions}>
               <button className="icon-button" aria-label={`Aceitar pedido de ${user.name}`} title="Aceitar" disabled={!!busy}
                 onClick={() => void run(user.id, () => friends.accept(user.id))}><Check size={18} /></button>
               <button className="icon-button" aria-label={`Recusar pedido de ${user.name}`} title="Recusar" disabled={!!busy}
@@ -105,11 +105,11 @@ export function FriendsPage({ friends, selfId, onMessage }: {
           </li>)}
         </ul>
         {!!friends.outgoing.length && <h2 className="eyebrow">Enviados — {friends.outgoing.length}</h2>}
-        <ul className="friend-list" aria-label="Pedidos enviados">
-          {friends.outgoing.map(({ user }) => <li key={user.id} className="friend-row">
+        <ul className={styles.friendList} aria-label="Pedidos enviados">
+          {friends.outgoing.map(({ user }) => <li key={user.id} className={styles.friendRow}>
             <Avatar name={user.name} src={user.avatar} still={user.avatarStill} />
             <div><strong>{user.name}</strong><small>Pedido enviado</small></div>
-            <span className="friend-actions">
+            <span className={styles.friendActions}>
               <button className="icon-button" aria-label={`Cancelar pedido para ${user.name}`} title="Cancelar pedido" disabled={!!busy}
                 onClick={() => void run(user.id, () => friends.remove(user.id))}><X size={18} /></button>
             </span>
@@ -148,7 +148,7 @@ function AddFriend({ friends, selfId, busy, run }: {
     return () => { clearTimeout(timer); controller.abort(); };
   }, [query, selfId]);
 
-  return <section className="add-friend" aria-labelledby="add-friend-title">
+  return <section className={styles.addFriend} aria-labelledby="add-friend-title">
     <h2 id="add-friend-title">Adicionar amigo</h2>
     <p className="muted">Encontre pessoas dos seus servidores pelo nome e envie um pedido de amizade.</p>
     <div className="search-field"><Search size={16} /><label className="sr-only" htmlFor="friend-search">Buscar pessoas</label>
@@ -156,13 +156,13 @@ function AddFriend({ friends, selfId, busy, run }: {
     {error && <p className="inline-error" role="alert">{error}</p>}
     {searching && <p className="muted" role="status">Buscando…</p>}
     {!searching && query.trim() && !people.length && !error && <p className="dialog-empty">Ninguém encontrado nos seus servidores.</p>}
-    <ul className="friend-list" aria-label="Pessoas encontradas">
+    <ul className={styles.friendList} aria-label="Pessoas encontradas">
       {people.map(person => {
         const relation = friendshipWith(friends, person.id);
-        return <li key={person.id} className="friend-row">
+        return <li key={person.id} className={styles.friendRow}>
           <Avatar name={person.name} src={person.avatar} still={person.avatarStill} />
           <div><strong>{person.name}</strong>{person.pronouns && <small>{person.pronouns}</small>}</div>
-          <span className="friend-actions">
+          <span className={styles.friendActions}>
             {relation === "friends" ? <span className="muted">Já são amigos</span>
               : relation === "outgoing" ? <span className="muted">Pedido enviado</span>
               : <button className="button primary small" disabled={!!busy} onClick={() => void run(person.id, () => friends.add(person.id))}>

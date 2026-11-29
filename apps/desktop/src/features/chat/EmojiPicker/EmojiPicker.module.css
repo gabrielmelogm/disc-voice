@@ -1,7 +1,7 @@
 .emoji-picker { position: absolute; right: 8px; bottom: calc(100% + 8px); z-index: 20; display: flex; flex-direction: column; gap: 6px; width: min(352px, calc(100vw - 32px)); height: min(400px, 60vh); padding: 10px; border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: var(--shadow-md), 0 0 0 1px var(--line); color: var(--ink); }
-.emoji-picker.narrow { right: 0; left: 0; width: auto; }
-.emoji-picker.reaction-picker { top: 20px; right: 12px; bottom: auto; z-index: 30; }
-.emoji-picker.reaction-picker.up { top: auto; bottom: calc(100% - 12px); }
+.emoji-picker:global(.narrow) { right: 0; left: 0; width: auto; }
+.emoji-picker:global(.reaction-picker) { top: 20px; right: 12px; bottom: auto; z-index: 30; }
+.emoji-picker:global(.reaction-picker):global(.up) { top: auto; bottom: calc(100% - 12px); }
 .emoji-picker > header { display: flex; align-items: center; gap: 8px; }
 .emoji-tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
 .emoji-tab { display: grid; place-items: center; flex: none; width: 32px; height: 30px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink-subtle); font-size: 17px; cursor: pointer; }

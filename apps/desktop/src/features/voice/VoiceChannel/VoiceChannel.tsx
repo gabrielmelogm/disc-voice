@@ -10,7 +10,7 @@ import { NativeFramePreview } from "@/features/voice/NativeFramePreview";
 import { ProfileButton, useUserMenu } from "@/features/profile/ProfileCard";
 import { TextChannel } from "@/features/chat/TextChannel";
 import { Avatar, LiveTag } from "@/shared/ui";
-import "./VoiceChannel.css";
+import styles from "./VoiceChannel.module.css";
 
 export const voiceLabels: Record<VoiceState["status"], string> = {
   idle: "Desconectado", connecting: "Conectando áudio…", connected: "Voz conectada",
@@ -24,11 +24,11 @@ export const voiceLabels: Record<VoiceState["status"], string> = {
 export function CallStatus({ voice, state, serverName, onOpen }: {
   voice: Voice; state: VoiceState; serverName?: string; onOpen: () => void;
 }) {
-  if (!state.channel) return state.error ? <p className="call-status error" role="status">{state.error}</p> : null;
+  if (!state.channel) return state.error ? <p className={`${styles.callStatus} error`} role="status">{state.error}</p> : null;
   if (state.status === "connected" && !state.playbackBlocked && !state.error) return null;
-  return <section className={`call-status ${state.status === "error" ? "error" : ""}`} aria-label="Chamada atual">
+  return <section className={`${styles.callStatus} ${state.status === "error" ? "error" : ""}`} aria-label="Chamada atual">
     <span className={`status-dot ${state.status === "connected" ? "ok" : ""}`} />
-    <button className="call-status-main" onClick={onOpen}><strong role="status">{voiceLabels[state.status]}</strong><span>{state.channel.name}{serverName ? ` · ${serverName}` : ""}</span></button>
+    <button className={styles.callStatusMain} onClick={onOpen}><strong role="status">{voiceLabels[state.status]}</strong><span>{state.channel.name}{serverName ? ` · ${serverName}` : ""}</span></button>
     {state.error && <span role="alert">{state.error}</span>}
     {state.status === "error" && <button className="link-button" onClick={() => void voice.join(state.channel!)}>Tentar novamente</button>}
     {state.playbackBlocked && <button className="button secondary small" onClick={() => void voice.resumePlayback()}>Ativar reprodução de áudio</button>}
@@ -72,7 +72,7 @@ function useFullscreen(element: RefObject<HTMLElement | null>) {
 
 /** A webcam: a media stream (webview) or JPEG frames from a native engine. */
 export function CameraVideo({ feed, label, mirrored }: { feed: VideoFeed; label: string; mirrored: boolean }) {
-  return <div className="tile-video">
+  return <div className={styles.tileVideo}>
     {"pull" in feed
       ? <NativeFramePreview active pull={feed.pull} label={label} mirrored={mirrored} onError={ignoreFrameError} />
       : <StreamVideo stream={feed} label={label} mirrored={mirrored} />}
@@ -88,7 +88,7 @@ function ScreenVolumeControl({ name, setting, onVolume, onMute }: {
 }) {
   const silent = effectiveVolume(setting) === 0;
   const percent = Math.round(setting.volume * 100);
-  return <span className="screen-volume">
+  return <span className={styles.screenVolume}>
     <button className="icon-button on-dark small" aria-pressed={setting.muted}
       aria-label={setting.muted ? `Ativar o áudio da tela de ${name}` : `Silenciar o áudio da tela de ${name}`}
       title={setting.muted ? "Ativar o áudio da tela" : "Silenciar o áudio da tela"} onClick={onMute}>
@@ -115,15 +115,15 @@ function ScreenVideo({ feed, label, detail, expanded, onToggle, audio, volume, p
   const ref = useRef<HTMLElement>(null);
   // The whole frame goes full screen, caption included: the volume stays at hand.
   const [fullscreen, toggleFullscreen] = useFullscreen(ref);
-  return <figure ref={ref} className={`call-screen ${expanded ? "expanded" : ""}`}>
-    <div className="call-screen-frames" onDoubleClick={toggleFullscreen}>
+  return <figure ref={ref} className={`${styles.callScreen} ${expanded ? styles.expanded : ""}`}>
+    <div className={styles.callScreenFrames} onDoubleClick={toggleFullscreen}>
       {"pull" in feed
         ? <NativeFramePreview active={!paused} pull={feed.pull} label={label} onError={ignoreFrameError} />
         : <StreamVideo stream={feed} label={label} fullscreen={false} />}
     </div>
     <figcaption><LiveTag /><span>{label}</span>
-      {detail && <small className="screen-quality" aria-label={`Qualidade: ${detail}`}>{detail}</small>}
-      {audio && (volume ?? <span className="screen-audio-badge" role="img" aria-label="Com áudio do computador" title="Com áudio do computador"><Volume2 size={15} /></span>)}
+      {detail && <small className={styles.screenQuality} aria-label={`Qualidade: ${detail}`}>{detail}</small>}
+      {audio && (volume ?? <span className={styles.screenAudioBadge} role="img" aria-label="Com áudio do computador" title="Com áudio do computador"><Volume2 size={15} /></span>)}
       {!fullscreen && <button className="icon-button on-dark small" aria-label={expanded ? `Reduzir ${label}` : `Ampliar ${label}`} aria-pressed={expanded} title={expanded ? "Reduzir na chamada" : "Ampliar na chamada"} onClick={onToggle}>{expanded ? <ZoomOut size={15} /> : <ZoomIn size={15} />}</button>}
       <button className="icon-button on-dark small" aria-label={fullscreen ? `Sair da tela cheia de ${label}` : `Tela cheia de ${label}`} aria-pressed={fullscreen} title={fullscreen ? "Sair da tela cheia (Esc)" : "Tela cheia"} onClick={toggleFullscreen}>{fullscreen ? <Minimize size={15} /> : <Maximize size={15} />}</button>
     </figcaption>
@@ -142,8 +142,8 @@ function CallScreens({ voice, state, participants, paused }: { voice: Voice; sta
     // Picture-in-picture floats the expanded screen (only received ones).
     voice.focusScreen?.(next && next !== state.peerId ? next : null);
   };
-  return <div className="call-screens" aria-label="Telas compartilhadas">
-    {state.screen === "picking" && <div className="call-screen pending" role="status">Escolha uma tela ou janela na janela do sistema.</div>}
+  return <div className={styles.callScreens} aria-label="Telas compartilhadas">
+    {state.screen === "picking" && <div className={`${styles.callScreen} pending`} role="status">Escolha uma tela ou janela na janela do sistema.</div>}
     {local && <ScreenVideo feed={local} label="Sua tela" detail={state.screenShare ? screenLabel(state.screenShare) : undefined} audio={state.screenAudio} expanded={expanded === state.peerId} onToggle={() => toggle(state.peerId)} />}
     {remote.map(p => {
       const feed = state.remoteScreens[p.peerId];
@@ -151,7 +151,7 @@ function CallScreens({ voice, state, participants, paused }: { voice: Voice; sta
         onVolume={value => voice.setScreenVolume(p.user.id, value)} onMute={() => voice.toggleScreenMute(p.user.id)} />;
       return feed
         ? <ScreenVideo key={p.peerId} feed={feed} label={`Tela de ${p.user.name}`} audio={!!p.screenAudio} volume={volume} paused={paused} expanded={expanded === p.peerId} onToggle={() => toggle(p.peerId)} />
-        : <div key={p.peerId} className="call-screen pending" role="status">Recebendo a tela de {p.user.name}…</div>;
+        : <div key={p.peerId} className={`${styles.callScreen} pending`} role="status">Recebendo a tela de {p.user.name}…</div>;
     })}
   </div>;
 }
@@ -170,9 +170,9 @@ function SignalBadge({ ms, self }: { ms: number | null | undefined; self: boolea
   const { Icon, tone } = signalLevel(ms);
   const value = typeof ms === "number" ? `${ms} ms` : "medindo…";
   const text = self ? `Ping com o servidor: ${value}` : `Ping: ${value}`;
-  return <span className={`tile-signal ${tone}`} tabIndex={0} aria-label={text}>
+  return <span className={`${styles.tileSignal} ${tone}`} tabIndex={0} aria-label={text}>
     <Icon size={14} aria-hidden />
-    <span className="tile-tooltip" role="tooltip">{text}</span>
+    <span className={styles.tileTooltip} role="tooltip">{text}</span>
   </span>;
 }
 
@@ -220,7 +220,7 @@ function Tile({ participant, speaking, self, camera, feed, ping, reorder }: {
   const name = participant.user.name;
   const video = camera && feed;
   const menu = useUserMenu();
-  const classes = ["call-tile", speaking && "is-speaking", video && "has-video", reorder.dragging && "is-dragging", reorder.target && "drop-target"];
+  const classes = [styles.callTile, speaking && "is-speaking", video && styles.hasVideo, reorder.dragging && styles.isDragging, reorder.target && styles.dropTarget];
   return <li className={classes.filter(Boolean).join(" ")} draggable tabIndex={0} onContextMenu={event => menu.open(event, participant.user)}
     aria-label={`${name}${self ? " (você)" : ""}. Arraste ou use Alt e as setas para mudar a posição.`}
     onDragStart={event => { event.dataTransfer?.setData("text/plain", participant.user.id); if (event.dataTransfer) event.dataTransfer.effectAllowed = "move"; reorder.onDragStart(); }}
@@ -240,8 +240,8 @@ function Tile({ participant, speaking, self, camera, feed, ping, reorder }: {
       ? <CameraVideo feed={feed} label={self ? "Sua câmera" : `Câmera de ${name}`} mirrored={self} />
       : <Avatar name={name} src={participant.user.avatar} still={participant.user.avatarStill} size="xl" />}
     {ping !== undefined && <SignalBadge ms={ping} self={self} />}
-    {camera && !feed && <span className="tile-loading" role="status"><Video size={14} />Carregando câmera…</span>}
-    {participant.screen && <span className="tile-badge"><MonitorUp size={14} aria-label="Compartilhando a tela" /></span>}
+    {camera && !feed && <span className={styles.tileLoading} role="status"><Video size={14} />Carregando câmera…</span>}
+    {participant.screen && <span className={styles.tileBadge}><MonitorUp size={14} aria-label="Compartilhando a tela" /></span>}
     <span className="tile-name">
       {participant.muted && <MicOff size={14} aria-label="Microfone desligado" />}
       {participant.deafened && <VolumeX size={14} aria-label="Áudio desativado" />}
@@ -287,20 +287,20 @@ export function VoiceChannel({ channel, voice, state, participants, online, real
   const endDrag = () => { setDragging(null); setTarget(null); };
   const sharing = active && (!!state.localScreen || state.screen === "picking" || participants.some(p => p.screen && p.peerId !== state.peerId));
 
-  return <div className="call-layout">
-    <section className="call-stage" aria-label={`Chamada em ${channel.name}`}>
-      <header className="call-header">
+  return <div className={styles.callLayout}>
+    <section className={styles.callStage} aria-label={`Chamada em ${channel.name}`}>
+      <header className={styles.callHeader}>
         <Volume2 size={20} />
         <h1>{channel.name}</h1>
         <span>{participants.length === 1 ? "1 pessoa" : `${participants.length} pessoas`}</span>
-        <span className="call-header-end">
+        <span className={styles.callHeaderEnd}>
           {active && since && <span>Desde {since.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>}
           {!chatOpen && <button className="icon-button on-dark" aria-label="Abrir chat da sala" onClick={() => setChatOpen(true)}><MessageSquareText size={18} /></button>}
         </span>
       </header>
 
       {active && <CallScreens voice={voice} state={state} participants={participants} paused={pip} />}
-      {participants.length > 0 && !left && <ul className={`call-grid ${sharing ? "compact" : `count-${Math.min(participants.length, 9)}`}`} aria-label="Participantes do canal de voz">
+      {participants.length > 0 && !left && <ul className={`${styles.callGrid} ${sharing ? "compact" : `count-${Math.min(participants.length, 9)}`}`} aria-label="Participantes do canal de voz">
         {tiles.map((p, index) => {
           const self = !!state.peerId && p.peerId === state.peerId;
           const camera = active && (self ? state.camera === "live" : !!p.camera);
@@ -320,7 +320,7 @@ export function VoiceChannel({ channel, voice, state, participants, online, real
         })}
       </ul>}
 
-      {!active && left && <div className="call-lobby call-left">
+      {!active && left && <div className={`${styles.callLobby} ${styles.callLeft}`}>
         <h2>{`Você saiu da ${channel.name}`}</h2>
         <p>A conversa continua no chat ao lado.</p>
         <div className="button-row">
@@ -328,17 +328,17 @@ export function VoiceChannel({ channel, voice, state, participants, online, real
           {onBack && <button className="button on-video" onClick={onBack}>Voltar para geral</button>}
         </div>
       </div>}
-      {!active && !left && <div className="call-lobby">
-        {!participants.length && <><span className="lobby-icon"><Headphones size={30} /></span><h2>Ninguém na sala ainda</h2></>}
+      {!active && !left && <div className={styles.callLobby}>
+        {!participants.length && <><span className={styles.lobbyIcon}><Headphones size={30} /></span><h2>Ninguém na sala ainda</h2></>}
         <p>{state.channel?.id === channel.id && state.status === "error" ? state.error : "Entre para conversar por voz com quem está no servidor."}</p>
         <button className="button primary large" disabled={!online} onClick={() => void voice.join(channel)}><Headphones size={18} />Entrar no canal de voz</button>
         {!online && <small>Aguardando conexão com o servidor…</small>}
       </div>}
-      {active && state.status !== "connected" && <p className="call-progress" role="status"><LoaderCircle size={16} className="spin" />{voiceLabels[state.status]}</p>}
+      {active && state.status !== "connected" && <p className={styles.callProgress} role="status"><LoaderCircle size={16} className="spin" />{voiceLabels[state.status]}</p>}
     </section>
 
     {/* Only the panel closes: the call goes on. */}
-    {chatOpen && <aside className="room-chat" aria-label="Chat da chamada">
+    {chatOpen && <aside className={styles.roomChat} aria-label="Chat da chamada">
       <header><h2>Chat da sala</h2><button className="icon-button" aria-label="Fechar chat da sala" onClick={() => setChatOpen(false)}><X size={18} /></button></header>
       <TextChannel key={channel.id} channel={channel} realtime={realtime} revision={revision} self={self} members={members} room />
     </aside>}

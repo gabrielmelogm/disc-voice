@@ -10,7 +10,7 @@
 .showcase > p { color: var(--ink-muted); font-size: 15px; }
 .showcase-call { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 16px; border-radius: var(--radius-xl); background: var(--video-bg); }
 .showcase-tile { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; border: 2px solid transparent; border-radius: var(--radius-lg); background: var(--video-surface); }
-.showcase-tile.is-speaking { border-color: var(--speaking); }
+.showcase-tile:global(.is-speaking) { border-color: var(--speaking); }
 .showcase-message { display: flex; gap: 14px; padding: 18px; border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-sm); }
 .showcase-message p:first-child { display: flex; align-items: baseline; gap: 8px; }
 .showcase-message time { color: var(--ink-subtle); font-size: 12px; }
