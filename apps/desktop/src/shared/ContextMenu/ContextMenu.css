@@ -1,0 +1,10 @@
+.context-menu { position: fixed; z-index: 1000; display: flex; flex-direction: column; gap: 2px; min-width: 200px; max-width: 280px; padding: 6px; border-radius: var(--radius-md); background: var(--surface-raised); box-shadow: var(--shadow-md), 0 0 0 1px var(--line); outline: none; }
+.context-menu [role="menuitem"] { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding: 6px 10px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer; }
+.context-menu [role="menuitem"] span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.context-menu [role="menuitem"] svg { flex: none; color: var(--ink-muted); }
+.context-menu [role="menuitem"]:focus { outline: none; background: var(--fill); }
+.context-menu [role="menuitem"]:focus-visible { box-shadow: inset 0 0 0 2px var(--focus); }
+.context-menu [role="menuitem"].danger { color: var(--danger-text); }
+.context-menu [role="menuitem"].danger svg { color: currentColor; }
+.context-menu [role="menuitem"].danger:focus { background: var(--danger-soft); }
+.context-menu-separator { height: 1px; margin: 4px 6px; background: var(--line); }

@@ -16,6 +16,7 @@ import { Attachments, fileSize, ImageThumb, imageLinks, MediaViewer, MessageText
 import { ProfileButton } from "../../profile/ProfileCard";
 import { TopRoleBadge, useCan, useServerRoles } from "../../servers/ServerRoles";
 import { Avatar } from "../../../shared/ui";
+import "./TextChannel.css";
 
 const GROUP_WINDOW = 7 * 60_000;
 

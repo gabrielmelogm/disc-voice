@@ -5,6 +5,7 @@ import { api, message } from "../../../lib/api";
 import { openExternal } from "../../../lib/external";
 import type { Realtime } from "../../../lib/realtime";
 import { Avatar } from "../../../shared/ui";
+import "./DiscordImportDialog.css";
 
 const count = (n: number) => `${n.toLocaleString("pt-BR")} ${n === 1 ? "mensagem" : "mensagens"}`;
 

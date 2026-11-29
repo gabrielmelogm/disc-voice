@@ -1,0 +1,21 @@
+/* Notices, errors, status chips and empty states. */
+
+.notice, .error-banner { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border-radius: var(--radius-md); background: var(--brand-soft); color: var(--ink); font-size: 13px; }
+.notice svg { color: var(--brand-text); margin-top: 1px; }
+.notice strong, .error-banner strong { display: block; margin-bottom: 2px; }
+.error-banner { background: var(--danger-soft); color: var(--danger-text); }
+.error-banner p, .error-banner small { color: var(--ink); }
+.error-banner small { display: block; margin-top: 4px; color: var(--ink-muted); }
+.inline-error { color: var(--danger-text); font-size: 13px; font-weight: 600; }
+.status-chip { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 10px; border-radius: var(--radius-full); background: var(--success-soft); color: var(--success-text); font-size: 12px; font-weight: 700; }
+.status-chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.status-chip.brand { background: var(--brand-soft); color: var(--brand-text); }
+.status-dot { display: inline-block; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--offline); }
+.status-dot.ok { background: var(--online); }
+.empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 32px; text-align: center; }
+.empty-state p { max-width: 420px; color: var(--ink-muted); font-size: 15px; }
+.empty-icon { display: grid; place-items: center; width: 72px; height: 72px; margin-bottom: 4px; border-radius: var(--radius-xl); background: var(--brand-soft); color: var(--brand-text); }
+.notice code, .field-help code, .token-list code { padding: 1px 5px; border-radius: var(--radius-sm); background: var(--fill); font-family: var(--font-mono); font-size: 12px; }
+.notice.warning { background: var(--warning-soft); }
+.notice.warning svg { color: var(--warning-text); }
+.floating-notice { position: fixed; left: 50%; bottom: 24px; z-index: 1001; max-width: min(480px, calc(100vw - 32px)); margin: 0; padding: 10px 14px; transform: translateX(-50%); border-radius: var(--radius-md); background: var(--danger-soft); color: var(--danger-text); font-size: 13px; font-weight: 600; box-shadow: var(--shadow-md); }

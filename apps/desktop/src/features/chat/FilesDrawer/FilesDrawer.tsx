@@ -4,6 +4,7 @@ import type { CloudFile, FileGallery } from "@disc-voice/shared";
 import { api, mediaUrl, message } from "../../../lib/api";
 import { downloadFile, isImage } from "../../../lib/files";
 import { fileSize, MediaViewer, type Media } from "../MessageContent";
+import "./FilesDrawer.css";
 
 type Filter = "all" | "images" | "other";
 const FILTERS: { value: Filter; label: string }[] = [

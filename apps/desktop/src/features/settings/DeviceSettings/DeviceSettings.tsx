@@ -11,6 +11,7 @@ import { ScreenShareTest } from "../../voice/ScreenShareTest";
 import { Avatar, RadioCards, SoonTag, Switch } from "../../../shared/ui";
 import { usePipEnabled } from "../../../lib/pip";
 import { audioProcessing, saveAudioProcessing, type AudioProcessing } from "../../../lib/voice";
+import "./DeviceSettings.css";
 
 const SEGMENTS = 30;
 

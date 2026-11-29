@@ -4,6 +4,7 @@ import type { Permission, Role, User } from "@disc-voice/shared";
 import { api, message } from "../../../lib/api";
 import { can, colorHex, NO_ACCESS, outranks, type Access, type MemberBadge } from "../../../lib/roles";
 import { Avatar } from "../../../shared/ui";
+import "./ServerRoles.css";
 
 /** The open server's roles and what the user may do there; empty outside a server. */
 export interface ServerRoles {

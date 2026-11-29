@@ -8,6 +8,7 @@ import { bannerColor } from "../../profile/ProfileCard";
 import { RoleBadges } from "../../servers/ServerRoles";
 import { TextChannel } from "../../chat/TextChannel";
 import { Avatar, Badge, unreadLabel } from "../../../shared/ui";
+import "./DirectMessages.css";
 
 /** One line about the newest message: "Você: Oi!", or "Anexo" for files only. */
 export function previewText(conversation: DirectConversation, selfId: string) {

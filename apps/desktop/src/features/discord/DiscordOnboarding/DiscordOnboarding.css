@@ -1,0 +1,4 @@
+.connection-identity { display: flex; align-items: center; gap: 14px; }
+.connection-identity div { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.connection-identity strong { font-size: 17px; font-weight: 800; }
+.connection-identity span { color: var(--ink-muted); font-size: 13px; }

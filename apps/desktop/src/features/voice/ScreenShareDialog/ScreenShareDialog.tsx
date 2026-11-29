@@ -4,6 +4,7 @@ import {
   SCREEN_FRAME_RATES, SCREEN_QUALITIES, type ScreenFrameRate, type ScreenOptions, type ScreenQuality,
 } from "../../../lib/voice";
 import { RadioCards, Switch } from "../../../shared/ui";
+import "./ScreenShareDialog.css";
 
 const FRAME_RATE_HINTS: Record<ScreenFrameRate, string> = {
   30: "textos e slides",

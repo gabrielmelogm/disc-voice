@@ -1,0 +1,14 @@
+/* Video stages and tile labels, shared by calls and the device tests. */
+
+.tile-name { position: absolute; left: 10px; bottom: 10px; display: inline-flex; align-items: center; gap: 6px; max-width: calc(100% - 20px); padding: 4px 8px; border-radius: var(--radius-sm); background: var(--video-scrim); color: var(--on-video); font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile-name svg { color: var(--on-video-danger); }
+.video-settings { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+.video-stage { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 10; overflow: hidden; border: 12px solid var(--video-bg); border-radius: var(--radius-lg); background: var(--video-surface); }
+.video-stage video, .video-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+.video-stage.is-live video, .video-stage.is-live canvas { opacity: 1; }
+.mirrored { transform: scaleX(-1); }
+.camera-placeholder { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; color: var(--on-video-muted); font-size: 13px; }
+.video-controls { display: flex; flex-direction: column; gap: 12px; }
+@media (max-width: 960px) {
+  .video-settings { grid-template-columns: 1fr; }
+}

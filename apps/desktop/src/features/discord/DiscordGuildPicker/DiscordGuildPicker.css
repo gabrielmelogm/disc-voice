@@ -1,0 +1,5 @@
+.guild-options { display: flex; flex-direction: column; gap: 6px; max-height: 320px; overflow-y: auto; }
+.guild-options li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 52px; padding: 8px 12px; border-radius: var(--radius-md); background: var(--surface-sunken); }
+.guild-option-name { display: flex; flex-direction: column; flex: 1 1 160px; min-width: 0; }
+.guild-option-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.guild-option-name small { color: var(--ink-muted); font-size: 12px; }

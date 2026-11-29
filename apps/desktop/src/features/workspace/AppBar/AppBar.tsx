@@ -10,6 +10,7 @@ import { CallChip } from "../../voice/CallNav";
 import { ScreenShareDialog } from "../../voice/ScreenShareDialog";
 import { UpdateButton } from "../../settings/UpdateDialog";
 import { Avatar, Badge, unreadLabel } from "../../../shared/ui";
+import "./AppBar.css";
 
 /**
  * Shares the screen in the call. Each time, a dialog asks for the quality,

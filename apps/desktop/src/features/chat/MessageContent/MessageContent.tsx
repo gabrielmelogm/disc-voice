@@ -6,6 +6,7 @@ import { openExternal } from "../../../lib/external";
 import { downloadFile, saveMedia } from "../../../lib/files";
 import { useContextMenu } from "../../../shared/ContextMenu";
 import { GifImage } from "../GifPicker";
+import "./MessageContent.css";
 
 /** The right-click menu of an image, GIF or video: "Fazer download". Render `element` next to where `open` is called. */
 export function useMediaMenu() {

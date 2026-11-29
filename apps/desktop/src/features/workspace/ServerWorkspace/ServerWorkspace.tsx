@@ -37,6 +37,7 @@ import { ServersDialog } from "../../servers/ServersDialog";
 import { Settings, type SettingsPage } from "../../settings/Settings";
 import { TextChannel } from "../../chat/TextChannel";
 import { CallStatus, VoiceChannel, VoiceDevices } from "../../voice/VoiceChannel";
+import "./ServerWorkspace.css";
 
 type View = "server" | "dms";
 

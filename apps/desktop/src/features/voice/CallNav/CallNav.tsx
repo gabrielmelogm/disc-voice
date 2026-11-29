@@ -4,6 +4,7 @@ import type { VoiceParticipant } from "@disc-voice/shared";
 import type { Voice, VoiceState } from "../../../lib/voice";
 import { CameraVideo } from "../VoiceChannel";
 import { Avatar, LiveTag } from "../../../shared/ui";
+import "./CallNav.css";
 
 /** "4:05", or "1:02:09" past an hour. */
 export function formatElapsed(ms: number) {

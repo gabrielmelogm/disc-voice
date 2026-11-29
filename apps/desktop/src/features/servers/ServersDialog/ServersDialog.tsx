@@ -4,6 +4,7 @@ import type { Server } from "@disc-voice/shared";
 import { api } from "../../../lib/api";
 import { normalize } from "../Members";
 import { Avatar, Badge, unreadLabel } from "../../../shared/ui";
+import "./ServersDialog.css";
 
 /** Avatar colors, in turn down the list ("EN" purple, "CL" green, "DB" yellow, "JS" red…). */
 const TONES = ["brand", "green", "yellow", "red"] as const;

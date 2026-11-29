@@ -5,6 +5,7 @@ import { api, message } from "../../../lib/api";
 import { openExternal } from "../../../lib/external";
 import type { Realtime } from "../../../lib/realtime";
 import { Avatar } from "../../../shared/ui";
+import "./DiscordGuildPicker.css";
 
 /** Where the import of one Discord server stands. */
 type Progress =

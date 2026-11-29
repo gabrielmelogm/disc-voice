@@ -4,6 +4,7 @@ import type { ScreenSourceKind } from "@disc-voice/shared";
 import type { ScreenShareController } from "../../../hooks/useScreenShare";
 import { nativeScreen } from "../../../lib/nativeScreen";
 import { NativeFramePreview, type FrameStats } from "../NativeFramePreview";
+import "./ScreenShareTest.css";
 
 export const RESOLUTIONS = [
   { id: "720p", label: "720p · 1280 × 720", width: 1280, height: 720 },

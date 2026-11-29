@@ -1,0 +1,30 @@
+.reactions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.reaction { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--radius-sm); background: var(--fill); color: var(--ink-muted); font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; }
+.reaction:hover:not(:disabled) { background: var(--fill-hover); }
+.reaction.mine { border-color: var(--brand); background: var(--brand-soft); color: var(--brand-text); }
+.reaction:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.reaction:disabled { cursor: default; }
+.reaction-emoji { font-size: 16px; line-height: 1; }
+.add-reaction { padding: 0 8px; color: var(--ink-subtle); opacity: 0; }
+.message-toolbar { position: absolute; top: -16px; right: 12px; z-index: 5; display: none; align-items: center; gap: 2px; padding: 2px; border-radius: var(--radius-md); background: var(--surface-raised); box-shadow: var(--shadow-sm), 0 0 0 1px var(--line); }
+.message-toolbar .icon-button { width: 30px; height: 30px; border-radius: var(--radius-sm); font-size: 16px; }
+.message-toolbar .icon-button:hover { background: var(--fill); color: var(--ink); }
+.message-toolbar .icon-button.danger:hover { background: var(--danger-soft); color: var(--danger-text); }
+.delete-preview { display: flex; align-items: center; gap: 10px; margin: 0; padding: 10px 12px; border-radius: var(--radius-md); background: var(--surface-sunken); color: var(--ink-muted); font-size: 14px; }
+.delete-preview span:last-child { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+
+.mention-suggestions { position: absolute; left: 8px; right: 8px; bottom: calc(100% + 8px); z-index: 20; max-height: 300px; padding: 6px; overflow-y: auto; border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: var(--shadow-md), 0 0 0 1px var(--line); }
+.mention-suggestions .gif-heading { margin: 2px 6px 4px; }
+.mention-option { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: var(--radius-sm); cursor: pointer; font-size: 14px; }
+.mention-option.active { background: var(--brand-soft); color: var(--brand-text); }
+.mention-everyone-icon { display: grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 50%; background: var(--brand); color: var(--on-brand); }
+.mention-hint { margin-left: auto; color: var(--muted); font-size: 12px; }
+.mention-option.active .mention-hint { color: inherit; opacity: .8; }
+.mention-empty { margin: 4px 8px 6px; color: var(--muted); font-size: 13px; }
+.message-reply { display: flex; flex-basis: 100%; align-items: center; gap: 6px; min-width: 0; margin: 0; padding: 0 0 0 54px; border: 0; background: none; color: var(--ink-muted); font: inherit; font-size: 13px; text-align: left; }
+button.message-reply { cursor: pointer; }
+button.message-reply:hover .message-reply-text { color: var(--ink); }
+.message-reply > svg { flex: none; color: var(--ink-subtle); }
+.message-reply strong { flex: none; color: var(--ink); font-weight: 700; }
+.message-reply-text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.message-reply.deleted em { color: var(--ink-subtle); }

@@ -9,6 +9,7 @@ import {
 import { normalize } from "../Members";
 import { RoleChip, useServerRoles } from "../ServerRoles";
 import { Avatar, Switch } from "../../../shared/ui";
+import "./ServerSettings.css";
 
 export type ServerSettingsPage = "overview" | "roles" | "bans";
 

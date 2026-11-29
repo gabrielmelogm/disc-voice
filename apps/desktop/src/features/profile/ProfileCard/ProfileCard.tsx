@@ -10,6 +10,7 @@ import { SEPARATOR, useContextMenu } from "../../../shared/ContextMenu";
 import { friendshipWith } from "../../dms/Friends";
 import { BanDialog, canBanUser, RoleBadges, useCanBan, useServerRoles } from "../../servers/ServerRoles";
 import { Avatar } from "../../../shared/ui";
+import "./ProfileCard.css";
 
 const ActivityContext = createContext<Record<string, Activity>>({});
 

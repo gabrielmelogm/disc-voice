@@ -5,6 +5,7 @@ import { api, message } from "../../../lib/api";
 import type { Realtime } from "../../../lib/realtime";
 import { DiscordGuildPicker } from "../DiscordGuildPicker";
 import { Avatar, DiscordMark, Switch } from "../../../shared/ui";
+import "./DiscordOnboarding.css";
 
 /**
  * Right after signing in with Discord: asks what the integration may use

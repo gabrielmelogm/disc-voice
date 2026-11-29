@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { mediaUrl } from "../../lib/api";
 import { initials } from "../../lib/display";
 import { motionSrc, useReducedMotion } from "../../lib/motion";
+import "./ui.css";
 
 export type Presence = "online" | "idle" | "dnd" | "offline";
 

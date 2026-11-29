@@ -20,6 +20,7 @@ import {
 import { GifPicker } from "../../chat/GifPicker";
 import { BANNER_COLORS, ProfileBanner, ProfileSummary } from "../../profile/ProfileCard";
 import { Avatar, RadioCards, SoonTag, Switch } from "../../../shared/ui";
+import "./Settings.css";
 
 export type SettingsPage = "overview" | "voice" | "profile" | "connections" | "themes" | "whatsnew";
 

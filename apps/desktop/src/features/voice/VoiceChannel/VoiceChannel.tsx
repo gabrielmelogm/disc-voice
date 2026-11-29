@@ -10,6 +10,7 @@ import { NativeFramePreview } from "../NativeFramePreview";
 import { ProfileButton, useUserMenu } from "../../profile/ProfileCard";
 import { TextChannel } from "../../chat/TextChannel";
 import { Avatar, LiveTag } from "../../../shared/ui";
+import "./VoiceChannel.css";
 
 export const voiceLabels: Record<VoiceState["status"], string> = {
   idle: "Desconectado", connecting: "Conectando áudio…", connected: "Voz conectada",

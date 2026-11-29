@@ -5,6 +5,7 @@ import { api, message } from "../../../lib/api";
 import { signInWithDiscord } from "../../../lib/discordLogin";
 import { signInWithGoogle } from "../../../lib/google";
 import { Avatar, BrandMark, DiscordMark, GoogleMark } from "../../../shared/ui";
+import "./AuthScreen.css";
 
 type Provider = "discord" | "google";
 

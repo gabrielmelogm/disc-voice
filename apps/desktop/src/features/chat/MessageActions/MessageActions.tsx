@@ -4,6 +4,7 @@ import type { ChatMessage, Reaction, ReplyPreview, User } from "@disc-voice/shar
 import { QUICK_REACTIONS } from "../../../lib/emoji";
 import { EVERYONE_NAME, mentionText } from "../../../lib/mentions";
 import { Avatar } from "../../../shared/ui";
+import "./MessageActions.css";
 
 /** Reactions after the user adds (or removes) theirs, before the API answers. */
 export function applyReaction(reactions: Reaction[] = [], emoji: string, userId: string, add: boolean): Reaction[] {

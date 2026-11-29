@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Clock, Search, X } from "lucide-react";
 import { EMOJI_CATEGORIES, recentEmoji, rememberEmoji, searchEmoji } from "../../../lib/emoji";
+import "./EmojiPicker.css";
 
 /**
  * Emoji to insert in the composer or react with: search in Portuguese,

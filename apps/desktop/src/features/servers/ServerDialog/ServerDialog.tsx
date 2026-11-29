@@ -6,6 +6,7 @@ import { openExternal } from "../../../lib/external";
 import type { Realtime } from "../../../lib/realtime";
 import { DiscordGuildPicker } from "../../discord/DiscordGuildPicker";
 import { Avatar, DiscordMark, SoonTag, Switch } from "../../../shared/ui";
+import "./ServerDialog.css";
 
 /** Creating a server: choosing how, naming it, or importing it from Discord. */
 export type CreateStep = "choose" | "name" | "discord";

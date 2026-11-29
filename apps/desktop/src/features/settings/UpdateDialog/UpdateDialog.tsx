@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowDownToLine, LoaderCircle, RefreshCw, X } from "lucide-react";
 import { installUpdate, useUpdateState, type UpdateState } from "../../../lib/updater";
+import "./UpdateDialog.css";
 
 function progress(state: UpdateState) {
   if (!state.total) return null;

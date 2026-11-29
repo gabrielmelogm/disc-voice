@@ -5,6 +5,7 @@ import { api, message } from "../../../lib/api";
 import { messageTime } from "../../../lib/display";
 import { mentionText } from "../../../lib/mentions";
 import { Avatar } from "../../../shared/ui";
+import "./SearchDialog.css";
 
 export type SearchPick =
   | { kind: "channel"; channel: ChannelHit }

@@ -3,6 +3,7 @@ import { exitPip } from "../../../lib/pip";
 import type { ScreenFeed, Voice, VoiceState } from "../../../lib/voice";
 import { NativeFramePreview } from "../NativeFramePreview";
 import { StreamVideo } from "../VoiceChannel";
+import "./PipView.css";
 
 const ignoreFrameError = () => {};
 

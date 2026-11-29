@@ -4,6 +4,7 @@ import type { VoiceState } from "../../../lib/voice";
 import { peopleCount } from "../../../lib/presence";
 import { PeoplePanel, type RoomPresence } from "../../servers/Members";
 import { Avatar, LiveTag, SoonTag } from "../../../shared/ui";
+import "./ChannelDetails.css";
 
 export function ChannelHeader({ channel, memberCount }: { channel: Channel; memberCount?: number }) {
   const kind = channel.readOnly ? "Importando do Discord…" : channel.source === "discord" ? "Canal de texto · importado do Discord" : "Canal de texto";

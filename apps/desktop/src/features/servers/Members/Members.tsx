@@ -8,6 +8,7 @@ import { can, outranksRole, type MemberBadge } from "../../../lib/roles";
 import { ProfileButton, useActivity, useUserMenu } from "../../profile/ProfileCard";
 import { BanDialog, TopRoleBadge, useCanBan, useServerRoles } from "../ServerRoles";
 import { Avatar } from "../../../shared/ui";
+import "./Members.css";
 
 /** Where each person is in a voice room of the server, by user id. */
 export type RoomPresence = Record<string, { channel: Channel; screen: boolean }>;

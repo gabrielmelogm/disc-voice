@@ -7,6 +7,7 @@ import { api, ApiError, clearPendingInvite, message, pendingInvite, sessionToken
 import { completeDiscordRedirect, isDiscordCallback } from "./lib/discordLogin";
 import { completeGoogleRedirect, isGoogleCallback } from "./lib/google";
 import { useAppearance } from "./lib/theme";
+import "./App.css";
 
 export function App() {
   useAppearance();
