@@ -88,7 +88,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=api
       # SSH to the host is closed to the internet (infra/terraform/main.tf):
       # open it to this runner only, after the image is built.
-      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: sa-east-1
