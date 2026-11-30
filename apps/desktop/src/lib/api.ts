@@ -162,6 +162,11 @@ export const api = {
   /** Adds or removes the user's reaction; returns the message's reactions. */
   react: (channelId: string, messageId: string, emoji: string, add: boolean) =>
     request<Reaction[]>(`/channels/${channelId}/messages/${messageId}/reactions/${encodeURIComponent(emoji)}`, { method: add ? "PUT" : "DELETE" }),
+  /** Pins or unpins the message (Fixar or Gerenciar mensagens in a server; anyone in a DM); returns it. */
+  pin: (channelId: string, messageId: string, pinned: boolean) =>
+    request<ChatMessage>(`/channels/${channelId}/messages/${messageId}/pin`, { method: pinned ? "PUT" : "DELETE" }),
+  /** The channel's pinned messages, most recently pinned first. */
+  pins: (channelId: string, signal?: AbortSignal) => request<ChatMessage[]>(`/channels/${channelId}/pins`, { signal }),
   /** The files the user sent and the space they take. */
   files: (signal?: AbortSignal) => request<FileGallery>("/files", { signal }),
   /** Deletes one of the user's files, freeing its space. */

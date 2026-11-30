@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
 import type { Channel, ChatMessage, CloudFile, GifChoice, MessagePage, Reaction, ReadState, User } from "@disc-voice/shared";
-import { FileText, History, ImagePlay, MessageSquareText, Pencil, Plus, Reply, SendHorizontal, Smile, SmilePlus, Trash2, Upload, X } from "lucide-react";
+import { FileText, History, ImagePlay, MessageSquareText, Pencil, Pin, PinOff, Plus, Reply, SendHorizontal, Smile, SmilePlus, Trash2, Upload, X } from "lucide-react";
 import { TYPING_INTERVAL, typingLabel, useTyping } from "@/hooks/useTyping";
 import { api, message } from "@/lib/api";
 import { dayLabel, messageTime } from "@/lib/display";
@@ -87,6 +87,11 @@ export function newDividerId(messages: ChatMessage[], lastReadId: string | null,
   if (!lastReadId) return undefined;
   const marker = BigInt(lastReadId);
   return messages.find(item => BigInt(item.id) > marker && item.author.id !== selfId)?.id;
+}
+
+/** Marks a message pinned to its channel. */
+function PinnedTag({ at }: { at: string }) {
+  return <span className={styles.pinnedTag} title={`Fixada em ${new Date(at).toLocaleString("pt-BR")}`}><Pin size={12} aria-hidden="true" />Fixada</span>;
 }
 
 /** "3 novas mensagens", up to the API's cap of 100. */
@@ -280,6 +285,9 @@ export function TextChannel({ channel, realtime, revision, self, focusId, readSt
   const mayDeleteAny = useCan("manageMessages");
   const canMentionEveryone = mayMentionEveryone && !!channel.serverId && !peer;
   const canDeleteAny = mayDeleteAny && !!channel.serverId && !peer;
+  const mayPin = useCan("pinMessages");
+  // In a direct conversation both people can pin.
+  const canPin = !!self && (!channel.serverId || !!peer || mayPin || mayDeleteAny);
   const suggestions = mention ? mentionMatches(mentionable, mention.query) : [];
   const offerEveryone = !!mention && canMentionEveryone && everyoneMatches(mention.query);
   /** The names offered, `everyone` first when it fits. */
@@ -328,6 +336,16 @@ export function TextChannel({ channel, realtime, revision, self, focusId, readSt
       setDeleting(null);
     } catch (cause) {
       setDeleting({ message: item, busy: false, error: message(cause) });
+    }
+  }
+
+  async function togglePin(item: ChatMessage) {
+    setNotice("");
+    try {
+      const saved = await api.pin(channel.id, item.id, !item.pinnedAt);
+      setMessages(current => current.map(m => m.id === saved.id ? saved : m));
+    } catch (cause) {
+      setNotice(message(cause));
     }
   }
 
@@ -758,6 +776,9 @@ export function TextChannel({ channel, realtime, revision, self, focusId, readSt
       canReply && { label: "Responder", icon: Reply, onSelect: () => startReply(item) },
       !!self && { label: "Reagir com emoji", icon: SmilePlus, onSelect: () => openReactions(item.id) },
       canReply && { label: "Responder com GIF", icon: ImagePlay, onSelect: () => { startReply(item); setEmojiOpen(false); setGifOpen(true); } },
+      canPin && (item.pinnedAt
+        ? { label: "Desafixar mensagem", icon: PinOff, onSelect: () => void togglePin(item) }
+        : { label: "Fixar mensagem", icon: Pin, onSelect: () => void togglePin(item) }),
       SEPARATOR,
       own && { label: "Editar mensagem", icon: Pencil, onSelect: () => startEditing(item) },
       (own || canDeleteAny) && { label: "Excluir mensagem", icon: Trash2, danger: true, onSelect: () => setDeleting({ message: item, busy: false, error: "" }) },
@@ -817,7 +838,8 @@ export function TextChannel({ channel, realtime, revision, self, focusId, readSt
             {item.replyTo && <ReplyQuote reply={item.replyTo} onJump={messages.some(m => m.id === item.replyTo!.id) ? () => jumpTo(item.replyTo!.id) : undefined} />}
             {grouped ? <span className={styles.messageGutter} /> : <ProfileButton user={item.author} className="avatar-trigger" title={`Perfil de ${item.author.name}`}><Avatar name={item.author.name} src={item.author.avatar} still={item.author.avatarStill} /></ProfileButton>}
             <div className={styles.messageBody}>
-              {!grouped && <div className={styles.messageMeta}><strong style={{ color: nameColor(badges[item.author.id]) }}><ProfileButton user={item.author} /></strong><TopRoleBadge badge={badges[item.author.id]} />{item.discordId && <span className={styles.sourceTag} title="Mensagem importada do Discord">Discord</span>}<time dateTime={item.createdAt} title={new Date(item.createdAt).toLocaleString("pt-BR")}>{messageTime(item.createdAt)}</time></div>}
+              {!grouped && <div className={styles.messageMeta}><strong style={{ color: nameColor(badges[item.author.id]) }}><ProfileButton user={item.author} /></strong><TopRoleBadge badge={badges[item.author.id]} />{item.discordId && <span className={styles.sourceTag} title="Mensagem importada do Discord">Discord</span>}<time dateTime={item.createdAt} title={new Date(item.createdAt).toLocaleString("pt-BR")}>{messageTime(item.createdAt)}</time>{item.pinnedAt && <PinnedTag at={item.pinnedAt} />}</div>}
+              {grouped && item.pinnedAt && <div className={styles.messageMeta}><PinnedTag at={item.pinnedAt} /></div>}
               {isEditing && editing ? <form className={styles.messageEdit} onSubmit={event => { event.preventDefault(); void saveEdit(item); }}>
                 <label className="sr-only" htmlFor={`edit-${item.id}`}>Editar mensagem</label>
                 <textarea id={`edit-${item.id}`} autoFocus maxLength={4000} rows={Math.min(8, editing.text.split("\n").length)} value={editing.text} disabled={editing.saving}

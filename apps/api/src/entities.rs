@@ -231,6 +231,9 @@ pub mod message {
         pub edited_at: Option<DateTimeUtc>,
         /// The message this one answers, in the same channel.
         pub reply_to: Option<i64>,
+        /// When the message was pinned to its channel.
+        pub pinned_at: Option<DateTimeUtc>,
+        pub pinned_by: Option<Uuid>,
     }
     #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
     pub enum Relation {}

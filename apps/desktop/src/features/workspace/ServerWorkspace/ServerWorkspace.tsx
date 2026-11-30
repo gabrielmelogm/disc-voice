@@ -11,6 +11,7 @@ import { useActivities } from "@/hooks/useActivities";
 import { useDirectMessages } from "@/hooks/useDirectMessages";
 import { useFriends } from "@/hooks/useFriends";
 import { useMembers } from "@/hooks/useMembers";
+import { usePins } from "@/hooks/usePins";
 import { useRoles } from "@/hooks/useRoles";
 import { usePresenceStatus } from "@/hooks/usePresenceStatus";
 import { useNotifications } from "@/hooks/useNotifications";
@@ -36,6 +37,7 @@ import { ServerDialog, type DialogMode } from "@/features/servers/ServerDialog";
 import { ServersDialog } from "@/features/servers/ServersDialog";
 import { Settings, type SettingsPage } from "@/features/settings/Settings";
 import { TextChannel } from "@/features/chat/TextChannel";
+import { PinnedMessages } from "@/features/chat/PinnedMessages";
 import { CallStatus, VoiceChannel, VoiceDevices } from "@/features/voice/VoiceChannel";
 import styles from "./ServerWorkspace.module.css";
 
@@ -130,6 +132,9 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
     setDialog(current => current?.kind === "edit-channel" && current.channel.id === id ? null : current);
   }, []);
   const channel = channels.find(c => c.id === channelId);
+  const pins = usePins(realtime.client, realtime.revision, channel?.type === "text" ? channel.id : null);
+  // The text channel whose "Fixadas" tab is open: another channel opens on its conversation.
+  const [pinsOpen, setPinsOpen] = useState<string | null>(null);
   const conversation = dms.conversations.find(c => c.channel.id === dmId);
   const inCall = !!voiceState.channel && voiceState.status !== "error";
   const voiceChannels = channels.filter(c => c.type === "voice");
@@ -407,9 +412,13 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
         : <FriendsPage friends={friends} selfId={user.id} onMessage={messagePerson} />) : loading ? <div className="empty-state" role="status"><RefreshCw size={30} className="spin" /><h1>Carregando seus servidores…</h1></div> : server ? (
         channelError && !channel ? <div className="empty-state"><p role="alert">{channelError}</p><button className="button secondary" onClick={() => setChannelReload(n => n + 1)}>Tentar novamente</button></div>
         : channelLoading && !channel ? <div className="empty-state" role="status">Carregando canais…</div>
-        : channel?.type === "text" ? <main className="channel-main"><ChannelHeader channel={channel} memberCount={members.members.length} /><TextChannel key={`${channel.id}:${focusMessage?.channelId === channel.id ? focusMessage.nonce : ""}`} channel={channel} realtime={realtime.client} revision={realtime.revision} self={user}
+        : channel?.type === "text" ? <main className="channel-main"><ChannelHeader channel={channel} memberCount={members.members.length}
+          tab={pinsOpen === channel.id ? "pins" : "chat"} onTab={tab => setPinsOpen(tab === "pins" ? channel.id : null)} pinCount={pins.pins.length} />
+          {pinsOpen === channel.id ? <PinnedMessages channel={channel} pins={pins} self={user}
+            onJump={messageId => { setFocusMessage({ channelId: channel.id, messageId, nonce: Date.now() }); setPinsOpen(null); }} />
+          : <TextChannel key={`${channel.id}:${focusMessage?.channelId === channel.id ? focusMessage.nonce : ""}`} channel={channel} realtime={realtime.client} revision={realtime.revision} self={user}
           members={people} focusId={focusMessage?.channelId === channel.id ? focusMessage.messageId : undefined} readState={unread.loaded ? unread.reads[channel.id] ?? null : undefined}
-          onRead={(messageId, remaining) => unread.markRead(channel.id, messageId, remaining)} /></main>
+          onRead={(messageId, remaining) => unread.markRead(channel.id, messageId, remaining)} />}</main>
         : channel?.type === "voice" ? <VoiceChannel channel={channel} voice={voice} state={voiceState} online={realtime.status === "connected"} pip={pip.active}
           realtime={realtime.client} revision={realtime.revision} self={user} members={people}
           onBack={() => { const text = channels.find(c => c.type === "text"); if (text) openChannel(text); }}

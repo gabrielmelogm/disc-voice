@@ -4890,6 +4890,272 @@ async fn reactions_mentions_edits_and_deletes() {
 
 #[tokio::test]
 #[ignore = "Requires TEST_DATABASE_URL pointing to a PostgreSQL test database"]
+async fn pinned_messages() {
+    let db = Database::connect(std::env::var("TEST_DATABASE_URL").expect("Set TEST_DATABASE_URL"))
+        .await
+        .unwrap();
+    Migrator::up(&db, None).await.unwrap();
+    let app = router(
+        AppState::new(
+            db.clone(),
+            "https://discvoice.example".into(),
+            fake_google().await,
+        ),
+        vec![],
+    );
+    let (ana, ana_id) = register(&app, "Ana").await;
+    let (bia, bia_id) = register(&app, "Bia").await;
+    let (caio, _caio_id) = register(&app, "Caio").await;
+    let (fora, _) = register(&app, "Fora").await;
+    let created = call(
+        &app,
+        "POST",
+        "/servers",
+        Some(&ana),
+        Some(json!({ "name": "Fixadas" })),
+    )
+    .await
+    .1;
+    let server_id = created["server"]["id"].as_str().unwrap().to_owned();
+    let code = created["code"].as_str().unwrap().to_owned();
+    for token in [&bia, &caio] {
+        call(
+            &app,
+            "POST",
+            &format!("/invites/{code}/join"),
+            Some(token),
+            None,
+        )
+        .await;
+    }
+    let channel = call(
+        &app,
+        "POST",
+        &format!("/servers/{server_id}/channels"),
+        Some(&ana),
+        Some(json!({ "name": "geral" })),
+    )
+    .await
+    .1["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let messages = format!("/channels/{channel}/messages");
+    let pins = format!("/channels/{channel}/pins");
+    let send = |token: &str, content: &str| {
+        let (app, token, messages, content) = (
+            app.clone(),
+            token.to_owned(),
+            messages.clone(),
+            content.to_owned(),
+        );
+        async move {
+            call(
+                &app,
+                "POST",
+                &messages,
+                Some(&token),
+                Some(json!({ "clientId": Uuid::new_v4(), "content": content })),
+            )
+            .await
+            .1["id"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        }
+    };
+    let first = send(&caio, "pauta da semana").await;
+    let second = send(&caio, "link do documento").await;
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("ws://{}/api/realtime", listener.local_addr().unwrap());
+    let live_app = app.clone();
+    let live = tokio::spawn(async move {
+        axum::serve(listener, live_app).await.unwrap();
+    });
+    let (mut caio_ws, _) = socket(&url, &caio).await;
+    emit(
+        &mut caio_ws,
+        json!({ "type": "server.watch", "serverId": server_id }),
+    )
+    .await;
+    event(&mut caio_ws, "server.snapshot").await;
+
+    // Without "Fixar mensagens", members cannot pin, not even their own messages.
+    let pin_first = format!("{messages}/{first}/pin");
+    assert_eq!(
+        call(&app, "PUT", &pin_first, Some(&caio), None).await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        call(&app, "PUT", &pin_first, Some(&fora), None).await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        call(&app, "GET", &pins, Some(&fora), None).await.0,
+        StatusCode::FORBIDDEN
+    );
+
+    // Bia gets the permission and pins someone else's message; everyone sees it live.
+    let role = call(
+        &app,
+        "POST",
+        &format!("/servers/{server_id}/roles"),
+        Some(&ana),
+        Some(json!({ "name": "Fixadores", "permissions": 128 })),
+    )
+    .await
+    .1;
+    let assigned = call(
+        &app,
+        "PUT",
+        &format!(
+            "/servers/{server_id}/members/{bia_id}/roles/{}",
+            role["id"].as_str().unwrap()
+        ),
+        Some(&ana),
+        None,
+    )
+    .await;
+    assert_eq!(assigned.0, StatusCode::OK, "{}", assigned.1);
+    let (status, pinned) = call(&app, "PUT", &pin_first, Some(&bia), None).await;
+    assert_eq!(status, StatusCode::OK, "{pinned}");
+    assert!(pinned["pinnedAt"].is_string());
+    assert!(pinned.get("editedAt").is_none());
+    let updated = event(&mut caio_ws, "message.updated").await;
+    assert_eq!(updated["message"]["id"], first);
+    assert_eq!(updated["message"]["pinnedAt"], pinned["pinnedAt"]);
+    // Pinning twice keeps the first pin.
+    let again = call(&app, "PUT", &pin_first, Some(&bia), None).await.1;
+    assert_eq!(again["pinnedAt"], pinned["pinnedAt"]);
+    // The owner can always pin; the list shows the latest pin first.
+    let pin_second = format!("{messages}/{second}/pin");
+    assert_eq!(
+        call(&app, "PUT", &pin_second, Some(&ana), None).await.0,
+        StatusCode::OK
+    );
+    let listed = call(&app, "GET", &pins, Some(&caio), None).await.1;
+    let ids: Vec<&str> = listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, [second.as_str(), first.as_str()]);
+    let history = call(&app, "GET", &messages, Some(&caio), None).await.1;
+    assert!(history["messages"][0]["pinnedAt"].is_string());
+
+    // Unpinning, and deleting a pinned message, take it off the list.
+    let (status, unpinned) = call(&app, "DELETE", &pin_first, Some(&bia), None).await;
+    assert_eq!(status, StatusCode::OK, "{unpinned}");
+    assert!(unpinned.get("pinnedAt").is_none());
+    assert_eq!(
+        call(&app, "DELETE", &pin_second, Some(&caio), None).await.0,
+        StatusCode::FORBIDDEN
+    );
+    call(
+        &app,
+        "DELETE",
+        &format!("{messages}/{second}"),
+        Some(&caio),
+        None,
+    )
+    .await;
+    assert_eq!(
+        call(&app, "GET", &pins, Some(&caio), None).await.1,
+        json!([])
+    );
+    assert_eq!(
+        call(
+            &app,
+            "PUT",
+            &format!("{messages}/999999999/pin"),
+            Some(&ana),
+            None
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+
+    // At most 50 pins per channel.
+    for n in 0..50 {
+        let id = send(&ana, &format!("nota {n}")).await;
+        let status = call(
+            &app,
+            "PUT",
+            &format!("{messages}/{id}/pin"),
+            Some(&ana),
+            None,
+        )
+        .await
+        .0;
+        assert_eq!(status, StatusCode::OK);
+    }
+    let extra = send(&ana, "uma a mais").await;
+    assert_eq!(
+        call(
+            &app,
+            "PUT",
+            &format!("{messages}/{extra}/pin"),
+            Some(&ana),
+            None
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+
+    // In a direct conversation both people can pin.
+    let dm = call(
+        &app,
+        "POST",
+        "/dms",
+        Some(&caio),
+        Some(json!({ "userId": ana_id })),
+    )
+    .await
+    .1;
+    let dm_channel = dm["channel"]["id"].as_str().unwrap().to_owned();
+    let dm_message = call(
+        &app,
+        "POST",
+        &format!("/channels/{dm_channel}/messages"),
+        Some(&ana),
+        Some(json!({ "clientId": Uuid::new_v4(), "content": "oi" })),
+    )
+    .await
+    .1["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(
+        call(
+            &app,
+            "PUT",
+            &format!("/channels/{dm_channel}/messages/{dm_message}/pin"),
+            Some(&caio),
+            None
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    let dm_pins = call(
+        &app,
+        "GET",
+        &format!("/channels/{dm_channel}/pins"),
+        Some(&ana),
+        None,
+    )
+    .await
+    .1;
+    assert_eq!(dm_pins[0]["id"], dm_message);
+    live.abort();
+}
+
+#[tokio::test]
+#[ignore = "Requires TEST_DATABASE_URL pointing to a PostgreSQL test database"]
 async fn moderation_bans_and_server_deletion() {
     let db = Database::connect(std::env::var("TEST_DATABASE_URL").expect("Set TEST_DATABASE_URL"))
         .await

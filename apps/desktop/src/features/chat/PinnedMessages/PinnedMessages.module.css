@@ -1,0 +1,18 @@
+.pinned { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.list { flex: 1; min-height: 0; padding: 16px 32px; overflow-y: auto; }
+.status { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 16px; color: var(--ink-muted); font-size: 13px; }
+.empty { display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 420px; margin: 48px auto; text-align: center; }
+.empty h2 { font-size: 20px; font-weight: 800; }
+.empty p { color: var(--ink-muted); }
+.empty-icon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: var(--radius-full); background: var(--brand-soft); color: var(--brand-text); }
+.items { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.item { display: flex; gap: 14px; padding: 12px; border-radius: var(--radius-md); background: var(--surface-raised); box-shadow: 0 0 0 1px var(--line); }
+.body { min-width: 0; flex: 1; }
+.meta { display: flex; align-items: baseline; gap: 8px; }
+.meta strong { font-size: 15px; font-weight: 700; }
+.meta time { color: var(--ink-subtle); font-size: 12px; }
+.body p { font-size: 15px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.actions { display: flex; align-items: flex-start; gap: 2px; }
+@media (max-width: 720px) {
+  .list { padding-left: 16px; padding-right: 16px; }
+}

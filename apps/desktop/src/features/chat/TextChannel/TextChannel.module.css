@@ -92,6 +92,7 @@
 .chat-message.mentions-me:hover { background: color-mix(in srgb, var(--brand-soft) 85%, var(--brand) 15%); }
 .chat-message.is-editing, .chat-message.is-editing:hover { background: var(--surface-sunken); }
 .edited-tag { color: var(--ink-subtle); font-size: 12px; white-space: nowrap; }
+.pinned-tag { display: inline-flex; align-items: center; gap: 3px; color: var(--ink-subtle); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .chat-message:hover :global(.add-reaction), :global(.add-reaction):focus-visible { opacity: 1; }
 .chat-message:hover :global(.message-toolbar), :global(.message-toolbar):focus-within { display: flex; }
 .message-edit { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }

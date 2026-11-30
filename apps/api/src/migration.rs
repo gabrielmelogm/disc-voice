@@ -23,7 +23,44 @@ impl MigratorTrait for Migrator {
             Box::new(ReactionsAndEdits),
             Box::new(RolesAndBans),
             Box::new(Replies),
+            Box::new(Pins),
         ]
+    }
+}
+
+struct Pins;
+
+impl MigrationName for Pins {
+    fn name(&self) -> &str {
+        "m20261205_000018_pins"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for Pins {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        // A pin lives on the message, so deleting the message unpins it.
+        manager
+            .get_connection()
+            .execute_unprepared(
+                "ALTER TABLE messages ADD COLUMN pinned_at timestamptz, \
+                 ADD COLUMN pinned_by uuid REFERENCES users(id) ON DELETE SET NULL;
+                 CREATE INDEX messages_pinned ON messages (channel_id, pinned_at DESC) \
+                 WHERE pinned_at IS NOT NULL;",
+            )
+            .await?;
+        Ok(())
+    }
+
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .get_connection()
+            .execute_unprepared(
+                "DROP INDEX IF EXISTS messages_pinned;
+                 ALTER TABLE messages DROP COLUMN pinned_by, DROP COLUMN pinned_at;",
+            )
+            .await?;
+        Ok(())
     }
 }
 

@@ -21,10 +21,12 @@ pub(crate) enum Permission {
     ManageMessages = 16,
     MentionEveryone = 32,
     BanMembers = 64,
+    /// Pin and unpin messages in the server's channels.
+    PinMessages = 128,
 }
 
 /// Every permission bit.
-pub(crate) const ALL: i64 = 127;
+pub(crate) const ALL: i64 = 255;
 /// What @everyone allows in a new server: what any member could always do.
 pub(crate) const EVERYONE_DEFAULT: i64 =
     Permission::ManageChannels as i64 | Permission::CreateInvite as i64;
@@ -609,6 +611,7 @@ mod tests {
         assert!(role_name("@everyone").is_err());
         assert_eq!(role_name("  Mod   Chefe ").unwrap(), "Mod Chefe");
         assert!(role_color(Some(0x1000000)).is_err());
-        assert!(permissions(128).is_err());
+        assert_eq!(permissions(128).unwrap(), 128);
+        assert!(permissions(256).is_err());
     }
 }

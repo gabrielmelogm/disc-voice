@@ -352,6 +352,7 @@ export const PERMISSIONS = {
   manageMessages: 16,
   mentionEveryone: 32,
   banMembers: 64,
+  pinMessages: 128,
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;
@@ -410,6 +411,8 @@ export interface ChatMessage {
   reactions?: Reaction[];
   /** The message this one answers. */
   replyTo?: ReplyPreview;
+  /** When the message was pinned to its channel. */
+  pinnedAt?: string;
 }
 
 /** The message a reply answers, shown above it. */
