@@ -2,5 +2,15 @@
 # upgrades (/api/realtime) without extra configuration.
 {$DOMAIN} {
 	encode zstd gzip
+	# The API also serves the web client, which uses the microphone, camera and
+	# screen, so there is no Permissions-Policy here; stored files get their own
+	# CSP sandbox from the API.
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
 	reverse_proxy api:3001
 }

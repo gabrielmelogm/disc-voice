@@ -1,5 +1,6 @@
 import { GetObjectCommand, HeadObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { cached } from "./limits";
 
 // The bucket is private: every click gets a short-lived signed link to a file
 // of the latest release, uploaded by .github/workflows/desktop.yml.
@@ -31,6 +32,17 @@ export function s3(): S3Client | undefined {
   return client;
 }
 
+/** Whether the object is in the bucket, checked at most once a minute. */
+const uploaded = cached(60_000, async key => {
+  try {
+    await s3()!.send(new HeadObjectCommand({ Bucket: BUCKET, Key: key }));
+    return true;
+  } catch (error) {
+    console.warn(`Could not find ${key} in the bucket; redirecting to GitHub releases.`, error);
+    return false;
+  }
+});
+
 function redirect(location: string): Response {
   return new Response(null, { status: 302, headers: { Location: location, "Cache-Control": "no-store" } });
 }
@@ -49,12 +61,7 @@ export async function redirectToDownload(download: Download): Promise<Response> 
 
   const name = DOWNLOADS[download];
   const key = `releases/latest/${name}`;
-  try {
-    await s3Client.send(new HeadObjectCommand({ Bucket: BUCKET, Key: key }));
-  } catch (error) {
-    console.warn(`Could not find ${key} in the bucket; redirecting to GitHub releases.`, error);
-    return redirect(RELEASES_PAGE);
-  }
+  if (!(await uploaded(key))) return redirect(RELEASES_PAGE);
 
   const url = await getSignedUrl(
     s3Client,
