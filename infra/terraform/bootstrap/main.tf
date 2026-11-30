@@ -237,13 +237,18 @@ resource "aws_iam_role" "github_deploy" {
 }
 
 data "aws_iam_policy_document" "github_deploy" {
+  # Neither call can be narrowed to the instance ARN. Reading the rules has no
+  # resource type at all; rewriting them is limited to this account and region,
+  # where disc-voice-api is the only instance.
   statement {
-    sid = "ApiHostFirewall"
-    actions = [
-      "lightsail:GetInstancePortStates",
-      "lightsail:PutInstancePublicPorts",
-    ]
-    resources = [var.api_instance_arn]
+    sid       = "ReadFirewall"
+    actions   = ["lightsail:GetInstancePortStates"]
+    resources = ["*"]
+  }
+  statement {
+    sid       = "ApiHostFirewall"
+    actions   = ["lightsail:PutInstancePublicPorts"]
+    resources = ["arn:aws:lightsail:${var.region}:${data.aws_caller_identity.current.account_id}:*"]
   }
 }
 
@@ -256,14 +261,6 @@ resource "aws_iam_role_policy" "github_deploy" {
 variable "region" {
   type    = string
   default = "sa-east-1"
-}
-
-# Lightsail ARNs carry an id, not the name. Read it with:
-#   aws lightsail get-instance --instance-name disc-voice-api --query instance.arn
-variable "api_instance_arn" {
-  description = "ARN of the disc-voice-api Lightsail instance"
-  type        = string
-  default     = "arn:aws:lightsail:sa-east-1:481116707314:Instance/ab6647ab-29d3-4c46-921f-49243afca326"
 }
 
 # The repository uses GitHub's immutable OIDC subject (owner and repository IDs
