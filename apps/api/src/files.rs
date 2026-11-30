@@ -711,10 +711,7 @@ pub(crate) async fn serve(
         );
         // Only the viewer's own cache: a shared cache (proxy, CDN) would keep
         // serving a file after it is removed.
-        headers.insert(
-            header::CACHE_CONTROL,
-            value("private, max-age=86400")?,
-        );
+        headers.insert(header::CACHE_CONTROL, value("private, max-age=86400")?);
     }
     Ok(Response::from_parts(parts, body))
 }
