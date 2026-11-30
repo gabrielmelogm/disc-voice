@@ -1392,7 +1392,7 @@ dependencies = [
 
 [[package]]
 name = "disc-api"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -1419,7 +1419,7 @@ dependencies = [
 
 [[package]]
 name = "disc-audio"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "cpal",
  "libpulse-binding",
@@ -1432,7 +1432,7 @@ dependencies = [
 
 [[package]]
 name = "disc-call"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "async-trait",
  "bytes",
@@ -1452,7 +1452,7 @@ dependencies = [
 
 [[package]]
 name = "disc-video"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "gio",
  "gstreamer",
@@ -1465,7 +1465,7 @@ dependencies = [
 
 [[package]]
 name = "disc-voice-desktop"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "disc-audio",
  "disc-call",

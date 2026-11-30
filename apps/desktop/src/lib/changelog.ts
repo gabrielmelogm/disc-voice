@@ -19,6 +19,34 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.1.0-alpha.4",
+    date: "2026-11-29",
+    added: [
+      "Agora você pode responder a uma mensagem específica: a resposta mostra a mensagem original, e um clique leva até ela.",
+      "Clique com o botão direito numa mensagem, numa pessoa ou numa imagem para ver as opções, como responder, reagir, abrir o perfil, enviar mensagem direta ou baixar o arquivo.",
+      "Agora você pode baixar imagens, GIFs e vídeos das conversas para a pasta Downloads.",
+      "Os servidores agora têm cargos com cores e permissões, e quem tem permissão pode banir pessoas e apagar mensagens de outros membros.",
+      "O dono do servidor pode mudar o nome, a descrição e o ícone do servidor, ou excluí-lo, nas configurações do servidor.",
+      "Organize os seus servidores na nova tela Gerenciar servidores.",
+      "Continue na chamada enquanto navega pelo app: um aviso verde mostra onde você está e leva de volta para a sala com um clique.",
+      "Nas conversas diretas, uma janelinha mostra quem está falando na chamada.",
+      "Troque o microfone e a saída de som, ou desligue o áudio, direto pela barra da chamada.",
+      "O app agora se atualiza sozinho quando sai uma versão nova.",
+      "Veja o que mudou em cada versão em Configurações → Novidades.",
+      "No Linux, agora também dá para instalar o Disc Voice pelo formato Flatpak.",
+    ],
+    improved: [
+      "A opção “Importar do Discord” agora fica nas configurações do servidor.",
+    ],
+    fixed: [
+      "O botão da câmera agora mostra se ela está ligada ou desligada.",
+      "No Windows, quem assiste à sua tela não ouve mais a própria voz de volta pelo som compartilhado.",
+      "No Linux, o som da tela compartilhada não fica mais fora de sincronia.",
+      "No Linux, os sons do app voltaram a tocar e o app abre o navegador corretamente.",
+      "O menu de cargos agora abre ao lado do botão.",
+    ],
+  },
+  {
     version: "0.1.0-alpha.3",
     date: "2026-11-27",
     added: [
