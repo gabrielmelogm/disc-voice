@@ -1,4 +1,15 @@
 .message-text { font-size: 15px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.heading { margin: 8px 0 4px; color: var(--ink); font-weight: 700; line-height: 1.25; }
+h1.heading { font-size: 1.5em; }
+h2.heading { font-size: 1.25em; }
+h3.heading { font-size: 1.05em; }
+.heading:first-child { margin-top: 0; }
+.subtext { display: block; color: var(--ink-subtle); font-size: 12px; }
+.list { margin: 4px 0; padding-left: 22px; white-space: normal; }
+.list li { white-space: pre-wrap; }
+.list li + li { margin-top: 2px; }
+.quote { margin: 4px 0; padding: 0 0 0 12px; border-left: 4px solid var(--line); }
+.rule { margin: 10px 0; border: 0; border-top: 1px solid var(--line); }
 .message-link { color: var(--brand-text); text-decoration: none; }
 .message-link:hover { text-decoration: underline; }
 .inline-code { padding: 1px 5px; border-radius: var(--radius-sm); background: var(--fill); font-family: var(--font-mono); font-size: .88em; }

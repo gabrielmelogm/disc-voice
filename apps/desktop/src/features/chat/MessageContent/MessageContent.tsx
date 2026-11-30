@@ -40,7 +40,17 @@ export type Segment =
   | { kind: "code"; text: string }
   | { kind: "codeblock"; text: string }
   | { kind: "mention"; id: string }
-  | { kind: "bold" | "italic" | "strike"; children: Segment[] };
+  | { kind: "bold" | "italic" | "strike" | "quote" | "subtext"; children: Segment[] }
+  | { kind: "heading"; level: 1 | 2 | 3; children: Segment[] }
+  | { kind: "list"; ordered: boolean; start: number; items: Segment[][] }
+  | { kind: "rule" };
+
+const HEADING = /^(#{1,3}) +(\S.*)$/;
+const SUBTEXT = /^-# +(\S.*)$/;
+const BULLET = /^\s*[-*+] +(.*)$/;
+const NUMBERED = /^\s*(\d{1,9})[.)] +(.*)$/;
+const QUOTE = /^> ?(.*)$/;
+const RULE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/;
 
 const INLINE = /(`[^`\n]+`)|(\*\*(?=\S)[^\n]+?\*\*)|(~~(?=\S)[^\n]+?~~)|(\*(?=[^\s*])[^*\n]+?\*)|(https?:\/\/[^\s<>]+)|(<@(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|everyone)>)/g;
 const IMAGE_PATH = /\.(png|jpe?g|gif|webp|avif)$/i;
@@ -80,16 +90,72 @@ function parseInline(text: string): Segment[] {
   return out;
 }
 
+/**
+ * Line-level markdown: headings, lists, quotes, subtext and rules. Plain lines stay text; blank lines
+ * right next to a block are dropped, since the block's own margins space it out.
+ */
+function parseBlocks(text: string): Segment[] {
+  const out: Segment[] = [];
+  const lines = text.split("\n");
+  let buffer: string[] = [];
+  let afterBlock = false;
+  const flush = (beforeBlock: boolean) => {
+    if (afterBlock) while (buffer.length && !buffer[0].trim()) buffer.shift();
+    if (beforeBlock) while (buffer.length && !buffer.at(-1)!.trim()) buffer.pop();
+    if (buffer.length) out.push(...parseInline(buffer.join("\n")));
+    buffer = [];
+    afterBlock = false;
+  };
+  const block = (segment: Segment) => { flush(true); out.push(segment); afterBlock = true; };
+
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index];
+    let match: RegExpMatchArray | null;
+    if ((match = line.match(HEADING))) {
+      block({ kind: "heading", level: match[1].length as 1 | 2 | 3, children: parseInline(match[2]) });
+    } else if ((match = line.match(SUBTEXT))) {
+      block({ kind: "subtext", children: parseInline(match[1]) });
+    } else if (RULE.test(line)) {
+      block({ kind: "rule" });
+    } else if (line.startsWith(">>> ")) {
+      // Everything after `>>>` is quoted, as on Discord.
+      block({ kind: "quote", children: parseBlocks([line.slice(4), ...lines.slice(index + 1)].join("\n")) });
+      index = lines.length;
+    } else if (QUOTE.test(line)) {
+      const quoted: string[] = [];
+      while (index < lines.length && (match = lines[index].match(QUOTE))) { quoted.push(match[1]); index++; }
+      index--;
+      block({ kind: "quote", children: parseBlocks(quoted.join("\n")) });
+    } else if (BULLET.test(line) || NUMBERED.test(line)) {
+      const ordered = !BULLET.test(line);
+      const pattern = ordered ? NUMBERED : BULLET;
+      const start = ordered ? Number(line.match(NUMBERED)![1]) : 1;
+      const items: Segment[][] = [];
+      while (index < lines.length && (match = lines[index].match(pattern))) {
+        items.push(parseInline(ordered ? match[2] : match[1]));
+        index++;
+      }
+      index--;
+      block({ kind: "list", ordered, start, items });
+    } else {
+      buffer.push(line);
+      continue;
+    }
+  }
+  flush(false);
+  return out;
+}
+
 /** Message text as segments: links, code and the basic Discord markdown. */
 export function parseMessage(text: string): Segment[] {
   const out: Segment[] = [];
   let last = 0;
   for (const match of text.matchAll(/```(?:[\w+-]*\n)?([\s\S]*?)```/g)) {
-    out.push(...parseInline(text.slice(last, match.index)));
+    out.push(...parseBlocks(text.slice(last, match.index)));
     out.push({ kind: "codeblock", text: match[1].replace(/\n$/, "") });
     last = match.index! + match[0].length;
   }
-  out.push(...parseInline(text.slice(last)));
+  out.push(...parseBlocks(text.slice(last)));
   return out;
 }
 
@@ -100,6 +166,7 @@ export function imageLinks(text: string) {
     if (segment.kind === "link") {
       try { if (IMAGE_PATH.test(new URL(segment.url).pathname)) links.add(segment.url); } catch { /* not a URL */ }
     } else if ("children" in segment) walk(segment.children);
+    else if (segment.kind === "list") segment.items.forEach(walk);
   });
   walk(parseMessage(text));
   return [...links].slice(0, 4);
@@ -123,6 +190,19 @@ function render(segments: Segment[], context: MentionContext): ReactNode {
       case "bold": return <strong key={index}>{render(segment.children, context)}</strong>;
       case "italic": return <em key={index}>{render(segment.children, context)}</em>;
       case "strike": return <s key={index}>{render(segment.children, context)}</s>;
+      case "heading": {
+        const Tag = (["h1", "h2", "h3"] as const)[segment.level - 1];
+        return <Tag key={index} className={styles.heading}>{render(segment.children, context)}</Tag>;
+      }
+      case "subtext": return <small key={index} className={styles.subtext}>{render(segment.children, context)}</small>;
+      case "quote": return <blockquote key={index} className={styles.quote}>{render(segment.children, context)}</blockquote>;
+      case "rule": return <hr key={index} className={styles.rule} />;
+      case "list": {
+        const items = segment.items.map((item, at) => <li key={at}>{render(item, context)}</li>);
+        return segment.ordered
+          ? <ol key={index} className={styles.list} start={segment.start}>{items}</ol>
+          : <ul key={index} className={styles.list}>{items}</ul>;
+      }
       case "link": return <a key={index} href={segment.url} className={styles.messageLink} title={segment.url} target="_blank" rel="noopener noreferrer"
         onClick={event => { event.preventDefault(); void openExternal(segment.url); }}>{segment.url}</a>;
     }
