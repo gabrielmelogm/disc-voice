@@ -19,6 +19,22 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.1.0-beta.1",
+    date: "2026-11-30",
+    added: [
+      "Agora você pode fixar mensagens importantes clicando com o botão direito nelas, e ver todas na aba “Fixadas”, no topo do canal.",
+      "Quem pode gerenciar canais agora consegue renomear ou excluir um canal clicando com o botão direito nele.",
+      "Ao abrir uma conversa com mensagens não lidas, você volta para onde parou, com uma linha marcando onde começam as novas mensagens.",
+      "Agora as mensagens podem ter títulos, listas, citações, texto menor e linhas separadoras.",
+    ],
+    improved: [
+      "O app agora recebe as versões Beta automaticamente, com as novidades chegando antes.",
+    ],
+    fixed: [
+      "Agora só o dono do servidor e quem recebe a permissão “Gerenciar canais” podem criar, renomear e excluir canais. Para que todos voltem a criar canais, dê essa permissão ao cargo @everyone nas configurações do servidor.",
+    ],
+  },
+  {
     version: "0.1.0-alpha.4",
     date: "2026-11-30",
     added: [
