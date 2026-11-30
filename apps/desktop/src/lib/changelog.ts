@@ -20,7 +20,7 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     version: "0.1.0-alpha.4",
-    date: "2026-11-29",
+    date: "2026-11-30",
     added: [
       "Agora você pode responder a uma mensagem específica: a resposta mostra a mensagem original, e um clique leva até ela.",
       "Clique com o botão direito numa mensagem, numa pessoa ou numa imagem para ver as opções, como responder, reagir, abrir o perfil, enviar mensagem direta ou baixar o arquivo.",
@@ -37,8 +37,12 @@ export const CHANGELOG: ChangelogEntry[] = [
     ],
     improved: [
       "A opção “Importar do Discord” agora fica nas configurações do servidor.",
+      "Seu e-mail agora só aparece para você: as outras pessoas dos seus servidores não veem mais o seu endereço.",
+      "Ao conectar sua conta ou um servidor do Discord, o navegador mostra para qual conta do Disc Voice ela vai, e só conecta depois que você confirmar.",
+      "Mais proteção contra abusos, como muitas mensagens ou tentativas de login seguidas.",
     ],
     fixed: [
+      "Quem gerencia cargos não consegue mais dar a si mesmo permissões que não tem, nem mexer nos cargos de quem está acima.",
       "O botão da câmera agora mostra se ela está ligada ou desligada.",
       "No Windows, quem assiste à sua tela não ouve mais a própria voz de volta pelo som compartilhado.",
       "No Linux, o som da tela compartilhada não fica mais fora de sincronia.",
