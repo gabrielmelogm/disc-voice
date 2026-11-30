@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { Download, ExternalLink, FileText, FileX, X } from "lucide-react";
-import type { Attachment, User } from "@disc-voice/shared";
+import type { Attachment, User } from "@noxxie/shared";
 import { mediaUrl, message } from "@/lib/api";
 import { openExternal } from "@/lib/external";
 import { downloadFile, saveMedia } from "@/lib/files";

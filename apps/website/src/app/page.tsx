@@ -1,11 +1,10 @@
 import type { CSSProperties, ReactNode } from "react";
-import Image from "next/image";
 import { AppMockup } from "@/components/AppMockup";
+import { AppIcon, NoxxieMark, Wordmark } from "@/components/Brand";
 import { DownloadCards, HeroDownload } from "@/components/Download";
 import { MotionVars } from "@/components/MotionVars";
 import { Reveal } from "@/components/Reveal";
 import { TiltCard } from "@/components/TiltCard";
-import icon from "./icon.png";
 
 const depth = (d: number) => ({ "--d": d }) as CSSProperties;
 
@@ -50,24 +49,33 @@ const FEATURES = [
   },
 ];
 
+const SPEED = [
+  {
+    title: "Jogue sem travar",
+    text: "A chamada usa pouco do seu computador, então o jogo, o vídeo ou o trabalho continuam fluindo.",
+    icon: <Icon><path d="M3 12h4l3-8 4 16 3-8h4" /></Icon>,
+  },
+  {
+    title: "Feito para ficar aberto",
+    text: "Muitos apps carregam um navegador inteiro escondido. O noxxie não, então ocupa menos espaço e menos memória.",
+    icon: <Icon><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18" /></Icon>,
+  },
+  {
+    title: "Mensagens na hora",
+    text: "Nossos servidores também são feitos em Rust, para suas mensagens e avisos chegarem sem demora.",
+    icon: <Icon><rect x="3" y="4" width="18" height="7" rx="2" /><rect x="3" y="13" width="18" height="7" rx="2" /><path d="M7 7.5h.01M7 16.5h.01" /></Icon>,
+  },
+];
+
 function Background() {
   return (
     <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden" aria-hidden="true">
-      <div className="parallax absolute -left-40 -top-40 size-[36rem] rounded-full bg-brand/40 blur-[120px]" style={depth(1.4)} />
-      <div className="parallax absolute -right-32 top-1/3 size-[28rem] rounded-full bg-[#8f5cf0]/25 blur-[110px]" style={depth(0.8)} />
-      <div className="parallax absolute bottom-[-12rem] left-1/3 size-[30rem] rounded-full bg-brand-soft blur-[100px]" style={depth(0.5)} />
-      <div className="grid-floor absolute inset-x-[-50%] top-[55%] h-[120%]" />
-      {/* Specks at three depths */}
-      {[
-        { className: "left-[12%] top-[22%] size-1.5", d: 2.2 },
-        { className: "left-[80%] top-[16%] size-2", d: 1.6 },
-        { className: "left-[68%] top-[70%] size-1", d: 2.8 },
-        { className: "left-[28%] top-[62%] size-2.5", d: 1.1 },
-        { className: "left-[46%] top-[8%] size-1", d: 3 },
-        { className: "left-[90%] top-[48%] size-1.5", d: 2 },
-      ].map(({ className, d }, i) => (
-        <span key={i} className={`parallax absolute rounded-full bg-brand-text/70 shadow-[0_0_12px_rgb(183_148_246)] ${className}`} style={depth(d)} />
-      ))}
+      <div className="parallax absolute -left-48 -top-48 size-[34rem] rounded-full bg-glow/10 blur-[140px]" style={depth(1.2)} />
+      {/* The mark, huge and faint, behind the hero */}
+      <div className="parallax absolute -right-24 -top-10 opacity-[0.06] sm:right-0" style={depth(0.6)}>
+        <NoxxieMark className="size-[34rem]" />
+      </div>
+      <div className="grid-floor absolute inset-x-[-50%] top-[60%] h-[120%] opacity-60" />
     </div>
   );
 }
@@ -78,14 +86,16 @@ export default function Home() {
       <MotionVars />
       <Background />
 
-      <header className="sticky top-0 z-50 border-b border-white/5 bg-page/70 backdrop-blur-xl">
+      <header className="sticky top-0 z-50 border-b border-line/70 bg-page/75 backdrop-blur-xl">
         <nav className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <a href="#" className="flex items-center gap-2.5 font-extrabold tracking-tight">
-            <Image src={icon} alt="" width={32} height={32} className="rounded-lg" priority />
-            Disc Voice
+          <a href="#" className="flex items-center gap-2.5 text-xl">
+            <NoxxieMark className="size-6" />
+            <Wordmark />
+            <span className="rounded-md bg-brand-soft px-1.5 py-0.5 text-[0.6rem] font-bold uppercase tracking-wider text-brand-text">Beta</span>
           </a>
           <div className="flex items-center gap-1 text-sm font-semibold sm:gap-2">
             <a href="#recursos" className="hidden rounded-lg px-3 py-2 text-ink-muted transition-colors hover:text-ink sm:block">Recursos</a>
+            <a href="#download" className="hidden rounded-lg px-3 py-2 text-ink-muted transition-colors hover:text-ink sm:block">Download</a>
             <a href="#download" className="rounded-xl bg-brand px-4 py-2 text-on-brand transition-colors hover:bg-brand-hover">Baixar</a>
           </div>
         </nav>
@@ -96,8 +106,8 @@ export default function Home() {
         <section className="relative mx-auto grid max-w-6xl grid-cols-1 items-center gap-16 px-4 pb-24 pt-14 sm:px-6 lg:min-h-[calc(100svh-4rem)] lg:grid-cols-[1fr_1.1fr] lg:gap-10 lg:pb-16">
           <div className="flex flex-col items-center text-center lg:items-start lg:text-left">
             <Reveal>
-              <span className="inline-flex items-center gap-2 rounded-full border border-brand-text/25 bg-brand-soft/60 px-3.5 py-1.5 text-xs font-bold text-brand-text">
-                <span className="size-1.5 rounded-full bg-online" />
+              <span className="inline-flex items-center gap-2 rounded-full border border-line bg-surface/80 py-1 pl-1 pr-3.5 text-xs font-bold text-ink-muted">
+                <span className="rounded-full bg-brand px-2 py-0.5 text-[0.65rem] uppercase tracking-wider text-on-brand">Beta</span>
                 Grátis para Windows e Linux · macOS em breve
               </span>
             </Reveal>
@@ -105,7 +115,7 @@ export default function Home() {
               <h1 className="mt-6 text-5xl font-extrabold leading-[1.02] tracking-tight sm:text-6xl lg:text-7xl">
                 Sua turma,
                 <br />
-                <span className="text-gradient">sua voz, sua tela.</span>
+                <span className="text-brand-text">sua voz, sua tela.</span>
               </h1>
             </Reveal>
             <Reveal delay={160}>
@@ -147,27 +157,58 @@ export default function Home() {
         {/* Parallax statement */}
         <section className="relative overflow-hidden py-32" aria-label="Destaque">
           <div className="pointer-events-none absolute inset-0" aria-hidden="true">
-            <p className="parallax absolute left-[-5%] top-6 whitespace-nowrap text-[9rem] font-extrabold leading-none text-white/[0.03] sm:text-[13rem]" style={depth(-0.6)}>
+            <p className="parallax absolute left-[-5%] top-6 whitespace-nowrap text-[9rem] font-extrabold leading-none text-ink/[0.04] sm:text-[13rem]" style={depth(-0.6)}>
               voz · tela · amigos · voz · tela
             </p>
-            <p className="parallax absolute bottom-4 right-[-5%] whitespace-nowrap text-[9rem] font-extrabold leading-none text-brand/10 sm:text-[13rem]" style={depth(0.5)}>
+            <p className="parallax absolute bottom-4 right-[-5%] whitespace-nowrap text-[9rem] font-extrabold leading-none text-brand-text/10 sm:text-[13rem]" style={depth(0.5)}>
               servidores · salas · temas
             </p>
           </div>
           <Reveal className="relative mx-auto max-w-3xl px-4 text-center sm:px-6">
             <h2 className="text-4xl font-extrabold leading-tight tracking-tight sm:text-6xl">
-              Feito para ficar <span className="text-gradient">sempre aberto</span>, sem pesar no seu PC.
+              Feito para ficar <span className="text-brand-text">sempre aberto</span>, sem pesar no seu PC.
             </h2>
             <p className="mt-6 text-lg text-ink-muted">Entre com sua conta Google e pronto: seus servidores e amigos estão a um clique.</p>
+          </Reveal>
+        </section>
+
+        {/* Light and fast */}
+        <section className="mx-auto max-w-6xl px-4 pb-24 sm:px-6" aria-labelledby="speed-title">
+          <Reveal>
+            <div className="grid gap-10 rounded-3xl border border-line bg-surface/80 p-8 backdrop-blur sm:p-10 lg:grid-cols-2 lg:gap-14">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[0.2em] text-brand-text">Leve e rápido</p>
+                <h2 id="speed-title" className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">Rápido por dentro, leve no seu PC.</h2>
+                <p className="mt-4 leading-relaxed text-ink-muted">
+                  O noxxie é feito em Rust, uma linguagem usada para criar programas rápidos e econômicos. Na prática: o app abre
+                  rápido e não deixa seu computador lento, mesmo com a chamada rolando.
+                </p>
+                <p className="mt-8 flex items-end gap-4">
+                  <span className="text-5xl font-extrabold tracking-tight text-brand-text">~25 ms</span>
+                  <span className="max-w-[14rem] pb-1 text-sm leading-snug text-ink-subtle">para preparar cada imagem da sua tela. Mais rápido que um piscar de olhos.</span>
+                </p>
+              </div>
+              <ul className="flex flex-col divide-y divide-line">
+                {SPEED.map(item => (
+                  <li key={item.title} className="flex gap-4 py-5 first:pt-0 last:pb-0">
+                    <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand-text">{item.icon}</span>
+                    <span>
+                      <span className="block font-bold">{item.title}</span>
+                      <span className="mt-1 block text-sm leading-relaxed text-ink-muted">{item.text}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           </Reveal>
         </section>
 
         {/* Download */}
         <section id="download" className="relative mx-auto max-w-5xl scroll-mt-20 px-4 pb-32 pt-12 sm:px-6">
           <Reveal className="mx-auto max-w-2xl text-center">
-            <Image src={icon} alt="" width={88} height={88} className="mx-auto rounded-3xl shadow-[0_24px_60px_-10px_rgb(100_16_201/0.8)]" />
-            <h2 className="mt-8 text-4xl font-extrabold tracking-tight sm:text-5xl">Baixe o Disc Voice</h2>
-            <p className="mt-4 text-lg text-ink-muted">Grátis. Escolha seu sistema e chame a turma.</p>
+            <AppIcon className="mx-auto size-22 shadow-[0_24px_60px_-14px_color-mix(in_srgb,var(--color-glow)_55%,transparent)]" />
+            <h2 className="mt-8 text-4xl font-extrabold tracking-tight sm:text-5xl">Baixe o <Wordmark /></h2>
+            <p className="mt-4 text-lg text-ink-muted">Grátis e em beta. Escolha seu sistema e chame a turma.</p>
           </Reveal>
           <Reveal delay={120} className="mt-16">
             <DownloadCards />
@@ -177,9 +218,9 @@ export default function Home() {
 
       <footer className="border-t border-line/60">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 py-8 text-sm text-ink-subtle sm:flex-row sm:px-6">
-          <span className="flex items-center gap-2 font-semibold text-ink-muted">
-            <Image src={icon} alt="" width={20} height={20} className="rounded-md" />
-            Disc Voice
+          <span className="flex items-center gap-2 text-ink-muted">
+            <NoxxieMark className="size-4" />
+            <Wordmark />
           </span>
         </div>
       </footer>

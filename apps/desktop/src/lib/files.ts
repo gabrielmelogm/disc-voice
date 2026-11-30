@@ -1,4 +1,4 @@
-import type { CloudFile } from "@disc-voice/shared";
+import type { CloudFile } from "@noxxie/shared";
 import { apiUrl, ApiError, sessionToken } from "./api";
 import { openExternal } from "./external";
 
@@ -51,7 +51,7 @@ export function uploadFile(file: File, onProgress?: (fraction: number) => void, 
     request.onload = () => {
       if (request.status >= 200 && request.status < 300) return resolve(request.response as CloudFile);
       const error = (request.response as { error?: string } | null)?.error;
-      if (request.status === 401) window.dispatchEvent(new Event("discvoice:session-expired"));
+      if (request.status === 401) window.dispatchEvent(new Event("noxxie:session-expired"));
       reject(new ApiError(error || (request.status === 413 ? "O arquivo passa do limite de 15 MB." : "Não foi possível enviar o arquivo. Tente novamente."), request.status));
     };
     request.onerror = () => reject(new Error("Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente."));

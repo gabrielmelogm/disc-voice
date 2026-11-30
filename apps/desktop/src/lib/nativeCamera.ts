@@ -1,5 +1,5 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import type { CameraDevice, CameraInfo } from "@disc-voice/shared";
+import type { CameraDevice, CameraInfo } from "@noxxie/shared";
 
 /** Who is using the camera engine right now (the call or the settings test). */
 export interface CameraClaim {

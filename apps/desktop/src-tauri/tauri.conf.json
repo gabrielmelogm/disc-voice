@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Disc Voice",
+  "productName": "noxxie",
   "version": "0.1.0-beta.2",
-  "identifier": "dev.discvoice.desktop",
+  "identifier": "dev.noxxie.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://127.0.0.1:1420",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Disc Voice",
+        "title": "noxxie",
         "width": 1280,
         "height": 940,
         "minWidth": 800,
@@ -21,7 +21,7 @@
         "center": true,
         "useHttpsScheme": true,
         "dragDropEnabled": false,
-        "backgroundColor": "#14111c"
+        "backgroundColor": "#1b1b1b"
       }
     ],
     "security": {
@@ -33,7 +33,7 @@
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDU5Q0E2RDZCMjJGQTQ0NzQKUldSMFJQb2lhMjNLV2JHQ0FUZzM1ZEd0cTdLL3FDMGpMTHNTTDVUekMvY3ZWbjVnd3FCSzZBUi8K",
-      "endpoints": ["https://get-discvoice.devgabrielmelo.shop/api/update/{{target}}/{{arch}}/{{current_version}}"],
+      "endpoints": ["https://noxxie.io/api/update/{{target}}/{{arch}}/{{current_version}}"],
       "windows": { "installMode": "passive" }
     }
   },
@@ -66,7 +66,7 @@
     },
     "windows": {
       "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true },
-      "nsis": { "languages": ["PortugueseBR"], "displayLanguageSelector": false }
+      "nsis": { "languages": ["PortugueseBR"], "displayLanguageSelector": false, "installerHooks": "./windows/hooks.nsh" }
     }
   }
 }

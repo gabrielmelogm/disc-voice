@@ -584,19 +584,19 @@ mod tests {
     /// Reads a local PipeWire video node through the real pipeline, e.g.
     /// `gst-launch-1.0 videotestsrc is-live=true !
     /// video/x-raw,width=2560,height=1440,framerate=60/1 ! pipewiresink
-    /// mode=provide` and its node ID (from `pw-dump`) in DISCVOICE_TEST_NODE.
+    /// mode=provide` and its node ID (from `pw-dump`) in NOXXIE_TEST_NODE.
     #[test]
-    #[ignore = "needs a PipeWire video node in DISCVOICE_TEST_NODE"]
+    #[ignore = "needs a PipeWire video node in NOXXIE_TEST_NODE"]
     fn scales_and_throttles_a_pipewire_node() {
         use crate::backend::Frames;
         use std::sync::Arc;
 
-        let node: u32 = std::env::var("DISCVOICE_TEST_NODE")
-            .expect("DISCVOICE_TEST_NODE")
+        let node: u32 = std::env::var("NOXXIE_TEST_NODE")
+            .expect("NOXXIE_TEST_NODE")
             .parse()
             .unwrap();
         init().unwrap();
-        let frame_rate = std::env::var("DISCVOICE_TEST_FPS")
+        let frame_rate = std::env::var("NOXXIE_TEST_FPS")
             .ok()
             .and_then(|rate| rate.parse().ok())
             .unwrap_or(15);

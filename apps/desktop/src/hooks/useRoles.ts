@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { Role } from "@disc-voice/shared";
+import type { Role } from "@noxxie/shared";
 import { api } from "@/lib/api";
 import type { Realtime } from "@/lib/realtime";
 

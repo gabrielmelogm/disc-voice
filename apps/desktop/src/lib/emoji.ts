@@ -475,7 +475,7 @@ export function searchEmoji(query: string, limit = 64): Emoji[] {
   }).slice(0, limit);
 }
 
-const RECENT_KEY = "discvoice.recentEmoji";
+const RECENT_KEY = "noxxie.recentEmoji";
 
 /** Emoji the user picked lately, newest first (empty when storage is unavailable). */
 export function recentEmoji(): string[] {

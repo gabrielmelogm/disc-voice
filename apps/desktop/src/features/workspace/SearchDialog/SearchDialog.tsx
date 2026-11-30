@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LoaderCircle, MessageSquareText, Search, Volume2 } from "lucide-react";
-import type { ChannelHit, MessageHit, SearchResults, User } from "@disc-voice/shared";
+import type { ChannelHit, MessageHit, SearchResults, User } from "@noxxie/shared";
 import { api, message } from "@/lib/api";
 import { messageTime } from "@/lib/display";
 import { mentionText } from "@/lib/mentions";

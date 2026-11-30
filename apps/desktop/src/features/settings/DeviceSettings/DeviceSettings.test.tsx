@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { INITIAL_AUDIO_STATUS } from "@disc-voice/shared";
+import { INITIAL_AUDIO_STATUS } from "@noxxie/shared";
 import { DeviceSettings } from "./DeviceSettings";
 import { nativeAudio } from "@/lib/audio";
 

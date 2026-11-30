@@ -1,13 +1,13 @@
 //! Discord integration (issue #11).
 //!
 //! - A bot installed in a Discord server (OAuth2 `bot` scope) lets the owner
-//!   of a Disc Voice server bring Discord text channels over. Each channel's
+//!   of a noxxie server bring Discord text channels over. Each channel's
 //!   history is imported once, oldest first, 100 messages per request, with
 //!   its media copied to the API ([`sync`]). From then on the channel lives
-//!   in Disc Voice only; new Discord messages are not followed.
+//!   in noxxie only; new Discord messages are not followed.
 //! - Users may link their Discord account (OAuth2 `identify`). The bot sees
 //!   their presence in the Discord servers it shares with them and publishes
-//!   it as their Disc Voice activity ([`gateway`]); OAuth2 alone never exposes
+//!   it as their noxxie activity ([`gateway`]); OAuth2 alone never exposes
 //!   another app's activity.
 //!
 //! The integration is read-only: the bot only needs View Channel and Read
@@ -80,7 +80,7 @@ pub(crate) enum Flow {
     Login { target: LoginTarget },
     /// Link the user's Discord account.
     Account { user: Uuid },
-    /// Install the bot in a Discord server for this Disc Voice server. With
+    /// Install the bot in a Discord server for this noxxie server. With
     /// `guild`, the server is being imported from that Discord server: its
     /// channels are created once the bot is in.
     Install {
@@ -89,7 +89,7 @@ pub(crate) enum Flow {
         guild: Option<String>,
     },
     /// An `Account` or `Install` flow that Discord authorized, waiting for the
-    /// person in the browser to confirm which Disc Voice account it is for:
+    /// person in the browser to confirm which noxxie account it is for:
     /// someone could have sent them a link started by another account.
     Confirm { flow: Box<Flow>, code: String },
 }
@@ -244,6 +244,7 @@ impl Discord {
         // database: a copy of the database alone doesn't open the tokens.
         // A new client secret makes people reconnect their Discord account.
         let key = Sha256::new()
+            // Old app name, kept on purpose: changing it loses every stored token.
             .chain_update(b"disc-voice discord oauth tokens v1\0")
             .chain_update(config.client_secret.as_bytes())
             .finalize();
@@ -416,10 +417,10 @@ impl Discord {
         let mut attempt = 0u32;
         loop {
             attempt += 1;
-            let mut request = self.http.request(method.clone(), &url).header(
-                reqwest::header::USER_AGENT,
-                "DiscordBot (disc-voice, 0.1.0)",
-            );
+            let mut request = self
+                .http
+                .request(method.clone(), &url)
+                .header(reqwest::header::USER_AGENT, "DiscordBot (noxxie, 0.1.0)");
             if !auth.is_empty() {
                 request = request.header(reqwest::header::AUTHORIZATION, auth);
             }
@@ -697,7 +698,7 @@ impl Discord {
 
     /// Text and voice channels of a guild, in the order Discord shows them:
     /// by category, then text before voice, then position. Categories
-    /// themselves have no equivalent in Disc Voice.
+    /// themselves have no equivalent in noxxie.
     pub(crate) async fn guild_structure(
         &self,
         guild: &str,

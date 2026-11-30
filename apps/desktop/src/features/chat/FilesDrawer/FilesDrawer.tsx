@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Cloud, Download, FileText, RefreshCw, Trash2, X } from "lucide-react";
-import type { CloudFile, FileGallery } from "@disc-voice/shared";
+import type { CloudFile, FileGallery } from "@noxxie/shared";
 import { api, mediaUrl, message } from "@/lib/api";
 import { downloadFile, isImage } from "@/lib/files";
 import { fileSize, MediaViewer, type Media } from "@/features/chat/MessageContent";

@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ScreenInfo, ScreenRequest } from "@disc-voice/shared";
+import type { ScreenInfo, ScreenRequest } from "@noxxie/shared";
 
 const tauri = vi.hoisted(() => ({
   invoke: vi.fn(),

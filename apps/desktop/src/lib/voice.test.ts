@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { RealtimeCommand, RealtimeEvent } from "@disc-voice/shared";
+import type { RealtimeCommand, RealtimeEvent } from "@noxxie/shared";
 import { api } from "./api";
 import { nativeCall, type CallEvent } from "./nativeCall";
 import { nativeCamera } from "./nativeCamera";
@@ -629,7 +629,7 @@ describe("webcam in a call (webview)", () => {
     await vi.waitFor(() => expect(voice.getSnapshot().localCamera).toBe(cams[1].media));
     expect(getUserMedia).toHaveBeenLastCalledWith({ audio: false, video: expect.objectContaining({ width: { ideal: 1280 }, height: { ideal: 720 } }) });
     expect(cams[0].track.stop).toHaveBeenCalledOnce();
-    expect(localStorage.getItem("discvoice.voice.cameraQuality")).toBe("720p");
+    expect(localStorage.getItem("noxxie.voice.cameraQuality")).toBe("720p");
     voice.dispose();
   });
 
@@ -662,7 +662,7 @@ describe("webcam in a call (webview)", () => {
     const { voice, getUserMedia, plug } = await inCall();
     await plug(webcam("cam-1", "Webcam integrada"), webcam("cam-9", "Logitech C920"));
     voice.setCamera("cam-9");
-    expect(localStorage.getItem("discvoice.voice.cameraLabel")).toBe("Logitech C920");
+    expect(localStorage.getItem("noxxie.voice.cameraLabel")).toBe("Logitech C920");
 
     await plug(webcam("cam-1", "Webcam integrada"));
     expect(voice.getSnapshot()).toMatchObject({ cameraPresence: "missing", cameraLabel: "Logitech C920", error: "" });

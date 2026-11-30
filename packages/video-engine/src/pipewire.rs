@@ -26,7 +26,7 @@ const JPEG_QUALITY: i32 = 85;
 
 const NO_PORTAL: &str = "O portal de câmera do sistema não está disponível. \
                          Verifique se o xdg-desktop-portal está em execução.";
-const DENIED: &str = "Acesso à câmera negado. Permita a câmera para o DiscVoice nas \
+const DENIED: &str = "Acesso à câmera negado. Permita a câmera para o noxxie nas \
                       configurações de privacidade do sistema.";
 const NO_PROVIDER: &str = "O suporte do GStreamer ao PipeWire não está instalado \
                            (pacote pipewire-gstreamer).";

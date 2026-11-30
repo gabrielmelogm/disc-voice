@@ -24,7 +24,7 @@ Em seguida, configure no repositório:
 
 - Variáveis `AWS_ROLE_ARN`, `AWS_PLAN_ROLE_ARN` e `AWS_DEPLOY_ROLE_ARN`: os outputs `github_role_arn`, `github_plan_role_arn` e `github_deploy_role_arn`.
 - Variável opcional `SSH_ALLOWED_CIDRS`: lista JSON de faixas IPv4 que podem entrar por SSH, por exemplo `["203.0.113.7/32"]`. Fica fora do repositório, que é público.
-- Variáveis `LIGHTSAIL_HOST` (IP estático), `PUBLIC_URL` (`https://discvoice.devgabrielmelo.shop`) e `LIGHTSAIL_KNOWN_HOSTS` (chave do host SSH).
+- Variáveis `LIGHTSAIL_HOST` (IP estático), `PUBLIC_URL` (`https://api.noxxie.io`, ou o endereço antigo `https://discvoice.devgabrielmelo.shop`) e `LIGHTSAIL_KNOWN_HOSTS` (chave do host SSH).
 - Secret `LIGHTSAIL_SSH_KEY`: chave privada de deploy, cuja chave pública está em `~ubuntu/.ssh/authorized_keys` no servidor.
 - Secret `KLIPY_TOKEN`: chave da API do Klipy (GIFs). O deploy da API grava o valor no `.env` do servidor; o Terraform não guarda segredos da aplicação.
 
@@ -44,7 +44,7 @@ Guarde `accessKeyId` e `secretAccessKey` nos secrets `FILES_ACCESS_KEY_ID` e `FI
 
 Ao publicar uma release no GitHub, `.github/workflows/desktop.yml` gera o instalador do Windows e os pacotes do Linux (AppImage, `.deb` e `.rpm`), anexa os arquivos à release e envia uma cópia de cada um para o mesmo bucket, na pasta `releases/`, sempre com estes nomes:
 
-- `DiscVoice-Setup.exe`, `DiscVoice_x86_64.AppImage`, `DiscVoice_amd64.deb` e `DiscVoice_x86_64.rpm`
+- `noxxie-Setup.exe`, `noxxie_x86_64.AppImage`, `noxxie_amd64.deb` e `noxxie_x86_64.rpm`
 - em `releases/<tag>/`: cópia de cada versão;
 - em `releases/latest/`: a release stable mais nova (ou a pré-release mais nova, enquanto não existe nenhuma stable).
 
@@ -58,7 +58,7 @@ aws lightsail create-bucket-access-key --bucket-name disc-voice-files-4811167073
 
 Quando uma release é publicada, o workflow grava `releases/channels/<canal>.json` no bucket e chama `POST /api/releases/notify` na API, que avisa pelo realtime todo app aberto, inclusive quem está em chamada. O app (instalador do Windows e AppImage) mostra um botão discreto na barra, sem forçar nada. Quem estava offline descobre a versão ao abrir o app e a cada 4 horas, em `/api/update/latest?channel=<canal>` no site, que não devolve link nenhum.
 
-Só quando o usuário clica em atualizar o app chama `https://get-discvoice.devgabrielmelo.shop/api/update/{target}/{arch}/{versão}`, e só essa rota (`apps/website/src/lib/updates.ts`) gera um link assinado (15 minutos) para o instalador em `releases/<tag>/`. O app baixa, confere a assinatura, instala e reinicia. Em chamada, a chamada continua durante o download e só é encerrada na hora de reiniciar. `.deb` e `.rpm` não se atualizam sozinhos.
+Só quando o usuário clica em atualizar o app chama `https://noxxie.io/api/update/{target}/{arch}/{versão}`, e só essa rota (`apps/website/src/lib/updates.ts`) gera um link assinado (15 minutos) para o instalador em `releases/<tag>/`. O app baixa, confere a assinatura, instala e reinicia. Em chamada, a chamada continua durante o download e só é encerrada na hora de reiniciar. `.deb` e `.rpm` não se atualizam sozinhos.
 
 - **Chave de assinatura:** a pública fica em `apps/desktop/src-tauri/tauri.conf.json` (`plugins.updater.pubkey`); a privada e a senha, nos secrets `TAURI_SIGNING_PRIVATE_KEY` e `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Faça backup da chave privada: sem ela, as instalações existentes não recebem mais atualizações. Builds locais não assinam e não precisam dela.
 - **Aviso em tempo real:** secret `RELEASE_NOTIFY_TOKEN` (um valor aleatório qualquer). O deploy da API grava no `.env` do servidor e o `desktop.yml` envia no aviso. Sem ele, os apps só descobrem a versão na próxima verificação.

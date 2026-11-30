@@ -37,10 +37,10 @@ jobs:
           restore-keys: website-next-${{ hashFiles('package-lock.json') }}-
 
       # Only the website's dependencies; fails if package-lock.json is out of sync.
-      - run: npm ci --workspace @disc-voice/website --include-workspace-root=false
-      - run: npm run lint --workspace @disc-voice/website
-      - run: npm run typecheck --workspace @disc-voice/website
-      - run: npm run build --workspace @disc-voice/website
+      - run: npm ci --workspace @noxxie/website --include-workspace-root=false
+      - run: npm run lint --workspace @noxxie/website
+      - run: npm run typecheck --workspace @noxxie/website
+      - run: npm run build --workspace @noxxie/website
 
   image:
     needs: check

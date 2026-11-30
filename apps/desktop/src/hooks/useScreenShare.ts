@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
-import type { ScreenInfo, ScreenRequest } from "@disc-voice/shared";
+import type { ScreenInfo, ScreenRequest } from "@noxxie/shared";
 import { errorMessage } from "@/lib/audio";
 import { nativeScreen, type ScreenClaim } from "@/lib/nativeScreen";
 

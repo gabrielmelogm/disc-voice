@@ -13,6 +13,8 @@ mod discord_rpc;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(any(windows, target_os = "linux"))]
+mod migrate;
+#[cfg(any(windows, target_os = "linux"))]
 mod notify;
 #[cfg(any(windows, target_os = "linux"))]
 mod pip;
@@ -25,11 +27,12 @@ mod tray;
 
 #[cfg(any(windows, target_os = "linux"))]
 fn main() {
+    migrate::legacy_data();
     app::run();
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]
 fn main() {
-    eprintln!("Disc Voice está disponível somente para Windows e Linux.");
+    eprintln!("noxxie está disponível somente para Windows e Linux.");
     std::process::exit(1);
 }

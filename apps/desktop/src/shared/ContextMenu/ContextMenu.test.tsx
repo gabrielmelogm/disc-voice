@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ChatMessage, RealtimeEvent, User } from "@disc-voice/shared";
+import type { ChatMessage, RealtimeEvent, User } from "@noxxie/shared";
 import { api } from "@/lib/api";
 import * as files from "@/lib/files";
 import { mediaFileName } from "@/lib/files";

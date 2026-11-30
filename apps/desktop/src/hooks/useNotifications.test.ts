@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Channel, ChatMessage, ChosenStatus, RealtimeEvent, User, VoiceParticipant } from "@disc-voice/shared";
+import type { Channel, ChatMessage, ChosenStatus, RealtimeEvent, User, VoiceParticipant } from "@noxxie/shared";
 import type { Realtime } from "@/lib/realtime";
 import { useNotifications } from "./useNotifications";
 

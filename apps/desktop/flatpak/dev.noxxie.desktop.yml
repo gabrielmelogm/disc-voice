@@ -1,20 +1,20 @@
 # Flatpak of the Linux app, attached to each release as
-# DiscVoice_<version>_x86_64.flatpak (.github/workflows/desktop.yml, job
+# noxxie_<version>_x86_64.flatpak (.github/workflows/desktop.yml, job
 # build-flatpak). It repackages the binary of the release's .deb instead of
-# building from source: copy that .deb here as disc-voice.deb, then
+# building from source: copy that .deb here as noxxie.deb, then
 #
-#   flatpak-builder --user --force-clean --repo=repo build dev.discvoice.desktop.yml
-#   flatpak build-bundle repo DiscVoice.flatpak dev.discvoice.desktop \
+#   flatpak-builder --user --force-clean --repo=repo build dev.noxxie.desktop.yml
+#   flatpak build-bundle repo noxxie.flatpak dev.noxxie.desktop \
 #     --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo
 #
 # The GNOME runtime ships everything the binary links (WebKitGTK 4.1,
 # GStreamer with the PipeWire plugin, PulseAudio); only the tray library is
 # built here.
-id: dev.discvoice.desktop
+id: dev.noxxie.desktop
 runtime: org.gnome.Platform
 runtime-version: '51'
 sdk: org.gnome.Sdk
-command: disc-voice-desktop
+command: noxxie
 finish-args:
   - --socket=wayland
   - --socket=fallback-x11
@@ -37,22 +37,22 @@ finish-args:
 modules:
   - shared-modules/libayatana-appindicator/libayatana-appindicator-gtk3.json
 
-  - name: disc-voice
+  - name: noxxie
     buildsystem: simple
     sources:
       - type: file
-        path: disc-voice.deb
+        path: noxxie.deb
       - type: file
-        path: dev.discvoice.desktop.desktop
+        path: dev.noxxie.desktop.desktop
       - type: file
-        path: dev.discvoice.desktop.metainfo.xml
+        path: dev.noxxie.desktop.metainfo.xml
     build-commands:
-      - ar x disc-voice.deb
+      - ar x noxxie.deb
       - tar -xf data.tar.gz
-      - install -Dm755 usr/bin/disc-voice-desktop -t /app/bin
-      - install -Dm644 usr/share/icons/hicolor/32x32/apps/disc-voice-desktop.png /app/share/icons/hicolor/32x32/apps/dev.discvoice.desktop.png
-      - install -Dm644 usr/share/icons/hicolor/128x128/apps/disc-voice-desktop.png /app/share/icons/hicolor/128x128/apps/dev.discvoice.desktop.png
+      - install -Dm755 usr/bin/noxxie -t /app/bin
+      - install -Dm644 usr/share/icons/hicolor/32x32/apps/noxxie.png /app/share/icons/hicolor/32x32/apps/dev.noxxie.desktop.png
+      - install -Dm644 usr/share/icons/hicolor/128x128/apps/noxxie.png /app/share/icons/hicolor/128x128/apps/dev.noxxie.desktop.png
       # Tauri names the 256 px icon "256x256@2".
-      - install -Dm644 usr/share/icons/hicolor/256x256@2/apps/disc-voice-desktop.png /app/share/icons/hicolor/256x256/apps/dev.discvoice.desktop.png
-      - install -Dm644 dev.discvoice.desktop.desktop -t /app/share/applications
-      - install -Dm644 dev.discvoice.desktop.metainfo.xml -t /app/share/metainfo
+      - install -Dm644 usr/share/icons/hicolor/256x256@2/apps/noxxie.png /app/share/icons/hicolor/256x256/apps/dev.noxxie.desktop.png
+      - install -Dm644 dev.noxxie.desktop.desktop -t /app/share/applications
+      - install -Dm644 dev.noxxie.desktop.metainfo.xml -t /app/share/metainfo

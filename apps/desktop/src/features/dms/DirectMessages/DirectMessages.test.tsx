@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { DirectConversation, Server, User } from "@disc-voice/shared";
+import type { DirectConversation, Server, User } from "@noxxie/shared";
 import { api } from "@/lib/api";
 import { ChannelSidebar } from "@/features/workspace/ChannelSidebar";
 import { DirectMessagesSidebar, NewMessageDialog } from "./DirectMessages";

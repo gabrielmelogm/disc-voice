@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { ChatMessage, RealtimeEvent, User } from "@disc-voice/shared";
+import type { ChatMessage, RealtimeEvent, User } from "@noxxie/shared";
 import { api } from "@/lib/api";
 import type { Realtime } from "@/lib/realtime";
 import { typingLabel } from "./useTyping";

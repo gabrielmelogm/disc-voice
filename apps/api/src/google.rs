@@ -225,7 +225,7 @@ mod tests {
         assert!(!valid_redirect(Platform::Desktop, "http://127.0.0.1"));
         assert!(valid_redirect(
             Platform::Web,
-            "https://discvoice.example/auth/google/callback"
+            "https://noxxie.example/auth/google/callback"
         ));
         assert!(valid_redirect(
             Platform::Web,
@@ -233,9 +233,9 @@ mod tests {
         ));
         assert!(!valid_redirect(
             Platform::Web,
-            "http://discvoice.example/auth/google/callback"
+            "http://noxxie.example/auth/google/callback"
         ));
-        assert!(!valid_redirect(Platform::Web, "https://discvoice.example/"));
+        assert!(!valid_redirect(Platform::Web, "https://noxxie.example/"));
     }
 
     #[test]

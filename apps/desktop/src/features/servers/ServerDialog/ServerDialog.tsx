@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, Check, ChevronRight, Copy, ExternalLink, LinkIcon, MessageSquareText, PenLine, Plus, Search, Volume2, X } from "lucide-react";
-import type { Channel, DiscordStatus, Invite, Server } from "@disc-voice/shared";
+import type { Channel, DiscordStatus, Invite, Server } from "@noxxie/shared";
 import { api, message, parseInvite } from "@/lib/api";
 import { openExternal } from "@/lib/external";
 import type { Realtime } from "@/lib/realtime";

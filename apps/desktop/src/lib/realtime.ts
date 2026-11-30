@@ -1,4 +1,4 @@
-import type { RealtimeCommand, RealtimeEvent } from "@disc-voice/shared";
+import type { RealtimeCommand, RealtimeEvent } from "@noxxie/shared";
 import { realtimeUrl, sessionToken } from "./api";
 
 export type RealtimeStatus = "connecting" | "connected" | "reconnecting" | "offline";
@@ -103,7 +103,7 @@ export class Realtime {
       if (data.type === "session.expired") {
         this.stop();
         sessionToken.clear();
-        window.dispatchEvent(new Event("discvoice:session-expired"));
+        window.dispatchEvent(new Event("noxxie:session-expired"));
         return;
       }
       if (data.type === "pong" && this.pingSent) {

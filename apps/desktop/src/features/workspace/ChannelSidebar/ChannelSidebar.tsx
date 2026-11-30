@@ -1,6 +1,6 @@
 import { useEffect, useRef, type MouseEvent as ReactMouseEvent } from "react";
 import { History, MessageSquareText, Pencil, Plus, RefreshCw, Settings, Trash2, UserPlus, Volume2 } from "lucide-react";
-import type { Channel, Server, VoiceParticipant } from "@disc-voice/shared";
+import type { Channel, Server, VoiceParticipant } from "@noxxie/shared";
 import type { VoiceState } from "@/lib/voice";
 import { CallBanner } from "@/features/voice/CallNav";
 import { SEPARATOR, useContextMenu } from "@/shared/ContextMenu";

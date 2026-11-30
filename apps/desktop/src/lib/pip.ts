@@ -9,7 +9,7 @@ import type { ScreenFeed, VoiceState } from "./voice";
  * that keeps showing it (see `src-tauri/src/pip.rs`).
  */
 
-const KEY = "discvoice.voice.pip";
+const KEY = "noxxie.voice.pip";
 const listeners = new Set<() => void>();
 
 function read() {

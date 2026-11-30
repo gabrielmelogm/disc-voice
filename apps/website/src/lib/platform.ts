@@ -4,7 +4,7 @@ export type Visitor = Platform | "mobile" | "unknown";
 
 export const PLATFORM_ORDER: Platform[] = ["windows", "linux", "mac"];
 
-const RELEASES = "https://github.com/gabrielmelogm/disc-voice/releases/latest";
+const RELEASES = "https://github.com/gabrielmelogm/noxxie/releases/latest";
 
 /** Redirects to a signed link for the latest installer (src/app/download/windows/route.ts). */
 const WINDOWS_INSTALLER = "/download/windows";

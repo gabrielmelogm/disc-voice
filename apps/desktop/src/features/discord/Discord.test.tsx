@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Activity, ChatMessage, DiscordImport, DiscordServer, DiscordStatus, RealtimeEvent } from "@disc-voice/shared";
+import type { Activity, ChatMessage, DiscordImport, DiscordServer, DiscordStatus, RealtimeEvent } from "@noxxie/shared";
 import { api } from "@/lib/api";
 import { activityLabel, withActivity } from "@/lib/activity";
 import type { Realtime } from "@/lib/realtime";

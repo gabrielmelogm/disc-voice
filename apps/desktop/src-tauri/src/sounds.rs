@@ -32,7 +32,7 @@ pub mod native {
         meta::MetadataOptions, probe::Hint,
     };
 
-    const APP_NAME: &str = "Disc Voice";
+    const APP_NAME: &str = "noxxie";
     /// Written in 20 ms steps, so a newer play of the same sound stops it quickly.
     const CHUNK_MS: usize = 20;
 
@@ -208,13 +208,13 @@ pub mod native {
                 let pcm = sound.pcm.get_or_init(|| match decode(data) {
                     Ok(pcm) => Some(Arc::new(pcm)),
                     Err(error) => {
-                        eprintln!("Disc Voice: não foi possível decodificar o som {key}: {error}");
+                        eprintln!("noxxie: não foi possível decodificar o som {key}: {error}");
                         None
                     }
                 });
                 let Some(pcm) = pcm else { return };
                 if let Err(error) = play_blocking(pcm, &output, &sound.generation, mine) {
-                    eprintln!("Disc Voice: não foi possível tocar o som {key}: {error}");
+                    eprintln!("noxxie: não foi possível tocar o som {key}: {error}");
                 }
             })
             .map(|_| ())

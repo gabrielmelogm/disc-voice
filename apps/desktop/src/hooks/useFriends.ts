@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { Friends } from "@disc-voice/shared";
+import type { Friends } from "@noxxie/shared";
 import { api, message } from "@/lib/api";
 import type { Realtime } from "@/lib/realtime";
 

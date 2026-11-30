@@ -1,5 +1,5 @@
 # Production image for the landing page (apps/website), built from the repository root:
-#   docker build -f infra/docker/website.Dockerfile -t disc-voice-website .
+#   docker build -f infra/docker/website.Dockerfile -t noxxie-website .
 FROM node:24-bookworm-slim AS build
 WORKDIR /build
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -9,11 +9,11 @@ COPY package.json package-lock.json ./
 COPY apps/desktop/package.json apps/desktop/package.json
 COPY apps/website/package.json apps/website/package.json
 COPY packages/shared/package.json packages/shared/package.json
-RUN npm ci --workspace @disc-voice/website --include-workspace-root=false
+RUN npm ci --workspace @noxxie/website --include-workspace-root=false
 COPY apps/website apps/website
 # Download links are inlined into the page at build time.
 ARG NEXT_PUBLIC_DOWNLOAD_WINDOWS="" NEXT_PUBLIC_DOWNLOAD_MAC="" NEXT_PUBLIC_DOWNLOAD_LINUX=""
-RUN npm run build --workspace @disc-voice/website
+RUN npm run build --workspace @noxxie/website
 
 FROM node:24-bookworm-slim
 WORKDIR /app

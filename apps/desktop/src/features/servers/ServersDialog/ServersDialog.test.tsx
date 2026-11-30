@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Server, User } from "@disc-voice/shared";
+import type { Server, User } from "@noxxie/shared";
 import { api } from "@/lib/api";
 import type { Voice, VoiceState } from "@/lib/voice";
 import { AppBar } from "@/features/workspace/AppBar";

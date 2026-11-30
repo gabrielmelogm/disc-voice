@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import { AtSign, CornerUpLeft, Pencil, SmilePlus, Trash2 } from "lucide-react";
-import type { ChatMessage, Reaction, ReplyPreview, User } from "@disc-voice/shared";
+import type { ChatMessage, Reaction, ReplyPreview, User } from "@noxxie/shared";
 import { QUICK_REACTIONS } from "@/lib/emoji";
 import { EVERYONE_NAME, mentionText } from "@/lib/mentions";
 import { Avatar } from "@/shared/ui";

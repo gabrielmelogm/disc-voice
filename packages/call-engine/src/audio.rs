@@ -43,7 +43,7 @@ const MAX_BUFFERED: usize = RATE as usize / 5;
 const SPEAKING_RMS: f32 = 0.015;
 /// How long someone keeps "speaking" after the last loud packet.
 const SPEAKING_HOLD: Duration = Duration::from_millis(300);
-const APP_NAME: &str = "Disc Voice";
+const APP_NAME: &str = "noxxie";
 
 fn open(
     direction: Direction,

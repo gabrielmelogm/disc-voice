@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { User } from "@disc-voice/shared";
+import type { User } from "@noxxie/shared";
 import type { Realtime } from "@/lib/realtime";
 
 /** Without a new announcement for this long, the person stopped typing. */

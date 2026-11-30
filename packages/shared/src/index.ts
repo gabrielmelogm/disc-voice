@@ -144,7 +144,7 @@ export interface DiscordGuildOption {
   icon: string | null;
   /** The bot is already there: the channels come right away. */
   botInstalled: boolean;
-  /** Already imported into this Disc Voice server. */
+  /** Already imported into this noxxie server. */
   importedServerId: string | null;
 }
 
@@ -173,7 +173,7 @@ export interface DiscordImport {
   guildId: string;
   discordChannelId: string;
   discordChannelName: string;
-  /** `history` while importing; `done` once the channel belongs to Disc Voice. */
+  /** `history` while importing; `done` once the channel belongs to noxxie. */
   phase: "history" | "done";
   status: "queued" | "running" | "idle" | "error";
   imported: number;

@@ -156,8 +156,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name == 'release' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.event_name == 'release' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
 
-      # Asset names without spaces (GitHub would turn "Disc Voice_..." into
-      # "Disc.Voice_...").
+      # Asset names that match the Linux packages (noxxie_<version>_...).
       - name: Name the installer
         shell: pwsh
         run: |
@@ -167,8 +166,8 @@ jobs:
           if ($release -and -not (Test-Path "$($exe.FullName).sig")) { throw 'No updater signature (.exe.sig) next to the installer.' }
           $version = (Get-Content apps/desktop/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
           New-Item -ItemType Directory -Force dist | Out-Null
-          Copy-Item $exe.FullName "dist/DiscVoice_${version}_x64-setup.exe"
-          if ($release) { Copy-Item "$($exe.FullName).sig" "dist/DiscVoice_${version}_x64-setup.exe.sig" }
+          Copy-Item $exe.FullName "dist/noxxie_${version}_x64-setup.exe"
+          if ($release) { Copy-Item "$($exe.FullName).sig" "dist/noxxie_${version}_x64-setup.exe.sig" }
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -235,11 +234,11 @@ jobs:
             fi
             cp "${files[0]}" "dist/$3"
           }
-          pick appimage AppImage "DiscVoice_${version}_x86_64.AppImage"
-          pick deb deb "DiscVoice_${version}_amd64.deb"
-          pick rpm rpm "DiscVoice_${version}_x86_64.rpm"
+          pick appimage AppImage "noxxie_${version}_x86_64.AppImage"
+          pick deb deb "noxxie_${version}_amd64.deb"
+          pick rpm rpm "noxxie_${version}_x86_64.rpm"
           if [ "$GITHUB_EVENT_NAME" = release ]; then
-            pick appimage AppImage.sig "DiscVoice_${version}_x86_64.AppImage.sig"
+            pick appimage AppImage.sig "noxxie_${version}_x86_64.AppImage.sig"
           fi
           chmod +x dist/*.AppImage
           ls -lh dist >> "$GITHUB_STEP_SUMMARY"
@@ -251,7 +250,7 @@ jobs:
           if-no-files-found: error
 
   # Repackages the .deb's binary in the GNOME runtime, which ships the same
-  # libraries the AppImage bundles (apps/desktop/flatpak/dev.discvoice.desktop.yml).
+  # libraries the AppImage bundles (apps/desktop/flatpak/dev.noxxie.desktop.yml).
   build-flatpak:
     needs: build-linux
     if: github.event_name == 'release' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
@@ -269,18 +268,18 @@ jobs:
           path: linux
       - name: Use the .deb of this build
         run: |
-          deb=$(ls linux/DiscVoice_*_amd64.deb | head -n 1)
+          deb=$(ls linux/noxxie_*_amd64.deb | head -n 1)
           if [ -z "$deb" ]; then
             echo 'No .deb in the linux artifact.' >&2
             exit 1
           fi
-          version=${deb#linux/DiscVoice_}
+          version=${deb#linux/noxxie_}
           version=${version%_amd64.deb}
-          cp "$deb" apps/desktop/flatpak/disc-voice.deb
-          echo "BUNDLE=DiscVoice_${version}_x86_64.flatpak" >> "$GITHUB_ENV"
+          cp "$deb" apps/desktop/flatpak/noxxie.deb
+          echo "BUNDLE=noxxie_${version}_x86_64.flatpak" >> "$GITHUB_ENV"
       - uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6.8
         with:
-          manifest-path: apps/desktop/flatpak/dev.discvoice.desktop.yml
+          manifest-path: apps/desktop/flatpak/dev.noxxie.desktop.yml
           bundle: ${{ env.BUNDLE }}
           # Only the tray library is compiled; it changes with these files.
           cache-key: flatpak-${{ hashFiles('apps/desktop/flatpak/shared-modules/**') }}
@@ -385,11 +384,11 @@ jobs:
         run: |
           $base = "s3://$env:RELEASES_BUCKET/releases"
           $files = @(
-            @{ Path = $env:INSTALLER; Name = 'DiscVoice-Setup.exe'; Type = 'application/vnd.microsoft.portable-executable' },
-            @{ Path = $env:APPIMAGE; Name = 'DiscVoice_x86_64.AppImage'; Type = 'application/vnd.appimage' },
-            @{ Path = $env:DEB; Name = 'DiscVoice_amd64.deb'; Type = 'application/vnd.debian.binary-package' },
-            @{ Path = $env:RPM; Name = 'DiscVoice_x86_64.rpm'; Type = 'application/x-rpm' },
-            @{ Path = $env:FLATPAK; Name = 'DiscVoice_x86_64.flatpak'; Type = 'application/vnd.flatpak' }
+            @{ Path = $env:INSTALLER; Name = 'noxxie-Setup.exe'; Type = 'application/vnd.microsoft.portable-executable' },
+            @{ Path = $env:APPIMAGE; Name = 'noxxie_x86_64.AppImage'; Type = 'application/vnd.appimage' },
+            @{ Path = $env:DEB; Name = 'noxxie_amd64.deb'; Type = 'application/vnd.debian.binary-package' },
+            @{ Path = $env:RPM; Name = 'noxxie_x86_64.rpm'; Type = 'application/x-rpm' },
+            @{ Path = $env:FLATPAK; Name = 'noxxie_x86_64.flatpak'; Type = 'application/vnd.flatpak' }
           )
 
           # The objects stay private: the website signs a short-lived link.
@@ -403,7 +402,7 @@ jobs:
             }
           }
           # Kept with the versioned copy; the update manifests embed them too.
-          foreach ($sig in @(@{ Path = $env:INSTALLER_SIG; Name = 'DiscVoice-Setup.exe.sig' }, @{ Path = $env:APPIMAGE_SIG; Name = 'DiscVoice_x86_64.AppImage.sig' })) {
+          foreach ($sig in @(@{ Path = $env:INSTALLER_SIG; Name = 'noxxie-Setup.exe.sig' }, @{ Path = $env:APPIMAGE_SIG; Name = 'noxxie_x86_64.AppImage.sig' })) {
             aws s3 cp $sig.Path "$base/$env:TAG/$($sig.Name)" --content-type text/plain
             if ($LASTEXITCODE -ne 0) { throw "Upload of $($sig.Name) failed." }
           }
@@ -417,7 +416,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PUB_DATE: ${{ github.event.release.published_at }}
-          API_URL: https://discvoice.devgabrielmelo.shop/api
+          API_URL: https://api.noxxie.io/api
           RELEASE_NOTIFY_TOKEN: ${{ secrets.RELEASE_NOTIFY_TOKEN }}
           AWS_ACCESS_KEY_ID: ${{ secrets.FILES_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.FILES_SECRET_ACCESS_KEY }}
@@ -431,7 +430,7 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          SITE: https://get-discvoice.devgabrielmelo.shop
+          SITE: https://noxxie.io
         run: |
           $marker = '<!-- downloads -->'
           $body = gh release view $env:TAG --repo $env:GITHUB_REPOSITORY --json body -q .body

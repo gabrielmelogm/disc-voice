@@ -292,7 +292,7 @@ mod tests {
     #[test]
     fn reads_the_parent_from_proc_stat() {
         assert_eq!(
-            parent_from_stat("1234 (disc-voice) S 987 1234 1234 0"),
+            parent_from_stat("1234 (noxxie) S 987 1234 1234 0"),
             Some(987)
         );
         assert_eq!(parent_from_stat("55 (Web (Content)) R 54 55"), Some(54));
@@ -301,7 +301,7 @@ mod tests {
 
     #[test]
     fn reads_the_flatpak_instance() {
-        let info = "[Application]\nname=dev.discvoice.desktop\n\n[Instance]\ninstance-id=4156316714\ninstance-path=/home/u/.var/app/dev.discvoice.desktop\n";
+        let info = "[Application]\nname=dev.noxxie.desktop\n\n[Instance]\ninstance-id=4156316714\ninstance-path=/home/u/.var/app/dev.noxxie.desktop\n";
         assert_eq!(flatpak_instance(info).as_deref(), Some("4156316714"));
         assert_eq!(flatpak_instance("[Application]\ninstance-id=1\n"), None);
         assert_eq!(flatpak_instance(""), None);

@@ -1,4 +1,4 @@
-import type { Channel, RealtimeEvent, ScreenInfo, ScreenRequest, SignalPayload, VoiceParticipant } from "@disc-voice/shared";
+import type { Channel, RealtimeEvent, ScreenInfo, ScreenRequest, SignalPayload, VoiceParticipant } from "@noxxie/shared";
 import { api, message } from "./api";
 import { nativeAudio } from "./audio";
 import { cameraError, stopStream } from "./camera";
@@ -173,11 +173,11 @@ interface Peer {
 }
 
 function preference(key: string) {
-  try { return localStorage.getItem(`discvoice.voice.${key}`) || ""; } catch { return ""; }
+  try { return localStorage.getItem(`noxxie.voice.${key}`) || ""; } catch { return ""; }
 }
 
 function savePreference(key: string, value: string) {
-  try { localStorage.setItem(`discvoice.voice.${key}`, value); } catch { /* Optional preference. */ }
+  try { localStorage.setItem(`noxxie.voice.${key}`, value); } catch { /* Optional preference. */ }
 }
 
 function savedQuality(): CameraQuality {
@@ -256,7 +256,7 @@ const PROCESSING_DEFAULTS: AudioProcessing = { noiseSuppression: true, echoCance
 /** Capture processing switches from the settings screen; applied on the next call join. */
 export function audioProcessing(): AudioProcessing {
   try {
-    const saved = JSON.parse(localStorage.getItem("discvoice.voice.processing") || "{}") as Partial<AudioProcessing>;
+    const saved = JSON.parse(localStorage.getItem("noxxie.voice.processing") || "{}") as Partial<AudioProcessing>;
     return {
       noiseSuppression: saved.noiseSuppression ?? PROCESSING_DEFAULTS.noiseSuppression,
       echoCancellation: saved.echoCancellation ?? PROCESSING_DEFAULTS.echoCancellation,
@@ -266,7 +266,7 @@ export function audioProcessing(): AudioProcessing {
 }
 
 export function saveAudioProcessing(value: AudioProcessing) {
-  try { localStorage.setItem("discvoice.voice.processing", JSON.stringify(value)); } catch { /* Not persisted. */ }
+  try { localStorage.setItem("noxxie.voice.processing", JSON.stringify(value)); } catch { /* Not persisted. */ }
 }
 
 export function voiceError(error: unknown): string {
@@ -1062,7 +1062,7 @@ export class Voice {
         if (generation !== this.generation) return;
         this.analyse(this.peerId, next);
       }
-      try { localStorage.setItem("discvoice.voice.input", inputId); } catch { /* Optional preference. */ }
+      try { localStorage.setItem("noxxie.voice.input", inputId); } catch { /* Optional preference. */ }
       this.update({ inputId, error: "" });
     } catch (error) {
       if (generation === this.generation) this.update({ error: voiceError(error) });
@@ -1078,7 +1078,7 @@ export class Voice {
         await Promise.all([...this.peers.values()].flatMap(peer =>
           [peer.audio, peer.screenAudio].filter(audio => !!audio).map(audio => this.sink(audio, outputId))));
       }
-      try { localStorage.setItem("discvoice.voice.output", outputId); } catch { /* Optional preference. */ }
+      try { localStorage.setItem("noxxie.voice.output", outputId); } catch { /* Optional preference. */ }
       this.update({ outputId, error: "" });
     } catch (error) { this.update({ error: voiceError(error) }); }
     finally { this.update({ deviceBusy: false }); }

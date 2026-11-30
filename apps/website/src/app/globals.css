@@ -1,30 +1,35 @@
 @import "tailwindcss";
 
-/* Colors from the Disc Voice design system (apps/desktop/src/lib/theme.ts, dark theme). */
+/*
+ * Colors from the noxxie design system (apps/desktop/src/lib/theme.ts). Dark by
+ * default; the light values follow the visitor's system, below.
+ */
 @theme {
-  --color-brand: #6410c9;
-  --color-brand-hover: #7424dc;
-  --color-brand-deep: #3d0a80;
-  --color-brand-text: #b794f6;
-  --color-brand-soft: #2d1d4a;
-  --color-on-brand: #ffffff;
-  --color-page: #14111c;
-  --color-surface: #1c1a22;
-  --color-surface-sunken: #16141b;
-  --color-surface-raised: #26232e;
-  --color-fill: #2a2733;
-  --color-fill-hover: #353140;
-  --color-line: #2e2a38;
-  --color-ink: #f2f0f7;
-  --color-ink-muted: #b3aec0;
-  --color-ink-subtle: #9a95aa;
+  --color-brand: #d4f542;
+  --color-brand-hover: #e0fa6a;
+  --color-brand-deep: #8fa81c;
+  --color-brand-text: #d4f542;
+  --color-brand-soft: #2e3315;
+  --color-on-brand: #1b1b1b;
+  --color-page: #1b1b1b;
+  --color-surface: #242424;
+  --color-surface-sunken: #1b1b1b;
+  --color-surface-raised: #2a2a2a;
+  --color-fill: #2f2f2f;
+  --color-fill-hover: #383838;
+  --color-line: #303030;
+  --color-ink: #f5f5f2;
+  --color-ink-muted: #b4b5b0;
+  --color-ink-subtle: #9a9c96;
   --color-online: #2dc56c;
   --color-idle: #f0b232;
   --color-danger: #d12a37;
   --color-warning-soft: #33270f;
   --color-warning-text: #f0b232;
-  --color-video-bg: #15121c;
-  --color-video-surface: #221e2b;
+  --color-video-bg: #121212;
+  --color-video-surface: #1f1f1f;
+  /* Glows and highlights: lime on dark, olive on light. */
+  --color-glow: #d4f542;
 
   --font-sans: var(--font-jakarta), system-ui, -apple-system, "Segoe UI", sans-serif;
 
@@ -66,6 +71,29 @@
   color: var(--color-ink);
 }
 
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --color-brand-hover: #c2e52e;
+    --color-brand-deep: #9fb827;
+    --color-brand-text: #4d5e0a;
+    --color-brand-soft: #eef8c8;
+    --color-page: #f5f5f4;
+    --color-surface: #ffffff;
+    --color-surface-sunken: #f5f5f4;
+    --color-surface-raised: #ffffff;
+    --color-fill: #ededeb;
+    --color-fill-hover: #e2e2df;
+    --color-line: #e5e5e2;
+    --color-ink: #17181a;
+    --color-ink-muted: #4a4c50;
+    --color-ink-subtle: #6b6e73;
+    --color-warning-soft: #fcf0d6;
+    --color-warning-text: #8a5a00;
+    --color-glow: #4d5e0a;
+  }
+}
+
 html { scroll-behavior: smooth; }
 /* The page color lives on <html> only, so the fixed -z-10 background layer stays visible. */
 body {
@@ -104,8 +132,8 @@ body {
   /* Floor grid that slides toward the viewer as the page scrolls. */
   .grid-floor {
     background-image:
-      linear-gradient(to right, rgb(183 148 246 / 0.16) 1px, transparent 1px),
-      linear-gradient(to bottom, rgb(183 148 246 / 0.16) 1px, transparent 1px);
+      linear-gradient(to right, color-mix(in srgb, var(--color-glow) 12%, transparent) 1px, transparent 1px),
+      linear-gradient(to bottom, color-mix(in srgb, var(--color-glow) 12%, transparent) 1px, transparent 1px);
     background-size: 64px 64px;
     background-position: calc(var(--mx) * -40px) calc(var(--scroll) * 0.6px);
     transform: perspective(520px) rotateX(68deg);
@@ -127,7 +155,7 @@ body {
     inset: 0;
     border-radius: inherit;
     pointer-events: none;
-    background: radial-gradient(420px circle at var(--gx) var(--gy), rgb(183 148 246 / 0.16), transparent 45%);
+    background: radial-gradient(420px circle at var(--gx) var(--gy), color-mix(in srgb, var(--color-glow) 12%, transparent), transparent 45%);
     opacity: 0;
     transition: opacity 0.3s;
   }
@@ -141,13 +169,13 @@ body {
     overflow: hidden;
     background: linear-gradient(180deg, var(--color-brand-hover), var(--color-brand));
     box-shadow:
-      0 1px 0 rgb(255 255 255 / 0.25) inset,
+      0 1px 0 rgb(255 255 255 / 0.4) inset,
       0 6px 0 var(--color-brand-deep),
-      0 18px 40px -8px rgb(100 16 201 / 0.75);
+      0 18px 40px -12px color-mix(in srgb, var(--color-brand) 55%, transparent);
     transition: transform 0.15s, box-shadow 0.15s, filter 0.2s;
   }
-  .btn-3d:hover { transform: translateY(-2px); filter: brightness(1.08); box-shadow: 0 1px 0 rgb(255 255 255 / 0.25) inset, 0 8px 0 var(--color-brand-deep), 0 26px 50px -8px rgb(100 16 201 / 0.85); }
-  .btn-3d:active { transform: translateY(5px); box-shadow: 0 1px 0 rgb(255 255 255 / 0.25) inset, 0 1px 0 var(--color-brand-deep), 0 8px 20px -8px rgb(100 16 201 / 0.75); }
+  .btn-3d:hover { transform: translateY(-2px); filter: brightness(1.04); box-shadow: 0 1px 0 rgb(255 255 255 / 0.4) inset, 0 8px 0 var(--color-brand-deep), 0 26px 50px -12px color-mix(in srgb, var(--color-brand) 65%, transparent); }
+  .btn-3d:active { transform: translateY(5px); box-shadow: 0 1px 0 rgb(255 255 255 / 0.4) inset, 0 1px 0 var(--color-brand-deep), 0 8px 20px -12px color-mix(in srgb, var(--color-brand) 55%, transparent); }
   .btn-3d::before {
     content: "";
     position: absolute;
@@ -166,12 +194,9 @@ body {
     transition-delay: var(--delay, 0ms);
   }
   .reveal[data-visible="true"] { opacity: 1; transform: none; }
-  .text-gradient {
-    background: linear-gradient(100deg, #ffffff 10%, var(--color-brand-text) 55%, #8f5cf0 90%);
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-  }
+  /* The noxxie "x" drawn from two chevrons (components/Brand.tsx). */
+  .mark-left { stroke: var(--color-ink); }
+  .mark-right { stroke: var(--color-brand-text); }
 }
 
 @media (prefers-reduced-motion: reduce) {

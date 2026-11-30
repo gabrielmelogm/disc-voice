@@ -1,6 +1,12 @@
-# HTTPS with an automatic Let's Encrypt certificate. Caddy proxies WebSocket
+# HTTPS with automatic Let's Encrypt certificates. Caddy proxies WebSocket
 # upgrades (/api/realtime) without extra configuration.
-{$DOMAIN} {
+#
+# APP_DOMAIN serves the web client and its API. API_DOMAIN is the API the
+# desktop app calls. LEGACY_DOMAIN (the old Disc Voice address) keeps answering
+# the API for apps installed before the move; on these two, any other page goes
+# to the web client.
+
+(headers) {
 	encode zstd gzip
 	# The API also serves the web client, which uses the microphone, camera and
 	# screen, so there is no Permissions-Policy here; stored files get their own
@@ -14,8 +20,19 @@
 		# it too; images and media also come from Discord, Klipy and links.
 		# `?` keeps the stricter CSP the API sets itself on stored files and
 		# on the Discord confirmation page.
-		?Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; font-src 'self' data:; connect-src 'self' wss://{$DOMAIN}; worker-src 'self' blob:; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		?Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; font-src 'self' data:; connect-src 'self' wss://{host}; worker-src 'self' blob:; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 		-Server
 	}
+}
+
+{$APP_DOMAIN} {
+	import headers
+	reverse_proxy api:3001
+}
+
+{$API_DOMAIN}, {$LEGACY_DOMAIN} {
+	import headers
+	@page not path /api/*
+	redir @page https://{$APP_DOMAIN}{uri} permanent
 	reverse_proxy api:3001
 }

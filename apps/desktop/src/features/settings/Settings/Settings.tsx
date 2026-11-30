@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Download, ExternalLink, IdCard, KeyRound, Link2, LogOut, Mic, Palette, RefreshCw, Search, Sparkles, Upload, UserRound, X, type LucideIcon } from "lucide-react";
-import type { BannerColor, DiscordStatus, GifChoice, ProfileUpdate, User } from "@disc-voice/shared";
+import type { BannerColor, DiscordStatus, GifChoice, ProfileUpdate, User } from "@noxxie/shared";
 import { DeviceSettings } from "@/features/settings/DeviceSettings";
 import { version as bundledVersion } from "../../../../package.json";
 import { api, message } from "@/lib/api";
@@ -100,9 +100,9 @@ export function Settings({ user, page, onPage, onClose, onLogout, leaving, error
         <div className={styles.settingsContent}>
           <header className={styles.settingsHeader}>
             <h1>{title}</h1>
-            {page === "themes" && <p className="lede">Escolha como o Disc Voice aparece. O tema muda só as cores; fontes e tamanhos continuam os mesmos.</p>}
-            {page === "connections" && <p className="lede">Vincule outras contas para trazer o que você já faz nelas para o Disc Voice.</p>}
-            {page === "whatsnew" && <p className="lede">O que você pode fazer de novo no Disc Voice a cada versão.</p>}
+            {page === "themes" && <p className="lede">Escolha como o noxxie aparece. O tema muda só as cores; fontes e tamanhos continuam os mesmos.</p>}
+            {page === "connections" && <p className="lede">Vincule outras contas para trazer o que você já faz nelas para o noxxie.</p>}
+            {page === "whatsnew" && <p className="lede">O que você pode fazer de novo no noxxie a cada versão.</p>}
           </header>
           {page === "overview" && <Overview user={user} onEditProfile={() => onPage("profile")} onThemes={() => onPage("themes")} />}
           {page === "voice" && <DeviceSettings inCall={inCall} callDevices={callDevices} userName={user.name} />}
@@ -163,7 +163,7 @@ function Overview({ user, onEditProfile, onThemes }: { user: User; onEditProfile
       <h2 id="window-title" className="settings-section-title">Janela</h2>
       <div className="switch-list">
         <Switch id="close-to-tray" checked={windowPrefs.closeToTray} onChange={closeToTray => setWindowPrefs({ closeToTray })}
-          label="Fechar para a bandeja do sistema" description="O botão de fechar mantém o Disc Voice rodando em segundo plano. Para sair, use “Sair do Disc Voice” no ícone da bandeja." />
+          label="Fechar para a bandeja do sistema" description="O botão de fechar mantém o noxxie rodando em segundo plano. Para sair, use “Sair do noxxie” no ícone da bandeja." />
       </div>
     </section>}
 
@@ -369,9 +369,9 @@ function Profile({ user, onUserChange }: { user: User; onUserChange: (user: User
 export function presenceHelp(status: DiscordStatus) {
   const account = status.account;
   if (!account?.shareActivity) return "Sua atividade do Discord não aparece para ninguém aqui.";
-  if (!status.presence) return "O bot do Disc Voice não está recebendo presenças do Discord agora, então sua atividade não aparece.";
+  if (!status.presence) return "O bot do noxxie não está recebendo presenças do Discord agora, então sua atividade não aparece.";
   if (!account.presenceSeen) {
-    return "Ainda não vimos sua atividade. O Discord só compartilha o que você está fazendo com bots de servidores em comum: entre em um servidor do Discord que tenha o bot do Disc Voice.";
+    return "Ainda não vimos sua atividade. O Discord só compartilha o que você está fazendo com bots de servidores em comum: entre em um servidor do Discord que tenha o bot do noxxie.";
   }
   return "Sincronizando: quando você joga ou ouve música, quem está nos seus servidores vê isso no seu perfil.";
 }
@@ -413,7 +413,7 @@ function Connections({ realtime }: { realtime?: Realtime }) {
       {account && <span className="status-chip">Conectada</span>}
     </div>
     {!status && !error && <p className="muted" role="status">Carregando…</p>}
-    {status && !status.enabled && <p className="muted">A integração com o Discord não está configurada neste servidor do Disc Voice.</p>}
+    {status && !status.enabled && <p className="muted">A integração com o Discord não está configurada neste servidor do noxxie.</p>}
     {status?.enabled && !account && <>
       <p className="field-help">Mostre aqui o que você está jogando, ouvindo ou assistindo no Discord. Lemos seu nome de usuário e a lista dos seus servidores, para você poder importá-los; nunca suas mensagens.</p>
       {waiting && <p className="notice" role="status">Conclua a autorização no navegador e volte para cá.</p>}
@@ -429,7 +429,7 @@ function Connections({ realtime }: { realtime?: Realtime }) {
         <Switch id="discord-activity" checked={account.shareActivity} disabled={busy} onChange={share => void act(() => api.updateDiscord({ shareActivity: share }))}
           label="Mostrar minha atividade do Discord" description="Quem está nos seus servidores vê o jogo, a música ou o vídeo do seu status do Discord." />
         <Switch id="discord-avatar" checked={!!account.useAvatar} disabled={busy} onChange={useAvatar => void act(() => api.updateDiscord({ useAvatar }))}
-          label="Usar minha foto do Discord" description="Sua foto de perfil do Discord vira a sua foto no Disc Voice." />
+          label="Usar minha foto do Discord" description="Sua foto de perfil do Discord vira a sua foto no noxxie." />
       </div>
       <p className="field-help" role="status">{presenceHelp(status)}</p>
     </>}
@@ -443,9 +443,9 @@ function Connections({ realtime }: { realtime?: Realtime }) {
 }
 
 const builtInThemes: { id: Appearance; name: string; by: string }[] = [
-  { id: "light", name: "Claro", by: "Disc Voice · padrão" },
-  { id: "dark", name: "Escuro", by: "Disc Voice" },
-  { id: "system", name: "Igual ao sistema", by: "Segue o sistema operacional" },
+  { id: "system", name: "Igual ao sistema", by: "noxxie · padrão" },
+  { id: "light", name: "Claro", by: "noxxie" },
+  { id: "dark", name: "Escuro", by: "noxxie" },
 ];
 
 const exampleJson = JSON.stringify(THEME_EXAMPLE, null, 2);
@@ -460,7 +460,7 @@ async function downloadTemplate(): Promise<string | null> {
   // The desktop webview ignores <a download>, so the app writes the file.
   if (isTauri()) return invoke<string>("save_theme_template", { contents });
   const url = URL.createObjectURL(new Blob([contents], { type: "application/json" }));
-  const link = Object.assign(document.createElement("a"), { href: url, download: "tema-disc-voice.json" });
+  const link = Object.assign(document.createElement("a"), { href: url, download: "tema-noxxie.json" });
   document.body.append(link);
   link.click();
   link.remove();
@@ -578,7 +578,7 @@ function Themes() {
       {template.saved && <p className="notice" role="status">Modelo salvo em <code>{template.saved}</code>.</p>}
       {template.error && <p className="inline-error" role="alert">{template.error}</p>}
       <p className="field-help">
-        Use os mesmos nomes de cor do Disc Voice, em <code>#rrggbb</code>. O que faltar vem do tema da base (<code>light</code> ou <code>dark</code>).
+        Use os mesmos nomes de cor do noxxie, em <code>#rrggbb</code>. O que faltar vem do tema da base (<code>light</code> ou <code>dark</code>).
         O modelo baixado traz todas as cores do tema em uso: mude as que quiser e apague as outras.
         Cores de texto com pouco contraste são ajustadas automaticamente.
       </p>

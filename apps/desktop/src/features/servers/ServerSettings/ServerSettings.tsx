@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ImagePlus, Import, Plus, Search, Trash2, X } from "lucide-react";
-import type { Ban, Role, Server, ServerMember } from "@disc-voice/shared";
+import type { Ban, Role, Server, ServerMember } from "@noxxie/shared";
 import { api, message, type RoleChanges } from "@/lib/api";
 import { fileProblem, isImage, uploadFile } from "@/lib/files";
 import {

@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Server, ServerMember } from "@disc-voice/shared";
+import type { Server, ServerMember } from "@noxxie/shared";
 import { api } from "@/lib/api";
 import * as files from "@/lib/files";
 import { ServerSettings } from "./ServerSettings";

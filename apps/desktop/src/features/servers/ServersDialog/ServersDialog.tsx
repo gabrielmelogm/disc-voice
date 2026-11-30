@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Download, Headphones, LogIn, Plus, Search, X } from "lucide-react";
-import type { Server } from "@disc-voice/shared";
+import type { Server } from "@noxxie/shared";
 import { api } from "@/lib/api";
 import { normalize } from "@/features/servers/Members";
 import { Avatar, Badge, unreadLabel } from "@/shared/ui";

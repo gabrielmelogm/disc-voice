@@ -54,7 +54,7 @@ describe("custom themes", () => {
 
   it("adjusts text colors below 4.5:1 and reports them", async () => {
     const { contrast, parseTheme, resolveTheme } = await load();
-    const theme = parseTheme(JSON.stringify({ name: "Baixo contraste", base: "light", colors: { surface: "#ffffff", ink: "#dddddd", "on-brand": "#7010d0" } }));
+    const theme = parseTheme(JSON.stringify({ name: "Baixo contraste", base: "light", colors: { surface: "#ffffff", ink: "#dddddd", "on-brand": "#f0f0f0" } }));
     expect(theme.adjusted).toEqual(expect.arrayContaining(["ink", "on-brand"]));
     const colors = resolveTheme(theme.base, theme.colors).colors;
     for (const bg of ["surface", "surface-sunken", "fill"] as const) expect(contrast(colors.ink, colors[bg])).toBeGreaterThanOrEqual(4.5);
@@ -75,19 +75,19 @@ describe("custom themes", () => {
     expect(document.documentElement.style.getPropertyValue("--surface")).toBe("#0f1d24");
     // Importing the same theme again replaces it.
     theme.addTheme(theme.parseTheme(JSON.stringify(theme.THEME_EXAMPLE)));
-    expect(JSON.parse(localStorage.getItem("discvoice.themes")!)).toHaveLength(1);
+    expect(JSON.parse(localStorage.getItem("noxxie.themes")!)).toHaveLength(1);
 
     theme.removeTheme(stored.id);
-    expect(localStorage.getItem("discvoice.appearance")).toBe("dark");
+    expect(localStorage.getItem("noxxie.appearance")).toBe("dark");
     expect(document.documentElement.style.getPropertyValue("--brand")).toBe("");
   });
 
   it("ignores tampered stored themes", async () => {
-    localStorage.setItem("discvoice.themes", JSON.stringify([{ id: "x", name: "Mau", base: "light", colors: { ink: "expression(alert(1))" } }]));
-    localStorage.setItem("discvoice.appearance", "theme:x");
+    localStorage.setItem("noxxie.themes", JSON.stringify([{ id: "x", name: "Mau", base: "light", colors: { ink: "expression(alert(1))" } }]));
+    localStorage.setItem("noxxie.appearance", "theme:x");
     const theme = await load();
     theme.applyAppearance();
     expect(document.documentElement.style.getPropertyValue("--ink")).toBe("");
-    expect(localStorage.getItem("discvoice.appearance")).toBe("theme:x");
+    expect(localStorage.getItem("noxxie.appearance")).toBe("theme:x");
   });
 });

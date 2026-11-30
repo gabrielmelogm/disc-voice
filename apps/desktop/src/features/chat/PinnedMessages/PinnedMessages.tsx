@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Channel, User } from "@disc-voice/shared";
+import type { Channel, User } from "@noxxie/shared";
 import { CornerDownRight, Pin, PinOff, RefreshCw } from "lucide-react";
 import type { PinsState } from "@/hooks/usePins";
 import { api, message } from "@/lib/api";

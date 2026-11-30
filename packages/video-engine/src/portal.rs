@@ -59,7 +59,7 @@ pub(crate) fn object_path(path: &str) -> Result<glib::Variant, String> {
 pub(crate) fn token() -> String {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     format!(
-        "discvoice{}_{}",
+        "noxxie{}_{}",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     )

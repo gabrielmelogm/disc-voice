@@ -11,10 +11,12 @@ const jakarta = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "Disc Voice — Seu espaço para amigos e comunidades",
-  description: "Crie servidores, converse por voz com seus amigos e compartilhe a tela. Baixe o Disc Voice para Windows e Linux.",
+  // Absolute links for the share image (opengraph-image.tsx).
+  metadataBase: new URL("https://noxxie.io"),
+  title: "noxxie — Seu espaço para amigos e comunidades",
+  description: "Crie servidores, converse por voz com seus amigos e compartilhe a tela. Baixe o noxxie para Windows e Linux.",
   openGraph: {
-    title: "Disc Voice",
+    title: "noxxie",
     description: "Crie servidores, converse por voz com seus amigos e compartilhe a tela.",
     type: "website",
     locale: "pt_BR",
@@ -22,8 +24,11 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#14111c",
-  colorScheme: "dark",
+  themeColor: [
+    { media: "(prefers-color-scheme: dark)", color: "#1b1b1b" },
+    { media: "(prefers-color-scheme: light)", color: "#f5f5f4" },
+  ],
+  colorScheme: "dark light",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

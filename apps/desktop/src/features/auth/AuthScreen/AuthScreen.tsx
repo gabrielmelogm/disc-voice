@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { LoaderCircle, MicOff } from "lucide-react";
-import type { AuthSession } from "@disc-voice/shared";
+import type { AuthSession } from "@noxxie/shared";
 import { api, message } from "@/lib/api";
 import { signInWithDiscord } from "@/lib/discordLogin";
 import { signInWithGoogle } from "@/lib/google";
@@ -58,7 +58,7 @@ export function AuthScreen({ onAuthenticated, hasInvite, notice }: {
     <section className={styles.authPanel}>
       <BrandMark />
       <div className={styles.authForm}>
-        <h1>Boas-vindas ao Disc Voice</h1>
+        <h1>Boas-vindas ao noxxie</h1>
         <p className="lede">{discord
           ? "Entre com o Discord para trazer sua foto, sua atividade e seus servidores, ou use sua conta Google."
           : "Entre com sua conta Google para voltar às suas comunidades, chamadas e conversas."}</p>

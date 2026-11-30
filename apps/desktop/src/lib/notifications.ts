@@ -15,7 +15,7 @@ export interface NotificationPrefs {
   voiceJoin: boolean;
 }
 
-const KEY = "discvoice.notifications";
+const KEY = "noxxie.notifications";
 /** Each sound's file for `<audio>`; the key is the name the native player knows it by. */
 const SOUNDS = {
   "notification": "/songs/notification.mp3",
@@ -80,7 +80,7 @@ function playSound(name: SoundName, gap = SOUND_GAP_MS) {
   if (now - sound.last < gap) return;
   sound.last = now;
   let output = "";
-  try { output = localStorage.getItem("discvoice.voice.output") || ""; } catch { /* Default output. */ }
+  try { output = localStorage.getItem("noxxie.voice.output") || ""; } catch { /* Default output. */ }
   void soundsAreNative().then(native => {
     // Follow the output chosen for calls; if that device is gone, the default one plays it.
     if (native) return void invoke("play_sound", { name, output }).catch(() => {});
@@ -129,8 +129,8 @@ export async function requestDesktopPermission() {
 }
 
 const AVATAR_SIZE = 128;
-const AVATAR_BACKGROUND = "#6410c9";
-const AVATAR_INK = "#ffffff";
+const AVATAR_BACKGROUND = "#d4f542";
+const AVATAR_INK = "#1b1b1b";
 
 /** A round avatar with the person's initials, the same look as in the app, as PNG bytes. */
 export async function avatarPng(name: string) {

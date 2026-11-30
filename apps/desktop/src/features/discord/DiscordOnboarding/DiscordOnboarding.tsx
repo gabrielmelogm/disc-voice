@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
-import type { DiscordAccount, Server, User } from "@disc-voice/shared";
+import type { DiscordAccount, Server, User } from "@noxxie/shared";
 import { api, message } from "@/lib/api";
 import type { Realtime } from "@/lib/realtime";
 import { DiscordGuildPicker } from "@/features/discord/DiscordGuildPicker";
@@ -72,7 +72,7 @@ export function DiscordOnboarding({ account, user, realtime, onServer, onOpen, o
         <div><strong>{name}</strong><span>@{account.username}</span></div>
         <DiscordMark size={22} />
       </div>
-      <p className="lede">Você entrou com o Discord. Escolha o que o Disc Voice pode usar da sua conta; dá para mudar depois em Configurações › Conexões.</p>
+      <p className="lede">Você entrou com o Discord. Escolha o que o noxxie pode usar da sua conta; dá para mudar depois em Configurações › Conexões.</p>
       <div className="switch-list">
         <Switch id="onboarding-avatar" checked={useAvatar} disabled={busy} onChange={setUseAvatar}
           label="Usar minha foto do Discord" description="Sua foto de perfil do Discord vira a sua foto aqui." />

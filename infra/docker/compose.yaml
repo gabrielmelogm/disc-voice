@@ -4,7 +4,7 @@ services:
     image: postgres:17-alpine
     environment:
       POSTGRES_DB: discvoice
-      POSTGRES_USER: discvoice
+      POSTGRES_USER: noxxie
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-discvoice_local}
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
@@ -79,7 +79,7 @@ services:
         test -n "$$TURN_SECRET" || { echo "Defina TURN_SECRET no .env"; exit 1; }
         exec turnserver --no-cli --no-tls --no-dtls --fingerprint \
           --use-auth-secret --static-auth-secret="$$TURN_SECRET" \
-          --realm=discvoice --external-ip="$$TURN_EXTERNAL_IP" \
+          --realm=noxxie --external-ip="$$TURN_EXTERNAL_IP" \
           --listening-port=3478 --min-port=49160 --max-port=49200 \
           --no-multicast-peers --log-file=stdout
     ports:

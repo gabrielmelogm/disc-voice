@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Ban, Gamepad2, MessageCircle, UserCheck, UserPlus, UserRound, UserX } from "lucide-react";
-import type { Activity, BannerColor, User } from "@disc-voice/shared";
+import type { Activity, BannerColor, User } from "@noxxie/shared";
 import type { FriendsState } from "@/hooks/useFriends";
 import { activityDetail, activityLabel } from "@/lib/activity";
 import { message } from "@/lib/api";
@@ -54,14 +54,14 @@ export function ProfileBanner({ user }: { user: Pick<User, "banner" | "bannerGif
 /** Banner, avatar, name, pronouns and "Sobre mim". */
 export function ProfileSummary({ user, subtitle }: { user: User; subtitle?: string }) {
   const activity = useActivity(user.id);
-  // Authors known only from imported Discord messages have no Disc Voice profile.
+  // Authors known only from imported Discord messages have no noxxie profile.
   if (user.discord) {
     return <>
       <div className="profile-banner" style={{ background: bannerColor("graphite") }} />
       <Avatar name={user.name} src={user.avatar} still={user.avatarStill} size="xl" className="profile-avatar" />
       <strong>{user.name}</strong>
       <span>@{user.discord} · Discord</span>
-      <div className="detail-card"><p className="muted">Pessoa das mensagens importadas do Discord. Quando ela vincular a conta do Discord ao Disc Voice, as mensagens passam a mostrar o perfil dela.</p></div>
+      <div className="detail-card"><p className="muted">Pessoa das mensagens importadas do Discord. Quando ela vincular a conta do Discord ao noxxie, as mensagens passam a mostrar o perfil dela.</p></div>
     </>;
   }
   return <>

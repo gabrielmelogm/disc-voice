@@ -1,5 +1,5 @@
-# The release's .deb and flatpak-builder output (dev.discvoice.desktop.yml).
-/disc-voice.deb
+# The release's .deb and flatpak-builder output (dev.noxxie.desktop.yml).
+/noxxie.deb
 /.flatpak-builder/
 /build/
 /repo/

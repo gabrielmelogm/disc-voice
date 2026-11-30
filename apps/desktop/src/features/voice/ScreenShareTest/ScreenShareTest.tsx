@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { MonitorUp, Square } from "lucide-react";
-import type { ScreenSourceKind } from "@disc-voice/shared";
+import type { ScreenSourceKind } from "@noxxie/shared";
 import type { ScreenShareController } from "@/hooks/useScreenShare";
 import { nativeScreen } from "@/lib/nativeScreen";
 import { NativeFramePreview, type FrameStats } from "@/features/voice/NativeFramePreview";

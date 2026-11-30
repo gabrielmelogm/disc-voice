@@ -61,9 +61,9 @@ export function HeroDownload() {
             <span className="flex flex-col text-left">
               <span className="flex items-center gap-2 text-lg font-extrabold leading-tight sm:text-xl">
                 Baixar para Linux
-                <StatusBadge platform="linux" className="bg-white/20 text-white" />
+                <StatusBadge platform="linux" className="bg-on-brand/15 text-on-brand" />
               </span>
-              <span className="text-sm font-medium text-white/75">{PLATFORMS.linux.detail}</span>
+              <span className="text-sm font-medium text-on-brand/70">{PLATFORMS.linux.detail}</span>
             </span>
             <ChevronIcon open={linuxOpen} className="ml-2 size-6" />
           </button>
@@ -85,22 +85,22 @@ export function HeroDownload() {
           <span className="flex flex-col text-left">
             <span className="flex items-center gap-2 text-lg font-extrabold leading-tight sm:text-xl">
               Baixar para {PLATFORMS[detected].name}
-              <StatusBadge platform={detected} className="bg-white/20 text-white" />
+              <StatusBadge platform={detected} className="bg-on-brand/15 text-on-brand" />
             </span>
-            <span className="text-sm font-medium text-white/75">{PLATFORMS[detected].detail}</span>
+            <span className="text-sm font-medium text-on-brand/70">{PLATFORMS[detected].detail}</span>
           </span>
           <DownloadIcon className="ml-2 size-6 shrink-0 transition-transform group-hover:translate-y-0.5" />
         </a>
       ) : (
         <a href="#download" className="btn-3d group inline-flex items-center gap-3 rounded-2xl px-8 py-5 text-lg font-extrabold text-on-brand sm:text-xl">
           <DownloadIcon className="size-6" />
-          Baixar o Disc Voice
+          Baixar o noxxie
         </a>
       )}
 
       {visitor === "mobile" && (
         <p className="max-w-sm text-center text-sm text-ink-muted lg:text-left">
-          O Disc Voice é um app para computador. Abra esta página no seu PC para baixar.
+          O noxxie é um app para computador. Abra esta página no seu PC para baixar.
         </p>
       )}
 
@@ -154,7 +154,7 @@ function PlatformCard({ platform, detected }: { platform: Platform; detected: bo
     <TiltCard
       max={recommended ? 8 : 12}
       className={`flex flex-col items-center rounded-3xl border p-8 text-center ${recommended
-        ? "border-brand-text/40 bg-gradient-to-b from-brand-soft to-surface shadow-[0_30px_80px_-20px_rgb(100_16_201/0.7)] md:-translate-y-4 lg:scale-105"
+        ? "border-brand-text/60 bg-surface shadow-[0_30px_80px_-30px_color-mix(in_srgb,var(--color-glow)_45%,transparent)] md:-translate-y-4 lg:scale-105"
         : available ? "border-line bg-surface/80 hover:border-fill-hover" : "border-line/60 bg-surface/40"}`}
     >
       {recommended && (
@@ -163,7 +163,7 @@ function PlatformCard({ platform, detected }: { platform: Platform; detected: bo
         </span>
       )}
       <div className={`pop mb-5 grid size-20 place-items-center rounded-2xl [--pop:50px] ${recommended
-        ? "bg-brand text-on-brand shadow-[0_14px_30px_-6px_rgb(100_16_201/0.8)]"
+        ? "bg-brand text-on-brand shadow-[0_14px_30px_-10px_color-mix(in_srgb,var(--color-glow)_55%,transparent)]"
         : available ? "bg-fill text-ink" : "bg-fill/60 text-ink-subtle"}`}>
         <PlatformIcon platform={platform} className="size-10" />
       </div>

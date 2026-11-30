@@ -2,18 +2,18 @@ import type {
   Activity, AuthSession, Ban, Channel, ChatMessage, DirectConversation, DiscordGuildImport, DiscordGuildOption, DiscordImport, DiscordServer, DiscordStatus,
   FileGallery, GifChoice, GifPage, GoogleConfig, GoogleLogin, Invite,
   Friends, MessagePage, ProfileUpdate, Reaction, ReadState, Role, SearchResults, Server, ServerMember, User, UserProfile,
-} from "@disc-voice/shared";
+} from "@noxxie/shared";
 
 /** Only the fields sent change; a null color goes back to the default. */
 export type RoleChanges = { name?: string; color?: number | null; permissions?: number };
 
-const TOKEN_KEY = "discvoice.session";
-const INVITE_KEY = "discvoice.invite";
+const TOKEN_KEY = "noxxie.session";
+const INVITE_KEY = "noxxie.invite";
 // Browser builds always use their own origin (Vite proxies /api locally and
 // Caddy proxies it in production). Only the native app needs a remote API URL.
 const env = (import.meta as ImportMeta & { env: Record<string, string | undefined> }).env;
 const native = "__TAURI_INTERNALS__" in window;
-const baseUrl = native ? (env.VITE_API_URL || "https://discvoice.devgabrielmelo.shop/api").replace(/\/$/, "") : "/api";
+const baseUrl = native ? (env.VITE_API_URL || "https://api.noxxie.io/api").replace(/\/$/, "") : "/api";
 
 export function realtimeUrl() {
   const url = new URL(`${baseUrl}/realtime`, window.location.href);
@@ -92,7 +92,7 @@ async function request<T>(path: string, options: {
     const data = await response.json().catch(() => null) as { error?: string } | null;
     if (response.status === 401 && token && token === sessionToken.get()) {
       sessionToken.clear();
-      window.dispatchEvent(new Event("discvoice:session-expired"));
+      window.dispatchEvent(new Event("noxxie:session-expired"));
     }
     throw new ApiError(data?.error || "Não foi possível concluir a operação. Tente novamente.", response.status);
   }

@@ -251,7 +251,7 @@ mod tests {
     async fn the_api_router_limits_sign_in() {
         let state = crate::AppState::new(
             sea_orm::DatabaseConnection::Disconnected,
-            "https://discvoice.example".into(),
+            "https://noxxie.example".into(),
             crate::google::GoogleConfig {
                 desktop: None,
                 web: None,
@@ -338,7 +338,7 @@ mod tests {
     async fn the_api_router_limits_public_routes() {
         let state = crate::AppState::new(
             sea_orm::DatabaseConnection::Disconnected,
-            "https://discvoice.example".into(),
+            "https://noxxie.example".into(),
             crate::google::GoogleConfig {
                 desktop: None,
                 web: None,

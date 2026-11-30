@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ChatMessage, RealtimeEvent } from "@disc-voice/shared";
+import type { ChatMessage, RealtimeEvent } from "@noxxie/shared";
 import { refreshMessages, TextChannel } from "./TextChannel";
 import { ServerRolesProvider } from "@/features/servers/ServerRoles";
 import type { Realtime } from "@/lib/realtime";

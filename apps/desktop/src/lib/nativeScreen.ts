@@ -1,5 +1,5 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
-import type { ScreenInfo, ScreenRequest } from "@disc-voice/shared";
+import type { ScreenInfo, ScreenRequest } from "@noxxie/shared";
 
 /** Who is using the capture engine right now (the call or the settings test). */
 export interface ScreenClaim {

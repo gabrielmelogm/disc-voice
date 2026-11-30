@@ -265,6 +265,7 @@ impl GifChoice {
 
 /// A stable id per user for Klipy's personalization, without revealing the user id.
 fn customer_id(user: Uuid) -> String {
+    // Old app name, kept on purpose: the id must stay the same for each user.
     format!("{:x}", Sha256::digest(format!("disc-voice:{user}")))[..32].to_owned()
 }
 

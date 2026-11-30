@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { Activity } from "@disc-voice/shared";
+import type { Activity } from "@noxxie/shared";
 import { api } from "@/lib/api";
 import { withActivity } from "@/lib/activity";
 import type { Realtime } from "@/lib/realtime";

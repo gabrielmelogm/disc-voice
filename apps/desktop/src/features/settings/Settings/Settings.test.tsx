@@ -38,7 +38,7 @@ beforeEach(() => {
   vi.stubGlobal("WebSocket", class { static OPEN = 1; readyState = 0; close() {} send() {} });
   sessionStorage.clear();
   // Theme state lives in the module: reset it, then the stored copy.
-  for (const stored of JSON.parse(localStorage.getItem("discvoice.themes") || "[]") as { id: string }[]) {
+  for (const stored of JSON.parse(localStorage.getItem("noxxie.themes") || "[]") as { id: string }[]) {
     if (themeById(`theme:${stored.id}`)) removeTheme(stored.id);
   }
   setAppearance("system");
@@ -207,7 +207,7 @@ describe("custom themes", () => {
     await user.click(screen.getByRole("button", { name: "Usar tema Aurora" }));
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(document.documentElement.style.getPropertyValue("--brand")).toBe("#1fb5a3");
-    expect(localStorage.getItem("discvoice.appearance")).toMatch(/^theme:/);
+    expect(localStorage.getItem("noxxie.appearance")).toMatch(/^theme:/);
     await user.click(screen.getByRole("button", { name: "Remover tema Aurora" }));
     expect(screen.queryByRole("button", { name: "Usar tema Aurora" })).not.toBeInTheDocument();
     expect(document.documentElement.style.getPropertyValue("--brand")).toBe("");
@@ -219,8 +219,8 @@ describe("custom themes", () => {
     await user.click(screen.getByRole("button", { name: "Usar tema Escuro" }));
     await user.upload(screen.getByLabelText("Arquivo do tema"), file(JSON.stringify({ name: "Ruim", base: "dark", colors: { primary: "#fff" } })));
     expect(await screen.findByRole("alert")).toHaveTextContent('Cor desconhecida: "primary"');
-    expect(JSON.parse(localStorage.getItem("discvoice.themes") || "[]")).toEqual([]);
-    expect(localStorage.getItem("discvoice.appearance")).toBe("dark");
+    expect(JSON.parse(localStorage.getItem("noxxie.themes") || "[]")).toEqual([]);
+    expect(localStorage.getItem("noxxie.appearance")).toBe("dark");
   });
 
   it("imports a theme from a public link", async () => {
@@ -236,10 +236,10 @@ describe("custom themes", () => {
     mockApi(() => undefined);
     const user = await openSettings("Temas");
     tauri.isTauri.mockReturnValue(true);
-    tauri.invoke.mockImplementation(async command => command === "save_theme_template" ? "C:\\Downloads\\tema-disc-voice.json" : undefined);
+    tauri.invoke.mockImplementation(async command => command === "save_theme_template" ? "C:\\Downloads\\tema-noxxie.json" : undefined);
     try {
       await user.click(screen.getByRole("button", { name: "Baixar modelo" }));
-      expect(await within(settings()).findByText("C:\\Downloads\\tema-disc-voice.json")).toBeVisible();
+      expect(await within(settings()).findByText("C:\\Downloads\\tema-noxxie.json")).toBeVisible();
       const call = tauri.invoke.mock.calls.find(([command]) => command === "save_theme_template")!;
       const template = JSON.parse((call[1] as { contents: string }).contents);
       expect(Object.keys(template.colors)).toEqual(THEME_TOKENS);

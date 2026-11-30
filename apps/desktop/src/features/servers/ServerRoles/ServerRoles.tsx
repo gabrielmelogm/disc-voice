@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Ban, Crown } from "lucide-react";
-import type { Permission, Role, User } from "@disc-voice/shared";
+import type { Permission, Role, User } from "@noxxie/shared";
 import { api, message } from "@/lib/api";
 import { can, colorHex, NO_ACCESS, outranks, type Access, type MemberBadge } from "@/lib/roles";
 import { Avatar } from "@/shared/ui";

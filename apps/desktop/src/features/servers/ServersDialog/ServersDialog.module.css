@@ -1,6 +1,6 @@
 /* Gerenciar servidores: every server in a grid, with a search drawer on the left. */
 .servers-dialog { width: min(1080px, calc(100vw - 48px)); height: min(720px, calc(100vh - 48px)); max-width: none; max-height: none; padding: 0; overflow: hidden; border: 0; border-radius: var(--radius-xl); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-md), 0 0 0 1px var(--line); }
-.servers-dialog::backdrop { background: rgba(10, 8, 14, .55); }
+.servers-dialog::backdrop { background: rgba(12, 12, 12, .55); }
 .servers-dialog[open] { display: flex; }
 .servers-shell { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; min-height: 0; }
 .servers-shell.with-drawer { grid-template-columns: 260px minmax(0, 1fr); }

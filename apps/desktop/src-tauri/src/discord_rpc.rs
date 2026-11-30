@@ -1,4 +1,4 @@
-//! Rich Presence: shows on Discord that the user is in a Disc Voice call.
+//! Rich Presence: shows on Discord that the user is in a noxxie call.
 //!
 //! Discord's HTTP API cannot set another user's presence; its desktop client
 //! accepts it over a local socket instead (`discord-ipc-N`: a named pipe on
@@ -92,12 +92,12 @@ fn field(text: &str) -> Option<String> {
     (text.chars().count() >= 2).then(|| text.to_owned())
 }
 
-/// The activity shown on Discord: "Disc Voice · Em um canal de voz ·
+/// The activity shown on Discord: "noxxie · Em um canal de voz ·
 /// Sala · Servidor", with the elapsed time.
 pub(crate) fn activity_payload(call: &CallPresence) -> Value {
     let mut activity = json!({
         "details": "Em um canal de voz",
-        "assets": { "large_image": "logo", "large_text": "Disc Voice" },
+        "assets": { "large_image": "logo", "large_text": "noxxie" },
         "instance": false,
     });
     let place = [call.channel.trim(), call.server.trim()]
