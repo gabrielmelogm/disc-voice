@@ -1,5 +1,6 @@
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { cached } from "./limits";
 import { BUCKET, RELEASES_PAGE, s3 } from "./releases";
 
 // The desktop app's updater (tauri-plugin-updater) asks here whether there is
@@ -64,7 +65,10 @@ function noUpdate(): Response {
   return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
 }
 
-async function readManifest(channel: Channel): Promise<Manifest | null> {
+/** A minute, like the Cache-Control of /api/update/latest. */
+const readManifest = cached(60_000, key => loadManifest(key as Channel));
+
+async function loadManifest(channel: Channel): Promise<Manifest | null> {
   const client = s3();
   if (!client) {
     console.warn("RELEASES_ACCESS_KEY_ID/RELEASES_SECRET_ACCESS_KEY are not set; no updates are offered.");

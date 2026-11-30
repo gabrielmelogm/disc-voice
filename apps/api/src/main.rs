@@ -64,6 +64,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
     let mut state = AppState::new(db, web_url, google)
+        .with_rate_limits()
         .with_uploads(env::var("UPLOADS_DIR").unwrap_or_else(|_| "data/uploads".into()));
     match DiscordConfig::from_env() {
         Some(config) => {
@@ -123,10 +124,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     )
     .await?;
     tracing::info!(address = %listener.local_addr()?, "Disc Voice API iniciada");
-    axum::serve(listener, app)
-        .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
-        })
-        .await?;
+    // The peer address tells the request limits whether to trust X-Forwarded-For.
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(async {
+        let _ = tokio::signal::ctrl_c().await;
+    })
+    .await?;
     Ok(())
 }

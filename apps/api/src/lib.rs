@@ -11,6 +11,7 @@ mod messages;
 pub mod migration;
 mod presence;
 mod profile;
+pub mod rate_limit;
 mod reads;
 mod realtime;
 mod releases;
@@ -61,6 +62,8 @@ pub struct AppState {
     /// Present when the release workflow may announce new app versions
     /// (see [`releases`]).
     release_token: Option<Arc<str>>,
+    /// Present when request limits are on (see [`rate_limit`]).
+    limits: Option<Arc<rate_limit::Limiter>>,
 }
 
 impl AppState {
@@ -81,7 +84,14 @@ impl AppState {
             uploads: std::env::temp_dir().join("disc-voice-files"),
             bucket: None,
             release_token: None,
+            limits: None,
         }
+    }
+
+    /// Limits how often each client may call the costly routes.
+    pub fn with_rate_limits(mut self) -> Self {
+        self.limits = Some(Arc::new(rate_limit::Limiter::new()));
+        self
     }
 
     /// Lets `POST /api/releases/notify` with this bearer token announce a new
@@ -128,6 +138,15 @@ impl AppState {
 
 pub fn router(state: AppState, origins: Vec<HeaderValue>) -> Router {
     let ws_origins = Arc::new(origins.clone());
+    // Applied inside each router's `route_layer`, so it sees the matched route
+    // and, on protected routes, the signed-in user.
+    let limited = |router: Router<AppState>| match &state.limits {
+        Some(limiter) => router.route_layer(middleware::from_fn_with_state(
+            limiter.clone(),
+            rate_limit::limit,
+        )),
+        None => router,
+    };
     let protected = Router::new()
         .route("/me", get(me).patch(profile::update))
         .route("/search", get(search::search))
@@ -225,8 +244,15 @@ pub fn router(state: AppState, origins: Vec<HeaderValue>) -> Router {
         .route(
             "/discord/imports/{channel}/finish",
             post(discord::routes::finish_import),
-        )
-        .route_layer(middleware::from_fn_with_state(state.clone(), authenticate));
+        );
+    let protected =
+        limited(protected).route_layer(middleware::from_fn_with_state(state.clone(), authenticate));
+    let sign_in = limited(
+        Router::new()
+            .route("/auth/google", post(google_login))
+            .route("/auth/discord/start", post(discord::routes::login_start))
+            .route("/auth/discord", post(discord::routes::login_finish)),
+    );
 
     Router::new()
         .nest(
@@ -237,10 +263,8 @@ pub fn router(state: AppState, origins: Vec<HeaderValue>) -> Router {
                     get(|| async { Json(serde_json::json!({ "status": "ok" })) }),
                 )
                 .route("/auth/google/config", get(google_config))
-                .route("/auth/google", post(google_login))
                 .route("/auth/discord/config", get(discord::routes::login_config))
-                .route("/auth/discord/start", post(discord::routes::login_start))
-                .route("/auth/discord", post(discord::routes::login_finish))
+                .merge(sign_in)
                 .route("/discord/callback", get(discord::routes::callback))
                 .route("/files/{id}/{name}", get(files::serve))
                 .route("/releases/notify", post(releases::notify))
