@@ -113,7 +113,7 @@ describe("profile editing", () => {
     expect(screen.getByRole("button", { name: "Salvar alterações" })).toBeDisabled();
 
     await user.type(name, "  Amigo   Novo ");
-    await user.type(screen.getByLabelText("Pronomes"), "ele/dele");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Pronomes" }), "ele/dele");
     await user.click(screen.getByRole("radio", { name: "Verde" }));
     await user.type(screen.getByLabelText("Sobre mim"), "Olá!");
     const preview = screen.getByRole("complementary", { name: "Prévia do perfil" });
@@ -124,7 +124,7 @@ describe("profile editing", () => {
       method: "PATCH", body: JSON.stringify({ name: "Amigo Novo", pronouns: "ele/dele", bio: "Olá!", banner: "green" }),
     }));
 
-    await user.type(screen.getByLabelText("Pronomes"), " e mais");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Pronomes" }), "ela/dela");
     await user.click(screen.getByRole("button", { name: "Descartar" }));
     expect(screen.getByLabelText("Pronomes")).toHaveValue("ele/dele");
     expect(screen.getByRole("button", { name: "Salvar alterações" })).toBeDisabled();
@@ -137,10 +137,25 @@ describe("profile editing", () => {
       if (init?.method === "PATCH") return { status: 400, body: { error: "Escolha uma das cores de banner disponíveis." } };
     });
     const user = await openSettings("Perfil");
-    await user.type(screen.getByLabelText("Pronomes"), "ela/dela");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Pronomes" }), "ela/dela");
     await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Escolha uma das cores de banner disponíveis.");
     expect(screen.getByLabelText("Pronomes")).toHaveValue("ela/dela");
+  });
+
+  it("offers preset pronouns without losing a previously saved custom value", async () => {
+    mockApi(path => path.endsWith("/me") ? { body: { ...account, pronouns: "ela/elu" } } : undefined);
+    const user = await openSettings("Perfil");
+    const select = screen.getByRole("combobox", { name: "Pronomes" });
+    expect(select).toHaveValue("ela/elu");
+    expect(within(select).getAllByRole("option").map(option => option.textContent)).toEqual([
+      "Prefiro não informar", "Ela/dela", "Ele/dele", "Elu/delu",
+      "Ela/dela e ele/dele", "Qualquer pronome", "ela/elu",
+    ]);
+    await user.selectOptions(select, "elu/delu");
+    expect(select).toHaveValue("elu/delu");
+    await user.click(screen.getByRole("button", { name: "Descartar" }));
+    expect(select).toHaveValue("ela/elu");
   });
 
   it("sets GIFs from Klipy as the avatar and the banner", async () => {
