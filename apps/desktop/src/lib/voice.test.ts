@@ -33,7 +33,7 @@ vi.mock("./screenAudio", () => ({
   opusStereo: (sdp: string) => `${sdp}[stereo]`,
 }));
 
-const sounds = vi.hoisted(() => ({ playMicSound: vi.fn(), playScreenSound: vi.fn(), playLeaveSound: vi.fn() }));
+const sounds = vi.hoisted(() => ({ playMicSound: vi.fn(), playScreenSound: vi.fn(), playLeaveSound: vi.fn(), playVoiceConnectSound: vi.fn() }));
 vi.mock("./notifications", () => sounds);
 
 const channel = { id: "voice-1", serverId: "server-1", name: "conversa", type: "voice" as const };
@@ -146,6 +146,33 @@ describe("voice lifecycle", () => {
     expect(sounds.playMicSound).toHaveBeenCalledTimes(2);
     voice.toggleDeafen();
     expect(sounds.playMicSound).toHaveBeenCalledTimes(2);
+    voice.dispose();
+  });
+
+  it("plays the connect cue when the user joins, not when reconnecting or deafened", async () => {
+    const media = stream();
+    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: {
+      getUserMedia: vi.fn().mockResolvedValue(media.media),
+      enumerateDevices: vi.fn().mockResolvedValue([]), addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    } });
+    sounds.playVoiceConnectSound.mockClear();
+    const { voice, event, status, send } = setup();
+    await voice.join(channel);
+    expect(sounds.playVoiceConnectSound).not.toHaveBeenCalled();
+    event({ type: "voice.joined", channelId: channel.id, peerId: "self", participants: [participant] });
+    expect(sounds.playVoiceConnectSound).toHaveBeenCalledOnce();
+    // The connection drops and the app joins again on its own: silent.
+    status("reconnecting");
+    status("connected");
+    event({ type: "ready", peerId: "new-self" });
+    await vi.waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ type: "voice.join" })));
+    event({ type: "voice.joined", channelId: channel.id, peerId: "self", participants: [participant] });
+    expect(sounds.playVoiceConnectSound).toHaveBeenCalledOnce();
+    voice.hangUp();
+    voice.toggleDeafen();
+    await voice.join(channel);
+    event({ type: "voice.joined", channelId: channel.id, peerId: "self", participants: [participant] });
+    expect(sounds.playVoiceConnectSound).toHaveBeenCalledOnce();
     voice.dispose();
   });
 

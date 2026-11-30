@@ -5,7 +5,7 @@ import { cameraError, stopStream } from "./camera";
 import { nativeCamera, type CameraClaim } from "./nativeCamera";
 import { deviceInfos, nativeCall, type CallEvent, type VideoSource } from "./nativeCall";
 import { nativeScreen, type ScreenClaim } from "./nativeScreen";
-import { playLeaveSound, playMicSound, playScreenSound } from "./notifications";
+import { playLeaveSound, playMicSound, playScreenSound, playVoiceConnectSound } from "./notifications";
 import type { Realtime } from "./realtime";
 import { opusStereo, screenAudio, type ScreenAudio } from "./screenAudio";
 import { screenTrack, type ScreenTrack } from "./screenTrack";
@@ -299,6 +299,8 @@ export class Voice {
   private generation = 0;
   private peerId = "";
   private joined = false;
+  /** The user asked to join (not an automatic reconnect): the connect cue plays once confirmed. */
+  private announceJoin = false;
   private iceServers: RTCIceServer[] = [];
   private deadline?: ReturnType<typeof setTimeout>;
   private meter?: ReturnType<typeof setInterval>;
@@ -425,7 +427,9 @@ export class Voice {
 
   join = async (channel: Channel) => {
     if (channel.type !== "voice") return;
+    const announce = this.state.status !== "reconnecting";
     this.leave();
+    this.announceJoin = announce;
     const generation = this.generation;
     this.update({ channel, since: Date.now(), status: "connecting", error: "" });
     try {
@@ -1105,6 +1109,9 @@ export class Voice {
     if (event.type === "voice.joined" && event.channelId === channel.id && this.mediaReady) {
       this.peerId = event.peerId;
       this.joined = true;
+      // Same cue the others in the call hear; automatic reconnects stay silent.
+      if (this.announceJoin && !this.state.deafened) playVoiceConnectSound();
+      this.announceJoin = false;
       this.update({ peerId: event.peerId });
       // The webview lists webcams without asking; Linux's portal would ask, so it waits for the camera button.
       if (!this.state.native) void this.listCameras().catch(() => {});
