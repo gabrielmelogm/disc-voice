@@ -54,10 +54,12 @@ export function ServerSettings({ server, members, onClose, onDiscord }: {
       {pages.map(item => <button key={item} type="button" role="tab" aria-selected={item === shown} className={item === shown ? "active" : ""}
         onClick={() => setPage(item)}>{PAGE_LABELS[item]}</button>)}
     </div>}
-    <div role="tabpanel" aria-label={shown ? PAGE_LABELS[shown] : undefined}>
-      {shown === "overview" && <Overview server={server} access={self} onDiscord={onDiscord} />}
-      {shown === "roles" && <Roles server={server} members={members} access={self} />}
-      {shown === "bans" && <Bans server={server} />}
+    <div className={styles.settingsContent} role="tabpanel" aria-label={shown ? PAGE_LABELS[shown] : undefined}>
+      <div className={styles.settingsBody}>
+        {shown === "overview" && <Overview server={server} access={self} onDiscord={onDiscord} />}
+        {shown === "roles" && <Roles server={server} members={members} access={self} />}
+        {shown === "bans" && <Bans server={server} />}
+      </div>
     </div>
   </dialog>;
 }
