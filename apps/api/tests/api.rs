@@ -2542,6 +2542,185 @@ async fn register(app: &Router, name: &str) -> (String, String) {
 
 #[tokio::test]
 #[ignore = "Requires TEST_DATABASE_URL pointing to a PostgreSQL test database"]
+async fn renaming_and_deleting_channels() {
+    let db = Database::connect(std::env::var("TEST_DATABASE_URL").expect("Set TEST_DATABASE_URL"))
+        .await
+        .unwrap();
+    Migrator::up(&db, None).await.unwrap();
+    let app = router(
+        AppState::new(
+            db.clone(),
+            "https://discvoice.example".into(),
+            fake_google().await,
+        ),
+        vec![],
+    );
+    let (owner, _) = register(&app, "Dona").await;
+    let (guest, _) = register(&app, "Convidada").await;
+    let created = call(
+        &app,
+        "POST",
+        "/servers",
+        Some(&owner),
+        Some(json!({ "name": "Canais" })),
+    )
+    .await
+    .1;
+    let server_id = created["server"]["id"].as_str().unwrap().to_owned();
+    let code = created["code"].as_str().unwrap();
+    call(
+        &app,
+        "POST",
+        &format!("/invites/{code}/join"),
+        Some(&guest),
+        None,
+    )
+    .await;
+    let channels = format!("/servers/{server_id}/channels");
+    let mut ids = Vec::new();
+    for (name, kind) in [("geral", "text"), ("avisos", "text"), ("sala", "voice")] {
+        let (status, channel) = call(
+            &app,
+            "POST",
+            &channels,
+            Some(&owner),
+            Some(json!({ "name": name, "type": kind })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{channel}");
+        ids.push(channel["id"].as_str().unwrap().to_owned());
+    }
+    let (text, other, voice) = (&ids[0], &ids[1], &ids[2]);
+    call(
+        &app,
+        "POST",
+        &format!("/channels/{text}/messages"),
+        Some(&owner),
+        Some(json!({ "content": "oi" })),
+    )
+    .await;
+
+    // Renaming follows the same rules as creating.
+    let (status, renamed) = call(
+        &app,
+        "PATCH",
+        &format!("/channels/{text}"),
+        Some(&owner),
+        Some(json!({ "name": " Conversa " })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{renamed}");
+    assert_eq!(renamed["name"], "conversa");
+    assert_eq!(renamed["type"], "text");
+    for (name, expected) in [
+        ("canal inválido", StatusCode::BAD_REQUEST),
+        ("AVISOS", StatusCode::CONFLICT),
+    ] {
+        assert_eq!(
+            call(
+                &app,
+                "PATCH",
+                &format!("/channels/{text}"),
+                Some(&owner),
+                Some(json!({ "name": name }))
+            )
+            .await
+            .0,
+            expected
+        );
+    }
+    let missing = Uuid::new_v4();
+    assert_eq!(
+        call(
+            &app,
+            "DELETE",
+            &format!("/channels/{missing}"),
+            Some(&owner),
+            None
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+
+    // Without Gerenciar canais (taken from @everyone) members can do neither.
+    assert_eq!(
+        call(
+            &app,
+            "PATCH",
+            &format!("/servers/{server_id}/roles/{server_id}"),
+            Some(&owner),
+            Some(json!({ "permissions": 0 }))
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        call(
+            &app,
+            "PATCH",
+            &format!("/channels/{other}"),
+            Some(&guest),
+            Some(json!({ "name": "meu" }))
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        call(
+            &app,
+            "DELETE",
+            &format!("/channels/{other}"),
+            Some(&guest),
+            None
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+
+    // Deleting takes the messages along and leaves the other channels.
+    for id in [text, voice] {
+        assert_eq!(
+            call(
+                &app,
+                "DELETE",
+                &format!("/channels/{id}"),
+                Some(&owner),
+                None
+            )
+            .await
+            .0,
+            StatusCode::NO_CONTENT
+        );
+    }
+    let left = call(&app, "GET", &channels, Some(&owner), None).await.1;
+    assert_eq!(
+        left.as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["id"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        vec![other.as_str()]
+    );
+    assert_eq!(
+        call(
+            &app,
+            "GET",
+            &format!("/channels/{text}/messages"),
+            Some(&owner),
+            None
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+#[ignore = "Requires TEST_DATABASE_URL pointing to a PostgreSQL test database"]
 async fn profile_editing_and_global_search() {
     let db = Database::connect(std::env::var("TEST_DATABASE_URL").expect("Set TEST_DATABASE_URL"))
         .await

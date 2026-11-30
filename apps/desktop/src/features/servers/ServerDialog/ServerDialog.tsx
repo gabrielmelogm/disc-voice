@@ -15,7 +15,9 @@ export type DialogMode =
   | { kind: "create"; step?: CreateStep }
   | { kind: "join"; code?: string }
   | { kind: "invite"; server: Server }
-  | { kind: "channel"; server: Server; channelType?: Channel["type"] };
+  | { kind: "channel"; server: Server; channelType?: Channel["type"] }
+  /** Renaming a text or voice channel. */
+  | { kind: "edit-channel"; server: Server; channel: Channel };
 
 export function ServerDialog({ mode, onClose, onServer, onChannel, onOpenServer, realtime }: {
   mode: DialogMode;
@@ -27,7 +29,7 @@ export function ServerDialog({ mode, onClose, onServer, onChannel, onOpenServer,
   realtime?: Realtime;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const [value, setValue] = useState(mode.kind === "join" ? mode.code || "" : "");
+  const [value, setValue] = useState(mode.kind === "join" ? mode.code || "" : mode.kind === "edit-channel" ? mode.channel.name : "");
   const [invite, setInvite] = useState<Invite | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -89,6 +91,9 @@ export function ServerDialog({ mode, onClose, onServer, onChannel, onOpenServer,
       } else if (mode.kind === "channel") {
         onChannel(await api.createChannel(mode.server.id, value.trim(), channelType));
         onClose();
+      } else if (mode.kind === "edit-channel") {
+        if (value.trim() !== mode.channel.name) onChannel(await api.renameChannel(mode.channel.id, value.trim()));
+        onClose();
       } else if (mode.kind === "invite") {
         setInvite(await api.invite(mode.server.id));
       } else if (mode.kind === "join") {
@@ -126,7 +131,10 @@ export function ServerDialog({ mode, onClose, onServer, onChannel, onOpenServer,
     join: "Entrar em um servidor",
     invite: `Convidar pessoas para ${mode.kind === "invite" ? mode.server.name : ""}`,
     channel: "Criar canal",
+    "edit-channel": "Editar canal",
   }[mode.kind];
+  // Creating or renaming a channel: the same name field.
+  const naming = mode.kind === "channel" || mode.kind === "edit-channel";
 
   return <dialog ref={ref} className="action-dialog" aria-labelledby="dialog-title" onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
     <div className="dialog-heading"><h2 id="dialog-title">{title}</h2><button type="button" className="icon-button" aria-label="Fechar" disabled={busy} onClick={onClose}><X size={20} /></button></div>
@@ -184,20 +192,21 @@ export function ServerDialog({ mode, onClose, onServer, onChannel, onOpenServer,
       {account && account.canListGuilds !== false && <DiscordGuildPicker realtime={realtime} onServer={onServer} onOpen={id => { onOpenServer?.(id); onClose(); }} />}
     </div> : <form onSubmit={submit} className="stack-form">
       {mode.kind === "create" && <button type="button" className="link-button subtle" onClick={() => setStep("choose")}><ArrowLeft size={16} />Voltar</button>}
-      <p className="lede">{mode.kind === "create" ? "Dê um nome ao seu servidor para começar." : mode.kind === "channel" ? `Um novo assunto para ${mode.server.name}.` : "Cole o link que você recebeu de um amigo."}</p>
+      <p className="lede">{mode.kind === "create" ? "Dê um nome ao seu servidor para começar." : mode.kind === "channel" ? `Um novo assunto para ${mode.server.name}.`
+        : mode.kind === "edit-channel" ? `O novo nome aparece para todo mundo em ${mode.server.name}.` : "Cole o link que você recebeu de um amigo."}</p>
       {mode.kind === "channel" && <fieldset className={styles.channelType}><legend className="field-label">Tipo de canal</legend>
         <label className={channelType === "text" ? "checked" : ""}><input type="radio" name="channel-type" value="text" checked={channelType === "text"} disabled={busy} onChange={() => setChannelType("text")} /><MessageSquareText size={18} />Texto</label>
         <label className={channelType === "voice" ? "checked" : ""}><input type="radio" name="channel-type" value="voice" checked={channelType === "voice"} disabled={busy} onChange={() => setChannelType("voice")} /><Volume2 size={18} />Voz</label>
       </fieldset>}
       <div className="field">
-        <label htmlFor="dialog-value">{mode.kind === "join" ? "Link ou código do convite" : mode.kind === "channel" ? "Nome do canal" : "Nome do servidor"}</label>
-        <input autoFocus id="dialog-value" required disabled={busy} maxLength={mode.kind === "join" ? 2048 : mode.kind === "channel" ? 64 : 100}
-          placeholder={mode.kind === "channel" ? "geral" : mode.kind === "create" ? "Meu servidor" : "https://…/?invite=…"}
+        <label htmlFor="dialog-value">{mode.kind === "join" ? "Link ou código do convite" : naming ? "Nome do canal" : "Nome do servidor"}</label>
+        <input autoFocus id="dialog-value" required disabled={busy} maxLength={mode.kind === "join" ? 2048 : naming ? 64 : 100}
+          placeholder={naming ? "geral" : mode.kind === "create" ? "Meu servidor" : "https://…/?invite=…"}
           value={value} onChange={e => { setValue(e.target.value); if (mode.kind === "join") setInvite(null); }} />
-        {mode.kind === "channel" && <small>Letras, números, hífens e sublinhados. O nome será salvo em minúsculas.</small>}
+        {naming && <small>Letras, números, hífens e sublinhados. O nome será salvo em minúsculas.</small>}
       </div>
       {mode.kind === "join" && invite && <div className={styles.invitePreview}><Avatar name={invite.server.name} src={invite.server.icon} size="lg" square /><div><small>Você foi convidado para</small><strong>{invite.server.name}</strong></div></div>}
-      <button className="button primary full large" disabled={busy || !value.trim()}>{mode.kind === "join" ? null : <Plus size={16} />}{busy ? "Aguarde…" : mode.kind === "create" ? "Criar servidor" : mode.kind === "channel" ? "Criar canal" : invite ? "Aceitar convite" : "Ver convite"}</button>
+      <button className="button primary full large" disabled={busy || !value.trim()}>{mode.kind === "join" ? null : mode.kind === "edit-channel" ? <Check size={16} /> : <Plus size={16} />}{busy ? "Aguarde…" : mode.kind === "create" ? "Criar servidor" : mode.kind === "channel" ? "Criar canal" : mode.kind === "edit-channel" ? "Salvar" : invite ? "Aceitar convite" : "Ver convite"}</button>
     </form>}
     {error && <p className="inline-error" role="alert">{error}</p>}
   </dialog>;

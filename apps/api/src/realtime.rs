@@ -323,6 +323,26 @@ impl Hub {
         }
     }
 
+    /// A deleted channel: whoever was talking in it leaves the call, and
+    /// nobody can keep typing there.
+    pub(crate) fn remove_channel(&self, channel: Uuid) {
+        let mut clients = self.clients.lock().unwrap();
+        let mut left = Vec::new();
+        for (id, client) in clients.iter_mut() {
+            client.typing.remove(&channel);
+            if client.voice.as_ref().is_some_and(|v| v.channel == channel) {
+                left.push((*id, client.voice.take().unwrap()));
+            }
+        }
+        for (id, voice) in left {
+            self.direct(
+                id,
+                json!({ "type": "voice.left", "channelId": voice.channel, "reason": "removed" }),
+            );
+            self.changed(&clients, &voice);
+        }
+    }
+
     pub(crate) fn revoke(&self, hash: &str) {
         let mut clients = self.clients.lock().unwrap();
         let ids: Vec<_> = clients

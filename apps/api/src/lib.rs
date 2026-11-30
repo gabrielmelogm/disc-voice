@@ -179,6 +179,10 @@ pub fn router(state: AppState, origins: Vec<HeaderValue>) -> Router {
             "/servers/{id}/channels",
             get(list_channels).post(create_channel),
         )
+        .route(
+            "/channels/{id}",
+            axum::routing::patch(update_channel).delete(remove_channel),
+        )
         .route("/invites/{code}", get(preview_invite))
         .route("/invites/{code}/join", post(join_invite))
         .route(
@@ -974,6 +978,70 @@ async fn create_channel(
         serde_json::json!({ "type": "channel.created", "channel": view }),
     );
     Ok((StatusCode::CREATED, Json(view)))
+}
+
+/// A server's channel that whoever has Gerenciar canais may change.
+async fn managed_channel(
+    state: &AppState,
+    id: Uuid,
+    user: Uuid,
+) -> ApiResult<(Uuid, channel::Model)> {
+    let channel = channel::Entity::find_by_id(id)
+        .one(&state.db)
+        .await?
+        .ok_or_else(|| ApiError(StatusCode::NOT_FOUND, "Canal não encontrado.".into()))?;
+    let server = server_of(&channel)?;
+    roles::require(&state.db, server, user, roles::Permission::ManageChannels).await?;
+    Ok((server, channel))
+}
+
+#[derive(Deserialize)]
+struct ChannelUpdate {
+    name: String,
+}
+
+/// Renames a text or voice channel; everyone on the server sees it.
+async fn update_channel(
+    State(state): State<AppState>,
+    Extension(user): Extension<UserView>,
+    Path(id): Path<Uuid>,
+    Json(input): Json<ChannelUpdate>,
+) -> ApiResult<Json<ChannelView>> {
+    let (server, channel) = managed_channel(&state, id, user.id).await?;
+    let name = channel_name(&input.name)?;
+    let mut active: channel::ActiveModel = channel.into();
+    active.name = Set(name);
+    let channel = active.update(&state.db).await?;
+    let importing = discord::importing(&state.db, server).await?;
+    let view = ChannelView {
+        read_only: importing.contains(&channel.id),
+        ..channel.into()
+    };
+    state.realtime.publish_server(
+        server,
+        serde_json::json!({ "type": "channel.updated", "channel": view }),
+    );
+    Ok(Json(view))
+}
+
+/// Deletes a channel with its messages for everyone; its call ends.
+async fn remove_channel(
+    State(state): State<AppState>,
+    Extension(user): Extension<UserView>,
+    Path(id): Path<Uuid>,
+) -> ApiResult<StatusCode> {
+    let (server, channel) = managed_channel(&state, id, user.id).await?;
+    // Messages, read marks and Discord imports go with it (ON DELETE CASCADE).
+    channel::Entity::delete_by_id(channel.id)
+        .exec(&state.db)
+        .await?;
+    // Every member, so unread badges of servers they aren't viewing go too.
+    state.realtime.publish_users(
+        &servers::member_ids(&state.db, server).await?,
+        serde_json::json!({ "type": "channel.deleted", "serverId": server, "channelId": channel.id }),
+    );
+    state.realtime.remove_channel(channel.id);
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Default, Deserialize)]

@@ -78,3 +78,22 @@ describe("creating a server", () => {
     expect(within(dialog).getByLabelText("Nome do servidor")).toBeVisible();
   });
 });
+
+describe("editing a channel", () => {
+  it("renames the channel and hands back the API's version", async () => {
+    const user = userEvent.setup();
+    const channel = { id: "channel-1", serverId: server.id, name: "geral", type: "text" as const };
+    const rename = vi.spyOn(api, "renameChannel").mockResolvedValue({ ...channel, name: "conversa" });
+    const onChannel = vi.fn();
+    const onClose = vi.fn();
+    render(<ServerDialog mode={{ kind: "edit-channel", server, channel }} onClose={onClose} onServer={() => {}} onChannel={onChannel} />);
+    const field = screen.getByLabelText("Nome do canal");
+    expect(field).toHaveValue("geral");
+    await user.clear(field);
+    await user.type(field, "conversa");
+    await user.click(screen.getByRole("button", { name: "Salvar" }));
+    expect(rename).toHaveBeenCalledWith("channel-1", "conversa");
+    expect(onChannel).toHaveBeenCalledWith({ ...channel, name: "conversa" });
+    expect(onClose).toHaveBeenCalled();
+  });
+});
