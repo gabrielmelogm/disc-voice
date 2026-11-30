@@ -15,21 +15,25 @@ const newer = (a: string, b: string) => BigInt(a) > BigInt(b);
 export function useUnread(realtime: Realtime, revision: number, { userId, serverId }: { userId: string; serverId: string | null }) {
   const [reads, setReads] = useState<Reads>({});
   const [reload, setReload] = useState(0);
+  /** Whether the markers were fetched once (or failed to be), so a chat can open where the user left off. */
+  const [loaded, setLoaded] = useState(false);
   // Newest message seen per channel, to tell whether a read on another device covers it.
   const latest = useRef(new Map<string, string>());
   const current = useRef(reads);
   current.current = reads;
 
+  // Not gated on the realtime connection: an open chat waits for these markers
+  // to know where the user left off. Each (re)connection fetches them again.
   useEffect(() => {
-    if (!revision) return;
     const controller = new AbortController();
     void api.reads(controller.signal)
       .then(result => {
         if (controller.signal.aborted) return;
         setReads(Object.fromEntries(result.map(read => [read.channelId, read])));
+        setLoaded(true);
       })
       // Badges are a nicety: keep what we have when this fails.
-      .catch(() => {});
+      .catch(() => { if (!controller.signal.aborted) setLoaded(true); });
     return () => controller.abort();
   }, [revision, serverId, reload]);
 
@@ -73,13 +77,13 @@ export function useUnread(realtime: Realtime, revision: number, { userId, server
     }
   }), [realtime, userId]);
 
-  /** The user saw everything up to this message. */
-  const markRead = useCallback((channelId: string, messageId: string) => {
+  /** The user saw everything up to this message; `remaining` newer ones are still unread. */
+  const markRead = useCallback((channelId: string, messageId: string, remaining = 0) => {
     const read = current.current[channelId];
     if (read && !newer(messageId, read.lastReadId)) return;
     setReads(all => ({
       ...all,
-      [channelId]: { channelId, serverId: all[channelId]?.serverId ?? null, lastReadId: messageId, unread: 0 },
+      [channelId]: { channelId, serverId: all[channelId]?.serverId ?? null, lastReadId: messageId, unread: Math.min(Math.max(remaining, 0), 100) },
     }));
     // A failed marker is retried by the next read; the badge stays cleared here.
     void api.markRead(channelId, messageId).catch(() => {});
@@ -94,5 +98,5 @@ export function useUnread(realtime: Realtime, revision: number, { userId, server
     return sums;
   }, {}), [reads]);
 
-  return { counts, dmUnread, serverUnread, markRead };
+  return { counts, dmUnread, serverUnread, markRead, reads, loaded };
 }

@@ -67,6 +67,23 @@ describe("unread state", () => {
     expect(mark).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the messages not seen yet unread when the user stopped halfway", async () => {
+    const { hook, mark } = await setup();
+    act(() => hook.result.current.markRead("geral", "11", 1));
+    expect(hook.result.current.counts.geral).toBe(1);
+    expect(hook.result.current.reads.geral.lastReadId).toBe("11");
+    expect(mark).toHaveBeenCalledWith("geral", "11");
+  });
+
+  it("tells when the markers have loaded, even if the request fails", async () => {
+    const { hook } = await setup();
+    expect(hook.result.current.loaded).toBe(true);
+    vi.spyOn(api, "reads").mockRejectedValue(new Error("offline"));
+    const failed = renderHook(() => useUnread(realtime().client, 1, { userId: me.id, serverId: null }));
+    expect(failed.result.current.loaded).toBe(false);
+    await waitFor(() => expect(failed.result.current.loaded).toBe(true));
+  });
+
   it("follows reads made on another device", async () => {
     const { hook, emit } = await setup();
     emit({ type: "message.created", message: chat("6", "dm-1") });

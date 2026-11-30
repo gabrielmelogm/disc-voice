@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
-import type { Channel, ChatMessage, CloudFile, GifChoice, MessagePage, Reaction, User } from "@disc-voice/shared";
+import type { Channel, ChatMessage, CloudFile, GifChoice, MessagePage, Reaction, ReadState, User } from "@disc-voice/shared";
 import { FileText, History, ImagePlay, MessageSquareText, Pencil, Plus, Reply, SendHorizontal, Smile, SmilePlus, Trash2, Upload, X } from "lucide-react";
 import { TYPING_INTERVAL, typingLabel, useTyping } from "@/hooks/useTyping";
 import { api, message } from "@/lib/api";
@@ -82,19 +82,35 @@ function focused() {
   return typeof document.hasFocus === "function" ? document.hasFocus() : true;
 }
 
+/** Where the "Novas mensagens" divider goes: the first message after the marker that someone else wrote. */
+export function newDividerId(messages: ChatMessage[], lastReadId: string | null, selfId?: string) {
+  if (!lastReadId) return undefined;
+  const marker = BigInt(lastReadId);
+  return messages.find(item => BigInt(item.id) > marker && item.author.id !== selfId)?.id;
+}
+
+/** "3 novas mensagens", up to the API's cap of 100. */
+function unreadCountLabel(count: number) {
+  return count >= 100 ? "100+ novas mensagens" : `${count} ${count === 1 ? "nova mensagem" : "novas mensagens"}`;
+}
+
 /**
  * `focusId`: open the history at this message and highlight it.
- * `onRead`: called with the newest message while the user can see it (window
- * focused and the list scrolled to the bottom).
+ * `readState`: the read marker of the channel (`undefined` while it loads, `null`
+ * when there is none). With unread messages the chat opens at a "Novas
+ * mensagens" divider instead of the bottom.
+ * `onRead`: called with the last message the user has seen (window focused, the
+ * message inside the visible part of the list) and how many newer ones remain.
  * `peer`: the other person, when the channel is a direct conversation.
  * Role badges and permissions come from the open server (`ServerRolesProvider`).
  * `members`: people of the server, offered when typing `@` (in a direct
  * conversation, the other person).
  * `room`: the chat of a voice room, in the narrow panel next to the call.
  */
-export function TextChannel({ channel, realtime, revision, self, focusId, onRead, peer, members = [], room = false }: {
+export function TextChannel({ channel, realtime, revision, self, focusId, readState, onRead, peer, members = [], room = false }: {
   channel: Channel; realtime: Realtime; revision: number; self?: User; focusId?: string;
-  onRead?: (messageId: string) => void; peer?: User;
+  readState?: ReadState | null;
+  onRead?: (messageId: string, remaining: number) => void; peer?: User;
   /** People of the server, who can be mentioned with `@`. */
   members?: User[]; room?: boolean;
 }) {
@@ -119,11 +135,58 @@ export function TextChannel({ channel, realtime, revision, self, focusId, onRead
   const newest = useRef<string | undefined>(undefined);
   const reader = useRef(onRead);
   reader.current = onRead;
+  const loaded = useRef<ChatMessage[]>(messages);
+  loaded.current = messages;
+  const selfId = useRef(self?.id);
+  selfId.current = self?.id;
 
-  /** Reports the newest message as read when the user can actually see it. */
+  // The marker as it was when the channel opened: the divider stays put while
+  // it is open, even after the marker moves forward.
+  const start = useRef<ReadState | null | undefined>(undefined);
+  if (start.current === undefined && readState !== undefined) start.current = readState;
+  /** The chat opens once it knows where the user left off. */
+  const markerKnown = !onRead || start.current !== undefined;
+  const [dismissed, setDismissed] = useState(false);
+  const opening = start.current;
+  const unreadFrom = !dismissed && opening && opening.unread > 0 && opening.lastReadId !== "0" ? opening.lastReadId : null;
+  const unreadFromRef = useRef(unreadFrom);
+  unreadFromRef.current = unreadFrom;
+  const scrollToDivider = useRef(false);
+  /** Newer messages are still to load below the ones shown (the chat opened at the divider). */
+  const [gap, setGapState] = useState(false);
+  const gapRef = useRef(false);
+  const setGap = (value: boolean) => { gapRef.current = value; setGapState(value); };
+  const newerRequest = useRef<AbortController | null>(null);
+  /** Leave the scroll position alone on the next render (newer messages appended below). */
+  const hold = useRef(false);
+  const [dividerAbove, setDividerAbove] = useState(false);
+  const lastReported = useRef<string | null>(null);
+
+  /** The last message the user can see, or has scrolled past. */
+  const seenUpTo = () => {
+    const last = loaded.current.at(-1);
+    if (!last) return undefined;
+    if (pinBottom.current && !gapRef.current) return last.id;
+    const element = list.current;
+    const box = element?.getBoundingClientRect();
+    if (!element || !box?.height) return undefined;
+    let seen: string | undefined;
+    for (const row of element.querySelectorAll<HTMLElement>("[data-message-id]")) {
+      if (row.getBoundingClientRect().bottom > box.bottom + 1) break;
+      seen = row.dataset.messageId;
+    }
+    return seen;
+  };
+
+  /** Reports what the user has seen as read, when they can actually see the chat. */
   const reportRead = useRef(() => {
-    const id = newest.current;
-    if (id && pinBottom.current && document.visibilityState !== "hidden" && focused()) reader.current?.(id);
+    if (document.visibilityState === "hidden" || !focused()) return;
+    const id = seenUpTo();
+    if (!id || (lastReported.current && BigInt(id) <= BigInt(lastReported.current))) return;
+    lastReported.current = id;
+    const after = BigInt(id);
+    const remaining = loaded.current.filter(item => BigInt(item.id) > after && item.author.id !== selfId.current).length;
+    reader.current?.(id, gapRef.current ? Math.max(remaining, 1) : remaining);
   }).current;
 
   useEffect(() => {
@@ -371,7 +434,8 @@ export function TextChannel({ channel, realtime, revision, self, focusId, onRead
       if (cursor.current === "0") cursor.current = null;
       setRetry(n => n + 1);
     }
-    if (event.type === "message.created" && event.message.channelId === channel.id) accept([event.message]);
+    // With newer messages still to load, a live one would leave a hole: paging brings it.
+    if (event.type === "message.created" && event.message.channelId === channel.id && !gapRef.current) accept([event.message]);
     if (event.type === "message.updated" && event.message.channelId === channel.id) {
       const updated = event.message;
       // Replies to it show the new text too.
@@ -394,22 +458,34 @@ export function TextChannel({ channel, realtime, revision, self, focusId, onRead
   }), [realtime, channel.id]);
 
   useEffect(() => {
-    const controller = new AbortController();
     setError("");
     setLoading(true);
+    if (!markerKnown) return;
+    const controller = new AbortController();
     void (async () => {
       // The REST watermark is deliberately independent of live events. On
       // reconnect, replay from this point so a missed event cannot be skipped.
       const initial = !cursor.current;
       if (initial) {
         // A focused message opens the page that ends with it, then catches up below.
-        const page = await api.messages(channel.id, focusId ? { before: (BigInt(focusId) + 1n).toString() } : {}, controller.signal);
+        // Unread messages open the page that ends with the last one read, plus one page after it.
+        const from = focusId ? null : unreadFromRef.current;
+        const end = focusId || from;
+        const page = await api.messages(channel.id, end ? { before: (BigInt(end) + 1n).toString() } : {}, controller.signal);
         if (controller.signal.aborted) return;
         accept(page.messages);
         setHasMore(page.hasMore);
         cursor.current = page.messages.at(-1)?.id || "0";
+        if (from) {
+          const next = await api.messages(channel.id, { after: from }, controller.signal);
+          if (controller.signal.aborted) return;
+          accept(next.messages);
+          cursor.current = next.messages.at(-1)?.id || page.messages.at(-1)?.id || from;
+          setGap(next.hasMore);
+          scrollToDivider.current = true;
+        }
       }
-      if (!initial || focusId) {
+      if (initial ? !!focusId : !gapRef.current) {
         let more = true;
         while (more && !controller.signal.aborted) {
           const page = await api.messages(channel.id, { after: cursor.current! }, controller.signal);
@@ -429,24 +505,44 @@ export function TextChannel({ channel, realtime, revision, self, focusId, onRead
     })().catch(cause => { if (!controller.signal.aborted) setError(message(cause)); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [channel.id, revision, retry]);
+  }, [channel.id, revision, retry, markerKnown]);
 
-  useEffect(() => () => olderRequest.current?.abort(), []);
+  useEffect(() => () => { olderRequest.current?.abort(); newerRequest.current?.abort(); }, []);
+
+  /** Shows the "N novas mensagens" bar while the divider is above the visible part of the list. */
+  const updateUnreadBar = () => {
+    const element = list.current;
+    const divider = element?.querySelector("[data-new-divider]");
+    setDividerAbove(!!element && !!divider && divider.getBoundingClientRect().bottom < element.getBoundingClientRect().top);
+  };
+
+  /** Loads the next page below, when the chat opened at the divider and the user nears the end. */
+  const nearEnd = (element: HTMLElement) => element.scrollHeight - element.scrollTop - element.clientHeight < 300;
 
   useLayoutEffect(() => {
     const element = list.current;
     if (!element) return;
     const focused = scrollToFocus.current ? element.querySelector<HTMLElement>(`[data-message-id="${focusId}"]`) : null;
+    const divider = scrollToDivider.current ? element.querySelector<HTMLElement>("[data-new-divider]") : null;
+    scrollToDivider.current = false;
     if (focused) {
       scrollToFocus.current = false;
       pinBottom.current = false;
       focused.scrollIntoView?.({ block: "center" });
+    } else if (divider) {
+      // Opens where the user left off: the divider near the top of the view.
+      pinBottom.current = false;
+      element.scrollTop += divider.getBoundingClientRect().top - element.getBoundingClientRect().top - 16;
     } else if (preserve.current) {
       element.scrollTop = preserve.current.top + element.scrollHeight - preserve.current.height;
       preserve.current = null;
+    } else if (hold.current) {
+      hold.current = false;
     } else if (pinBottom.current) {
       element.scrollTop = element.scrollHeight;
     }
+    updateUnreadBar();
+    if (gapRef.current && nearEnd(element)) void loadNewer();
   }, [messages, pending]);
 
   useEffect(() => {
@@ -468,6 +564,51 @@ export function TextChannel({ channel, realtime, revision, self, focusId, onRead
       setError("");
     } catch (cause) { if (!controller.signal.aborted) setError(message(cause)); }
     finally { if (!controller.signal.aborted) setOlder(false); }
+  }
+
+  async function loadNewer() {
+    if (newerRequest.current || !gapRef.current || !cursor.current) return;
+    const controller = new AbortController();
+    newerRequest.current = controller;
+    try {
+      const page = await api.messages(channel.id, { after: cursor.current }, controller.signal);
+      if (controller.signal.aborted) return;
+      hold.current = true;
+      accept(page.messages);
+      cursor.current = page.messages.at(-1)?.id || cursor.current;
+      setGap(page.hasMore);
+      setError("");
+    } catch (cause) { if (!controller.signal.aborted) setError(message(cause)); }
+    finally { if (newerRequest.current === controller) newerRequest.current = null; }
+  }
+
+  /** Sending a message: the divider goes, and the chat catches up to the present. */
+  function leaveUnread() {
+    setDismissed(true);
+    if (!gapRef.current) return;
+    newerRequest.current?.abort();
+    newerRequest.current = null;
+    setGap(false);
+    // A reload from the watermark replays everything up to the newest message.
+    setRetry(n => n + 1);
+  }
+
+  function jumpToDivider() {
+    const divider = list.current?.querySelector<HTMLElement>("[data-new-divider]");
+    if (!divider) return;
+    pinBottom.current = false;
+    divider.scrollIntoView?.({ block: "start", behavior: "smooth" });
+  }
+
+  /** "Marcar como lida": everything loaded counts as read, and the divider goes. */
+  function markAllRead() {
+    const id = gapRef.current ? cursor.current : messages.at(-1)?.id;
+    if (id && id !== "0") {
+      lastReported.current = id;
+      reader.current?.(id, 0);
+    }
+    setDismissed(true);
+    setDividerAbove(false);
   }
 
   async function send(item: Pending) {
@@ -499,6 +640,7 @@ export function TextChannel({ channel, realtime, revision, self, focusId, onRead
     drafts.forEach(d => { if (d.preview) { URL.revokeObjectURL(d.preview); previews.current.delete(d.preview); } });
     setDrafts([]);
     setFileError("");
+    leaveUnread();
     pinBottom.current = true;
     // The next message starts a new announcement right away.
     lastTyping.current = 0;
@@ -511,6 +653,7 @@ export function TextChannel({ channel, realtime, revision, self, focusId, onRead
     const item: Pending = { clientId: crypto.randomUUID(), content: "", gif, ...(replying ? { reply: replying } : {}), sending: true, error: "" };
     setPending(current => [...current, item]);
     setReplying(null);
+    leaveUnread();
     pinBottom.current = true;
     void send(item);
     textarea.current?.focus();
@@ -528,6 +671,7 @@ export function TextChannel({ channel, realtime, revision, self, focusId, onRead
   }
 
   const welcome = !messages.length && !loading && !hasMore;
+  const dividerId = newDividerId(messages, unreadFrom, self?.id);
   const imported = channel.source === "discord";
   const importing = imported && !!channel.readOnly;
   const typingText = typingLabel(typing);
@@ -636,10 +780,16 @@ export function TextChannel({ channel, realtime, revision, self, focusId, onRead
     {dragging && <div className={styles.dropOverlay} aria-hidden="true"><Upload size={32} /><strong>Solte para anexar</strong><span>Até {MAX_FILES_PER_MESSAGE} arquivos de 15 MB cada</span></div>}
     {error && <div className="chat-error" role="alert">{error} <button className="link-button" onClick={() => setRetry(n => n + 1)}>Tentar novamente</button></div>}
     {notice && <div className="chat-error" role="alert">{notice} <button className="link-button" onClick={() => setNotice("")}>Fechar</button></div>}
+    {unreadFrom && dividerAbove && <div className={styles.unreadBar}>
+      <button type="button" className={styles.unreadJump} onClick={jumpToDivider}>{unreadCountLabel(opening!.unread)}</button>
+      <button type="button" className={styles.unreadMark} onClick={markAllRead}>Marcar como lida</button>
+    </div>}
     <div ref={list} className={styles.messageList} role="log" aria-label="Mensagens" aria-live="polite" onScroll={() => {
       const element = list.current!;
-      pinBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
+      pinBottom.current = !gapRef.current && element.scrollHeight - element.scrollTop - element.clientHeight < 80;
       reportRead();
+      updateUnreadBar();
+      if (gapRef.current && nearEnd(element)) void loadNewer();
     }}>
       {hasMore && <button className={`button secondary ${styles.historyButton}`} disabled={older} onClick={() => void loadOlder()}>{older ? "Carregando…" : "Carregar mensagens anteriores"}</button>}
       {loading && <p className={styles.chatStatus} role="status">Sincronizando mensagens…</p>}
@@ -661,6 +811,7 @@ export function TextChannel({ channel, realtime, revision, self, focusId, onRead
         const isEditing = editing?.id === item.id;
         return <Fragment key={item.id}>
           {newDay && <div className={styles.dayDivider} role="separator"><span>{dayLabel(item.createdAt)}</span></div>}
+          {item.id === dividerId && <div className={styles.newDivider} role="separator" aria-label="Novas mensagens" data-new-divider=""><span>Novas mensagens</span></div>}
           <article data-message-id={item.id} className={`${styles.chatMessage} ${grouped ? styles.grouped : ""} ${item.id === focusId || item.id === flash ? styles.isFocused : ""} ${mentionsMe ? styles.mentionsMe : ""} ${isEditing ? styles.isEditing : ""} ${item.replyTo ? styles.hasReply : ""} ${replying?.id === item.id ? styles.isReplied : ""}`}
             onContextMenu={isEditing ? undefined : event => openMessageMenu(event, item, own)}>
             {item.replyTo && <ReplyQuote reply={item.replyTo} onJump={messages.some(m => m.id === item.replyTo!.id) ? () => jumpTo(item.replyTo!.id) : undefined} />}
@@ -697,6 +848,7 @@ export function TextChannel({ channel, realtime, revision, self, focusId, onRead
           </article>
         </Fragment>;
       })}
+      {gap && <p className={styles.chatStatus} role="status">Carregando mensagens mais novas…</p>}
       {pending.map(item => <article className={`${styles.chatMessage} ${styles.pendingMessage} ${item.reply ? styles.hasReply : ""}`} key={item.clientId}>
         {item.reply && <ReplyQuote reply={previewOf(item.reply)} />}
         <Avatar name={self?.name || "Você"} src={self?.avatar} still={self?.avatarStill} />
