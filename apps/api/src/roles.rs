@@ -526,6 +526,20 @@ pub(crate) async fn assign(
         .one(&state.db)
         .await?
         .ok_or_else(missing)?;
+    // Giving a role hands out its permissions: only the owner gives ones they
+    // lack, also to themselves.
+    if !access.can_change(0, role.permissions) {
+        return Err(ApiError(
+            StatusCode::FORBIDDEN,
+            "Você só pode dar ou tirar cargos com permissões que você tem.".into(),
+        ));
+    }
+    if member_id != user.id && !outranks(&state.db, &server, &access, member_id).await? {
+        return Err(ApiError(
+            StatusCode::FORBIDDEN,
+            "Você só pode mudar os cargos de pessoas com cargos abaixo do seu.".into(),
+        ));
+    }
     if method == axum::http::Method::PUT {
         member_role::Entity::insert(member_role::ActiveModel {
             server_id: Set(id),

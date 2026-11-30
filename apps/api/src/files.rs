@@ -709,10 +709,9 @@ pub(crate) async fn serve(
             header::CONTENT_SECURITY_POLICY,
             value("default-src 'none'; sandbox")?,
         );
-        headers.insert(
-            header::CACHE_CONTROL,
-            value("public, max-age=31536000, immutable")?,
-        );
+        // Only the viewer's own cache: a shared cache (proxy, CDN) would keep
+        // serving a file after it is removed.
+        headers.insert(header::CACHE_CONTROL, value("private, max-age=86400")?);
     }
     Ok(Response::from_parts(parts, body))
 }
