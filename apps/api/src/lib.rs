@@ -265,7 +265,10 @@ pub fn router(state: AppState, origins: Vec<HeaderValue>) -> Router {
                 .route("/auth/google/config", get(google_config))
                 .route("/auth/discord/config", get(discord::routes::login_config))
                 .merge(sign_in)
-                .route("/discord/callback", get(discord::routes::callback))
+                .route(
+                    "/discord/callback",
+                    get(discord::routes::callback).post(discord::routes::confirm),
+                )
                 .route("/files/{id}/{name}", get(files::serve))
                 .route("/releases/notify", post(releases::notify))
                 .route(
@@ -348,6 +351,9 @@ impl IntoResponse for ApiError {
 #[serde(rename_all = "camelCase")]
 pub struct UserView {
     pub id: Uuid,
+    /// Never sent with the view, which goes to other people too: only the
+    /// account itself sees it, through [`OwnUserView`].
+    #[serde(skip)]
     pub email: String,
     pub name: String,
     pub pronouns: String,
@@ -390,6 +396,23 @@ impl From<user::Model> for UserView {
     }
 }
 
+/// The signed-in user's own profile: the public view plus the e-mail address.
+#[derive(Serialize)]
+pub(crate) struct OwnUserView {
+    #[serde(flatten)]
+    user: UserView,
+    email: String,
+}
+
+impl From<UserView> for OwnUserView {
+    fn from(user: UserView) -> Self {
+        Self {
+            email: user.email.clone(),
+            user,
+        }
+    }
+}
+
 fn user_name(name: &str) -> ApiResult<String> {
     let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
     if name.is_empty() || name.chars().count() > 32 || name.chars().any(char::is_control) {
@@ -419,7 +442,7 @@ async fn renew(db: &DatabaseConnection, session: session::Model) -> ApiResult<()
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct AuthView {
-    user: UserView,
+    user: OwnUserView,
     token: String,
     /// Signed in with Discord and not yet asked what the integration may use.
     discord_consent: bool,
@@ -435,7 +458,7 @@ async fn new_session(db: &DatabaseConnection, user: UserView) -> ApiResult<Json<
     .insert(db)
     .await?;
     Ok(Json(AuthView {
-        user,
+        user: user.into(),
         token,
         discord_consent: false,
     }))
@@ -599,8 +622,8 @@ async fn authenticate(
     Ok(next.run(request).await)
 }
 
-async fn me(Extension(user): Extension<UserView>) -> Json<UserView> {
-    Json(user)
+async fn me(Extension(user): Extension<UserView>) -> Json<OwnUserView> {
+    Json(user.into())
 }
 
 async fn logout(
@@ -1021,4 +1044,25 @@ fn server_of(channel: &channel::Model) -> ApiResult<Uuid> {
     channel
         .server_id
         .ok_or_else(|| ApiError::bad("Este tipo de canal não suporta esta operação."))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_own_view_carries_the_email() {
+        let user = UserView {
+            id: Uuid::nil(),
+            email: "ana@example.com".into(),
+            name: "Ana".into(),
+            ..Default::default()
+        };
+        let public = serde_json::to_value(&user).unwrap();
+        assert!(public.get("email").is_none(), "{public}");
+        assert_eq!(public["name"], "Ana");
+        let own = serde_json::to_value(OwnUserView::from(user)).unwrap();
+        assert_eq!(own["email"], "ana@example.com");
+        assert_eq!(own["name"], "Ana");
+    }
 }

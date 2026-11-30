@@ -1,0 +1,11 @@
+version: 2
+updates:
+  # The workflows pin every action by commit SHA (with the version in a
+  # comment); Dependabot opens the PRs that move those pins.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

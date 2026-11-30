@@ -88,6 +88,10 @@ pub(crate) enum Flow {
         server: Uuid,
         guild: Option<String>,
     },
+    /// An `Account` or `Install` flow that Discord authorized, waiting for the
+    /// person in the browser to confirm which Disc Voice account it is for:
+    /// someone could have sent them a link started by another account.
+    Confirm { flow: Box<Flow>, code: String },
 }
 
 /// Where the app waits for the result of a Discord sign-in.
@@ -225,11 +229,27 @@ pub struct Discord {
     wake: Notify,
     /// Downloads attachments, which may take longer than API calls.
     media: reqwest::Client,
+    /// Encrypts the users' OAuth tokens kept in the database.
+    token_key: aes_gcm::Aes256Gcm,
 }
+
+/// Marks a token encrypted by [`Discord::seal`]; older rows hold plain text.
+const SEALED: &str = "v1:";
 
 impl Discord {
     pub(crate) fn new(config: DiscordConfig, http: reqwest::Client) -> Self {
+        use aes_gcm::KeyInit;
+        use sha2::{Digest, Sha256};
+        // The key comes from the client secret, which never reaches the
+        // database: a copy of the database alone doesn't open the tokens.
+        // A new client secret makes people reconnect their Discord account.
+        let key = Sha256::new()
+            .chain_update(b"disc-voice discord oauth tokens v1\0")
+            .chain_update(config.client_secret.as_bytes())
+            .finalize();
+        let token_key = aes_gcm::Aes256Gcm::new(&key);
         Self {
+            token_key,
             config,
             http,
             flows: Mutex::default(),
@@ -246,6 +266,40 @@ impl Discord {
                 .build()
                 .expect("HTTP client"),
         }
+    }
+
+    /// Encrypts an OAuth token for the database (AES-256-GCM, random nonce).
+    pub(crate) fn seal(&self, token: &str) -> String {
+        use aes_gcm::aead::{Aead, AeadCore, OsRng};
+        use base64::{engine::general_purpose::STANDARD, Engine};
+        let nonce = aes_gcm::Aes256Gcm::generate_nonce(&mut OsRng);
+        let sealed = self
+            .token_key
+            .encrypt(&nonce, token.as_bytes())
+            .expect("AES-GCM encryption");
+        let mut bytes = nonce.to_vec();
+        bytes.extend(sealed);
+        format!("{SEALED}{}", STANDARD.encode(bytes))
+    }
+
+    /// A token from the database: decrypted, or as it was if stored before
+    /// encryption. `None` when it can't be opened (e.g. a new client secret).
+    pub(crate) fn open(&self, stored: &str) -> Option<String> {
+        use aes_gcm::aead::Aead;
+        use base64::{engine::general_purpose::STANDARD, Engine};
+        let Some(encoded) = stored.strip_prefix(SEALED) else {
+            return Some(stored.to_owned());
+        };
+        let bytes = STANDARD.decode(encoded).ok()?;
+        if bytes.len() < 12 {
+            return None;
+        }
+        let (nonce, sealed) = bytes.split_at(12);
+        let plain = self
+            .token_key
+            .decrypt(aes_gcm::Nonce::from_slice(nonce), sealed)
+            .ok()?;
+        String::from_utf8(plain).ok()
     }
 
     pub(crate) fn wake(&self) {
@@ -527,10 +581,15 @@ impl Discord {
         let fresh = account
             .token_expires_at
             .is_some_and(|at| at > chrono::Utc::now() + chrono::Duration::minutes(1));
-        if let (true, Some(token)) = (fresh, account.access_token.clone()) {
+        let access = account.access_token.as_deref().and_then(|t| self.open(t));
+        if let (true, Some(token)) = (fresh, access) {
             return Ok(token);
         }
-        let refresh = account.refresh_token.clone().ok_or_else(reconnect)?;
+        let refresh = account
+            .refresh_token
+            .as_deref()
+            .and_then(|t| self.open(t))
+            .ok_or_else(reconnect)?;
         let token = self.refresh(&refresh).await.map_err(|error| {
             tracing::debug!(?error, "Falha ao renovar o token do Discord");
             reconnect()
@@ -538,8 +597,10 @@ impl Discord {
         let access = token.access_token.clone();
         let expires_at = token.expires_at();
         let mut active: discord_account::ActiveModel = account.into();
-        active.access_token = Set(Some(token.access_token));
-        active.refresh_token = Set(token.refresh_token.or(Some(refresh)));
+        active.access_token = Set(Some(self.seal(&token.access_token)));
+        active.refresh_token = Set(Some(
+            self.seal(token.refresh_token.as_deref().unwrap_or(&refresh)),
+        ));
         active.token_expires_at = Set(Some(expires_at));
         active.update(db).await?;
         Ok(access)
@@ -1083,6 +1144,37 @@ mod tests {
             allow: allow.to_string(),
             deny: deny.to_string(),
         }
+    }
+
+    fn with_secret(secret: &str) -> Discord {
+        Discord::new(
+            DiscordConfig {
+                client_id: "c".into(),
+                client_secret: secret.into(),
+                bot_token: "b".into(),
+                api_url: API_URL.into(),
+                authorize_url: AUTHORIZE_URL.into(),
+            },
+            reqwest::Client::new(),
+        )
+    }
+
+    #[test]
+    fn seals_oauth_tokens() {
+        let discord = with_secret("segredo");
+        let sealed = discord.seal("token-do-discord");
+        assert!(sealed.starts_with(SEALED) && !sealed.contains("token-do-discord"));
+        // A random nonce: the same token never looks the same twice.
+        assert_ne!(sealed, discord.seal("token-do-discord"));
+        assert_eq!(discord.open(&sealed).as_deref(), Some("token-do-discord"));
+        // Rows from before encryption still work.
+        assert_eq!(discord.open("antigo").as_deref(), Some("antigo"));
+        // Another key, or a tampered token, opens nothing.
+        assert_eq!(with_secret("outro").open(&sealed), None);
+        let mut tampered = sealed.clone();
+        tampered.pop();
+        tampered.push(if sealed.ends_with('A') { 'B' } else { 'A' });
+        assert_eq!(discord.open(&tampered), None);
     }
 
     #[test]

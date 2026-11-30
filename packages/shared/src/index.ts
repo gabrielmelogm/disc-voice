@@ -84,7 +84,8 @@ export type BannerColor = "brand" | "green" | "amber" | "red" | "graphite";
 
 export interface User {
   id: string;
-  email: string;
+  /** Only on your own account (sign-in, /me): never sent about other people. */
+  email?: string;
   name: string;
   /** Profile fields; absent from older servers. */
   pronouns?: string;

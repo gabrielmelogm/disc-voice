@@ -57,7 +57,7 @@ pub(crate) async fn update(
     State(state): State<AppState>,
     Extension(current): Extension<UserView>,
     Json(input): Json<ProfileInput>,
-) -> ApiResult<Json<UserView>> {
+) -> ApiResult<Json<crate::OwnUserView>> {
     let mut row = user::ActiveModel {
         id: Set(current.id),
         ..Default::default()
@@ -103,11 +103,11 @@ pub(crate) async fn update(
         changed = true;
     }
     if !changed {
-        return Ok(Json(current));
+        return Ok(Json(current.into()));
     }
     let view = UserView::from(row.update(&state.db).await?);
     broadcast(&state, &view).await?;
-    Ok(Json(view))
+    Ok(Json(view.into()))
 }
 
 /// Tells everyone who sees the user (their servers, themselves) about a

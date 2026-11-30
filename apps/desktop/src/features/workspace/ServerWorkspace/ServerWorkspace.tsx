@@ -150,7 +150,8 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
     }
     if (event.type === "user.updated") {
       setProfiles(current => ({ ...current, [event.user.id]: event.user }));
-      if (event.user.id === user.id) onUserChange(event.user);
+      // The broadcast leaves out the e-mail address; keep the account's own.
+      if (event.user.id === user.id) onUserChange({ ...event.user, email: user.email });
     }
     if (event.type === "server.updated") {
       setServers(current => current.map(s => s.id === event.server.id ? { ...s, ...event.server } : s));

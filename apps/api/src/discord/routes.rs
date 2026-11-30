@@ -669,20 +669,148 @@ pub(crate) struct CallbackQuery {
     error: Option<String>,
 }
 
+fn escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
 fn page(title: &str, text: &str) -> Html<String> {
-    let escape = |s: &str| {
-        s.replace('&', "&amp;")
-            .replace('<', "&lt;")
-            .replace('>', "&gt;")
-            .replace('"', "&quot;")
-    };
+    document(title, text, "")
+}
+
+/// Never framed by another site, so nobody can trick a click on "Confirmar".
+fn document(title: &str, text: &str, extra: &str) -> Html<String> {
     Html(format!(
         r#"<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Disc Voice</title>
 <body style="font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;padding:16px;box-sizing:border-box;text-align:center">
-<main style="max-width:420px"><h1 style="font-size:22px">{}</h1><p>{}</p></main></body></html>"#,
+<main style="max-width:420px"><h1 style="font-size:22px">{}</h1><p>{}</p>{extra}</main></body></html>"#,
         escape(title),
         escape(text)
     ))
+}
+
+fn no_framing(html: Html<String>) -> Response {
+    (
+        [
+            (
+                axum::http::header::CONTENT_SECURITY_POLICY,
+                "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'",
+            ),
+            (axum::http::header::X_FRAME_OPTIONS, "DENY"),
+        ],
+        html,
+    )
+        .into_response()
+}
+
+/// "l••••@x.com": enough for the owner to recognize their account.
+fn masked_email(email: &str) -> String {
+    match email.rfind('@') {
+        Some(at) if at > 0 => {
+            let first: String = email.chars().take(1).collect();
+            format!("{first}••••{}", &email[at..])
+        }
+        _ => "••••".into(),
+    }
+}
+
+/// Asks the person in the browser to confirm the Disc Voice account (and
+/// server) a Discord authorization is for, before anything is linked.
+async fn confirmation(state: &AppState, discord: &Discord, flow: Flow, code: String) -> Response {
+    let (user_id, server_id) = match &flow {
+        Flow::Account { user } => (*user, None),
+        Flow::Install { user, server, .. } => (*user, Some(*server)),
+        Flow::Login { .. } | Flow::Confirm { .. } => {
+            return page("Resposta inválida", "Tente de novo pelo Disc Voice.").into_response()
+        }
+    };
+    let owner = user::Entity::find_by_id(user_id).one(&state.db).await;
+    let Ok(Some(owner)) = owner else {
+        return page(
+            "Não deu certo",
+            "A conta que pediu esta autorização não existe mais.",
+        )
+        .into_response();
+    };
+    let account = format!("{} ({})", owner.name, masked_email(&owner.email));
+    let text = match server_id {
+        None => format!(
+            "Você está vinculando sua conta do Discord à conta do Disc Voice de {account}. \
+             Confirme só se esta conta for sua."
+        ),
+        Some(server) => {
+            let name = server::Entity::find_by_id(server)
+                .one(&state.db)
+                .await
+                .ok()
+                .flatten()
+                .map(|s| s.name)
+                .unwrap_or_default();
+            format!(
+                "Você está conectando um servidor do Discord ao servidor “{name}” do Disc Voice, \
+                 de {account}. Confirme só se esta conta for sua."
+            )
+        }
+    };
+    let token = discord.start_flow(Flow::Confirm {
+        flow: Box::new(flow),
+        code,
+    });
+    no_framing(document(
+        "Confirme a conta",
+        &text,
+        &format!(
+            r#"<form method="post" action="{}{CALLBACK_PATH}"><input type="hidden" name="state" value="{}"><button type="submit" style="font:inherit;padding:8px 20px">Confirmar</button></form><p style="opacity:.7">Se não foi você que pediu isto, apenas feche esta aba: nada será alterado.</p>"#,
+            escape(&state.web_url),
+            escape(&token)
+        ),
+    ))
+}
+
+#[derive(Deserialize)]
+pub(crate) struct ConfirmForm {
+    state: String,
+}
+
+/// The person confirmed the account on the page of [`confirmation`]: only
+/// now the authorization is used.
+pub(crate) async fn confirm(
+    State(state): State<AppState>,
+    axum::Form(form): axum::Form<ConfirmForm>,
+) -> Response {
+    let Some(discord) = state.discord.clone() else {
+        return page(
+            "Integração indisponível",
+            "A integração com o Discord não está configurada.",
+        )
+        .into_response();
+    };
+    let Some(Flow::Confirm { flow, code }) = discord.take_flow(&form.state) else {
+        return page(
+            "Link expirado",
+            "Este pedido de autorização expirou. Volte ao Disc Voice e tente de novo.",
+        )
+        .into_response();
+    };
+    let result = match *flow {
+        Flow::Account { user } => link(&state, &discord, user, &code).await,
+        Flow::Install {
+            user,
+            server,
+            guild,
+        } => connect_guild(&state, &discord, user, server, guild.as_deref(), &code).await,
+        Flow::Login { .. } | Flow::Confirm { .. } => Err(ApiError::bad("Resposta inválida.")),
+    };
+    match result {
+        Ok(text) => page(
+            "Tudo certo!",
+            &format!("{text} Você já pode fechar esta aba e voltar ao Disc Voice."),
+        )
+        .into_response(),
+        Err(error) => page("Não deu certo", &error.1).into_response(),
+    }
 }
 
 /// Discord redirects here after the user authorizes (or cancels). The page
@@ -734,23 +862,7 @@ pub(crate) async fn callback(
         )
         .into_response();
     };
-    let result = match flow {
-        Flow::Login { .. } => unreachable!("handled above"),
-        Flow::Account { user } => link(&state, &discord, user, &code).await,
-        Flow::Install {
-            user,
-            server,
-            guild,
-        } => connect_guild(&state, &discord, user, server, guild.as_deref(), &code).await,
-    };
-    match result {
-        Ok(text) => page(
-            "Tudo certo!",
-            &format!("{text} Você já pode fechar esta aba e voltar ao Disc Voice."),
-        )
-        .into_response(),
-        Err(error) => page("Não deu certo", &error.1).into_response(),
-    }
+    confirmation(&state, &discord, flow, code).await
 }
 
 #[derive(Serialize)]
@@ -927,8 +1039,8 @@ async fn login(state: &AppState, discord: &Discord, code: &str) -> ApiResult<Str
         avatar_url: Set(photo.clone()),
         share_activity: Set(false),
         linked_at: Set(Utc::now()),
-        access_token: Set(Some(token.access_token.clone())),
-        refresh_token: Set(token.refresh_token.clone()),
+        access_token: Set(Some(discord.seal(&token.access_token))),
+        refresh_token: Set(token.refresh_token.as_deref().map(|t| discord.seal(t))),
         token_expires_at: Set(Some(token.expires_at())),
         consent_at: Set(None),
     })
@@ -990,8 +1102,8 @@ async fn link(state: &AppState, discord: &Discord, user: Uuid, code: &str) -> Ap
         avatar_url: Set(super::avatar_url(id, profile.avatar.as_deref())),
         share_activity: Set(true),
         linked_at: Set(Utc::now()),
-        access_token: Set(Some(token.access_token.clone())),
-        refresh_token: Set(token.refresh_token.clone()),
+        access_token: Set(Some(discord.seal(&token.access_token))),
+        refresh_token: Set(token.refresh_token.as_deref().map(|t| discord.seal(t))),
         token_expires_at: Set(Some(token.expires_at())),
         // Linking from the settings is the answer: the switches are there.
         consent_at: Set(Some(Utc::now())),
@@ -1316,6 +1428,13 @@ pub(crate) async fn import_guild(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn masks_the_email_on_the_confirmation() {
+        assert_eq!(masked_email("levi@example.com"), "l••••@example.com");
+        assert_eq!(masked_email("sem-arroba"), "••••");
+        assert_eq!(masked_email("@x.com"), "••••");
+    }
 
     #[test]
     fn names_mirror_channels() {

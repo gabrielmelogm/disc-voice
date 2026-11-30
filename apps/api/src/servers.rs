@@ -252,7 +252,22 @@ pub(crate) async fn unban(
     Extension(user): Extension<UserView>,
     Path((id, target)): Path<(Uuid, Uuid)>,
 ) -> ApiResult<StatusCode> {
-    roles::require(&state.db, id, user.id, Permission::BanMembers).await?;
+    let (server, access) = roles::require(&state.db, id, user.id, Permission::BanMembers).await?;
+    let Some(existing) = ban::Entity::find_by_id((id, target)).one(&state.db).await? else {
+        return Err(ApiError(
+            StatusCode::NOT_FOUND,
+            "Banimento não encontrado.".into(),
+        ));
+    };
+    // A ban stands against anyone below whoever made it.
+    if let Some(by) = existing.banned_by.filter(|by| *by != user.id) {
+        if !roles::outranks(&state.db, &server, &access, by).await? {
+            return Err(ApiError(
+                StatusCode::FORBIDDEN,
+                "Só quem tem um cargo acima de quem baniu pode desfazer este banimento.".into(),
+            ));
+        }
+    }
     let removed = ban::Entity::delete_by_id((id, target))
         .exec(&state.db)
         .await?

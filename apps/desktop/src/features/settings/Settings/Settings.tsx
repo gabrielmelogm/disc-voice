@@ -133,7 +133,7 @@ function Overview({ user, onEditProfile, onThemes }: { user: User; onEditProfile
       </div>
       <dl className={styles.accountFields}>
         <div><dt>Nome de exibição</dt><dd>{user.name}</dd><button className="button secondary small" onClick={onEditProfile}>Editar</button></div>
-        <div><dt>E-mail</dt><dd>{showEmail ? user.email : maskEmail(user.email)}</dd><button className="link-button" onClick={() => setShowEmail(!showEmail)}>{showEmail ? "Ocultar" : "Mostrar"}</button></div>
+        <div><dt>E-mail</dt><dd>{showEmail ? user.email : maskEmail(user.email ?? "")}</dd><button className="link-button" onClick={() => setShowEmail(!showEmail)}>{showEmail ? "Ocultar" : "Mostrar"}</button></div>
         <div className={styles.withIcon}><KeyRound size={20} /><dt>Login</dt><dd>Google</dd><span className="status-chip">Conectada</span></div>
       </dl>
     </section>

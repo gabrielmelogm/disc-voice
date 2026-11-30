@@ -105,10 +105,41 @@ resource "aws_iam_role" "github_terraform" {
   max_session_duration = 3600
 }
 
+# Lightsail calls that hand out access to the server or its data (SSH keys,
+# bucket keys, snapshots someone could boot with their own key, the database
+# password) or destroy resources outside the reviewed plan. Terraform never
+# needs them: the bucket key lives outside the state, and the apply workflow
+# refuses destructive plans. An explicit Deny wins over any Allow.
+locals {
+  lightsail_denied = [
+    "lightsail:GetInstanceAccessDetails",
+    "lightsail:DownloadDefaultKeyPair",
+    "lightsail:CreateKeyPair",
+    "lightsail:ImportKeyPair",
+    "lightsail:GetBucketAccessKeys",
+    "lightsail:CreateBucketAccessKey",
+    "lightsail:SetResourceAccessForBucket",
+    "lightsail:CreateInstanceSnapshot",
+    "lightsail:CreateInstancesFromSnapshot",
+    "lightsail:CreateDiskSnapshot",
+    "lightsail:CopySnapshot",
+    "lightsail:ExportSnapshot",
+    "lightsail:GetRelationalDatabaseMasterUserPassword",
+    "lightsail:Delete*",
+    "lightsail:ReleaseStaticIp",
+  ]
+}
+
 data "aws_iam_policy_document" "github_terraform" {
   statement {
     sid       = "Lightsail"
     actions   = ["lightsail:*"]
+    resources = ["*"]
+  }
+  statement {
+    sid       = "LightsailDenied"
+    effect    = "Deny"
+    actions   = local.lightsail_denied
     resources = ["*"]
   }
   statement {
@@ -166,6 +197,14 @@ data "aws_iam_policy_document" "github_terraform_plan" {
   statement {
     sid       = "LightsailRead"
     actions   = ["lightsail:Get*"]
+    resources = ["*"]
+  }
+  # Any branch of the repository can run this role through a pull request,
+  # without review: it must never reach the server's SSH key or the bucket keys.
+  statement {
+    sid       = "LightsailDenied"
+    effect    = "Deny"
+    actions   = local.lightsail_denied
     resources = ["*"]
   }
   statement {

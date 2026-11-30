@@ -1303,11 +1303,48 @@ async fn authorize(app: &Router, url: &str, code: &str) -> String {
     let url = reqwest::Url::parse(url).unwrap();
     let params: HashMap<_, _> = url.query_pairs().into_owned().collect();
     assert_eq!(params["redirect_uri"], CALLBACK);
-    html(
+    let page = html(
         app,
         &format!("/discord/callback?code={code}&state={}", params["state"]),
     )
-    .await
+    .await;
+    // Nothing is linked until the person confirms the account on the page.
+    let Some(confirm) = page
+        .split(r#"name="state" value=""#)
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+    else {
+        return page;
+    };
+    assert!(
+        page.contains("Confirme a conta") && page.contains("••••@"),
+        "{page}"
+    );
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/discord/callback")
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .body(Body::from(format!("state={confirm}")))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let page = String::from_utf8(
+        to_bytes(response.into_body(), 64 * 1024)
+            .await
+            .unwrap()
+            .to_vec(),
+    )
+    .unwrap();
+    // The confirmation works once.
+    assert!(html(app, &format!("/discord/callback?state={confirm}"))
+        .await
+        .contains("expirou"));
+    page
 }
 
 async fn wait_import(
@@ -3342,6 +3379,12 @@ async fn server_members_roles_and_presence() {
     );
     let members = call(&app, "GET", &members_path, Some(&ana), None).await.1;
     assert_eq!(members[1]["roles"], json!([moderation_id]));
+    // Other people's e-mail addresses are never sent.
+    assert!(members
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|m| m["user"].get("email").is_none()));
     // The profile shows the roles in the servers both people share.
     let profile = call(
         &app,
@@ -3354,12 +3397,44 @@ async fn server_members_roles_and_presence() {
     .1;
     assert_eq!(profile["mutualServers"][0]["owner"], false);
     assert_eq!(profile["mutualServers"][0]["roles"][0]["name"], "Moderação");
+    assert!(profile["user"].get("email").is_none(), "{profile}");
 
     // With Gerenciar cargos, Bia manages roles below her highest one only,
     // and can't hand out permissions she lacks.
     assert_eq!(
         assign(&bia, "PUT", &bia_id, &helper_id).await.0,
         StatusCode::OK
+    );
+    // Not even to herself through a role below hers, nor on the owner.
+    let (status, manager) = call(
+        &app,
+        "POST",
+        &roles_path,
+        Some(&ana),
+        Some(json!({ "name": "Gestão", "permissions": 1 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{manager}");
+    let manager_id = manager["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        assign(&bia, "PUT", &bia_id, &manager_id).await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        assign(&bia, "PUT", &ana_id, &helper_id).await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        call(
+            &app,
+            "DELETE",
+            &format!("{roles_path}/{manager_id}"),
+            Some(&ana),
+            None
+        )
+        .await
+        .0,
+        StatusCode::NO_CONTENT
     );
     assert_eq!(
         call(
@@ -5082,6 +5157,11 @@ async fn moderation_bans_and_server_deletion() {
         StatusCode::FORBIDDEN
     );
     let unban = format!("{bans_path}/{dani_id}");
+    // Caio is below Bia, who made the ban: he can't undo it.
+    assert_eq!(
+        call(&app, "DELETE", &unban, Some(&caio), None).await.0,
+        StatusCode::FORBIDDEN
+    );
     assert_eq!(
         call(&app, "DELETE", &unban, Some(&bia), None).await.0,
         StatusCode::NO_CONTENT
