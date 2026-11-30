@@ -10,6 +10,11 @@
 		X-Content-Type-Options "nosniff"
 		X-Frame-Options "DENY"
 		Referrer-Policy "strict-origin-when-cross-origin"
+		# The web client: scripts only from this origin, API and realtime on
+		# it too; images and media also come from Discord, Klipy and links.
+		# `?` keeps the stricter CSP the API sets itself on stored files and
+		# on the Discord confirmation page.
+		?Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; font-src 'self' data:; connect-src 'self' wss://{$DOMAIN}; worker-src 'self' blob:; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 		-Server
 	}
 	reverse_proxy api:3001
