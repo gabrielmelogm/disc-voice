@@ -19,6 +19,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.1.0-beta.2",
+    date: "2026-11-30",
+    added: [
+      "Agora você pode escolher pronomes entre opções prontas nas configurações do perfil.",
+    ],
+    improved: [
+      "As chamadas e as configurações ficaram mais claras e agradáveis de usar.",
+    ],
+    fixed: [
+      "Agora você ouve o som de entrada quando entra em uma chamada.",
+    ],
+  },
+  {
     version: "0.1.0-beta.1",
     date: "2026-11-30",
     added: [
