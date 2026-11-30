@@ -60,6 +60,34 @@ pub fn rule(method: &Method, path: &str) -> Option<Rule> {
             | "/invites/{code}/join"
             | "/discord/link",
         ) => per(10, 60),
+        // Each one calls Discord, and an import creates a server and copies
+        // its history.
+        ("GET", "/discord/guilds") => per(10, 60),
+        ("POST", "/discord/guilds/{guild}/import" | "/servers/{id}/discord/imports") => per(3, 60),
+        (
+            "POST",
+            "/servers/{id}/discord/install"
+            | "/discord/imports/{channel}/retry"
+            | "/discord/imports/{channel}/finish",
+        ) => per(10, 60),
+        ("GET" | "POST", "/discord/callback") => per(20, 60),
+        // Each one may ask Cloudflare for TURN credentials.
+        ("GET", "/voice/config") => per(30, 60),
+        // These reach every member of a server (or everyone who sees the user).
+        ("PATCH", "/me" | "/servers/{id}") => per(10, 60),
+        ("POST" | "PUT", "/servers/{id}/roles") => per(10, 60),
+        ("PATCH" | "DELETE", "/servers/{id}/roles/{role}") => per(20, 60),
+        (
+            "PUT" | "DELETE",
+            "/servers/{id}/members/{user}/roles/{role}" | "/servers/{id}/bans/{user}",
+        ) => per(30, 60),
+        ("DELETE", "/channels/{id}/messages/{message}") => per(30, 60),
+        ("PUT" | "DELETE", "/channels/{id}/messages/{message}/pin") => per(20, 10),
+        ("POST", "/channels/{id}/read") => per(120, 60),
+        // A guessed bearer token would publish a fake update notice.
+        ("POST", "/releases/notify") => per(5, 60),
+        // Each connection subscribes to every event; reconnecting backs off.
+        ("GET", "/realtime") => per(30, 60),
         _ => None,
     }
 }
@@ -286,5 +314,53 @@ mod tests {
         assert!(rule(&Method::POST, "/api/channels/{id}/messages").is_some());
         assert!(rule(&Method::GET, "/api/gifs").is_some());
         assert!(rule(&Method::GET, "/api/channels/{id}/messages").is_none());
+        for (method, path) in [
+            (Method::GET, "/api/discord/guilds"),
+            (Method::POST, "/api/discord/guilds/{guild}/import"),
+            (Method::POST, "/api/servers/{id}/discord/imports"),
+            (Method::POST, "/api/discord/imports/{channel}/retry"),
+            (Method::GET, "/api/discord/callback"),
+            (Method::GET, "/api/voice/config"),
+            (Method::PATCH, "/api/me"),
+            (Method::POST, "/api/servers/{id}/roles"),
+            (Method::PUT, "/api/servers/{id}/bans/{user}"),
+            (Method::DELETE, "/api/channels/{id}/messages/{message}"),
+            (Method::PUT, "/api/channels/{id}/messages/{message}/pin"),
+            (Method::POST, "/api/channels/{id}/read"),
+            (Method::POST, "/api/releases/notify"),
+            (Method::GET, "/api/realtime"),
+        ] {
+            assert!(rule(&method, path).is_some(), "{method} {path}");
+        }
+    }
+
+    #[tokio::test]
+    async fn the_api_router_limits_public_routes() {
+        let state = crate::AppState::new(
+            sea_orm::DatabaseConnection::Disconnected,
+            "https://discvoice.example".into(),
+            crate::google::GoogleConfig {
+                desktop: None,
+                web: None,
+                token_url: String::new(),
+            },
+        )
+        .with_rate_limits();
+        let app = crate::router(state, vec![]);
+        let mut statuses = Vec::new();
+        for _ in 0..6 {
+            // The invalid body never reaches the token check, but still counts.
+            let request = Request::post("/api/releases/notify")
+                .header("content-type", "application/json")
+                .extension(ConnectInfo(SocketAddr::from(([198, 51, 100, 10], 1))))
+                .body(Body::from("{}"))
+                .unwrap();
+            statuses.push(app.clone().oneshot(request).await.unwrap().status());
+        }
+        assert_eq!(
+            statuses.last(),
+            Some(&StatusCode::TOO_MANY_REQUESTS),
+            "{statuses:?}"
+        );
     }
 }

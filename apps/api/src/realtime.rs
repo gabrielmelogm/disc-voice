@@ -43,6 +43,9 @@ enum Scope {
 /// hide the indicator when the announcements stop.
 const TYPING_INTERVAL: std::time::Duration = std::time::Duration::from_secs(2);
 
+/// Open connections an account may keep at once (app, browser tabs, devices).
+const MAX_CONNECTIONS_PER_USER: usize = 10;
+
 #[derive(Clone)]
 struct Voice {
     channel: Uuid,
@@ -228,13 +231,17 @@ impl Hub {
         Ok(previous != status)
     }
 
-    /// Adds a connection; returns whether it is the account's first one.
-    fn connect(&self, id: Uuid, client: Client) -> bool {
+    /// Adds a connection; returns whether it is the account's first one, or
+    /// `None` when the account already has [`MAX_CONNECTIONS_PER_USER`] open.
+    fn connect(&self, id: Uuid, client: Client) -> Option<bool> {
         let mut clients = self.clients.lock().unwrap();
         let user = client.user.id;
-        let first = !clients.values().any(|c| c.user.id == user);
+        let open = clients.values().filter(|c| c.user.id == user).count();
+        if open >= MAX_CONNECTIONS_PER_USER {
+            return None;
+        }
         clients.insert(id, client);
-        first
+        Some(open == 0)
     }
 
     /// Stores a user's activity; returns whether it changed.
@@ -735,7 +742,7 @@ async fn connected(state: AppState, mut socket: WebSocket) {
     };
     let id = Uuid::new_v4();
     let mut events = state.realtime.events.subscribe();
-    let first = state.realtime.connect(
+    let Some(first) = state.realtime.connect(
         id,
         Client {
             user: user.clone(),
@@ -744,7 +751,21 @@ async fn connected(state: AppState, mut socket: WebSocket) {
             voice: None,
             typing: HashMap::new(),
         },
-    );
+    ) else {
+        // Each connection receives every event; an account doesn't need more.
+        let _ = socket
+            .send(Message::Text(
+                json!({
+                    "type": "error",
+                    "operation": "authenticate",
+                    "message": "Há conexões demais abertas com esta conta. Feche o app em outro lugar e tente de novo."
+                })
+                .to_string()
+                .into(),
+            ))
+            .await;
+        return;
+    };
     if first {
         announce(&state, user.id).await;
     }
@@ -897,6 +918,37 @@ mod tests {
             },
         );
         id
+    }
+
+    #[test]
+    fn caps_connections_per_account() {
+        let hub = Hub::new();
+        let user = Uuid::new_v4();
+        let open = |hub: &Hub, user: Uuid| {
+            let id = Uuid::new_v4();
+            let session = Client {
+                user: UserView {
+                    id: user,
+                    ..Default::default()
+                },
+                session: id.to_string(),
+                watching: None,
+                voice: None,
+                typing: HashMap::new(),
+            };
+            hub.connect(id, session)
+        };
+        assert_eq!(open(&hub, user), Some(true));
+        for _ in 1..MAX_CONNECTIONS_PER_USER {
+            assert_eq!(open(&hub, user), Some(false));
+        }
+        assert_eq!(open(&hub, user), None);
+        // Other accounts are not affected.
+        assert_eq!(open(&hub, Uuid::new_v4()), Some(true));
+        assert_eq!(
+            hub.clients.lock().unwrap().len(),
+            MAX_CONNECTIONS_PER_USER + 1
+        );
     }
 
     fn room(server: Uuid) -> channel::Model {

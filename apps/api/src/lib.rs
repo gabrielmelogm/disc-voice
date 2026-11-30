@@ -262,6 +262,21 @@ pub fn router(state: AppState, origins: Vec<HeaderValue>) -> Router {
             .route("/auth/discord/start", post(discord::routes::login_start))
             .route("/auth/discord", post(discord::routes::login_finish)),
     );
+    // Public routes limited per client IP.
+    let public = limited(
+        Router::new()
+            .route(
+                "/discord/callback",
+                get(discord::routes::callback).post(discord::routes::confirm),
+            )
+            .route("/releases/notify", post(releases::notify))
+            .route(
+                "/realtime",
+                get(move |state, headers, ws| {
+                    realtime::upgrade(state, headers, ws, ws_origins.clone())
+                }),
+            ),
+    );
 
     Router::new()
         .nest(
@@ -274,22 +289,13 @@ pub fn router(state: AppState, origins: Vec<HeaderValue>) -> Router {
                 .route("/auth/google/config", get(google_config))
                 .route("/auth/discord/config", get(discord::routes::login_config))
                 .merge(sign_in)
-                .route(
-                    "/discord/callback",
-                    get(discord::routes::callback).post(discord::routes::confirm),
-                )
+                .merge(public)
                 .route("/files/{id}/{name}", get(files::serve))
-                .route("/releases/notify", post(releases::notify))
-                .route(
-                    "/realtime",
-                    get(move |state, headers, ws| {
-                        realtime::upgrade(state, headers, ws, ws_origins.clone())
-                    }),
-                )
                 .merge(protected)
                 .fallback(|| async {
                     ApiError(StatusCode::NOT_FOUND, "Rota não encontrada.".into())
-                }),
+                })
+                .layer(middleware::map_response(generic_rejection)),
         )
         .layer(DefaultBodyLimit::max(16 * 1024))
         .layer(
@@ -354,6 +360,30 @@ impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         (self.0, Json(serde_json::json!({ "error": self.1 }))).into_response()
     }
+}
+
+/// Axum's own rejections (malformed JSON, path or query, body too large…)
+/// answer in plain text with serde's message, which names fields and types.
+/// They become the usual `{"error": …}`, and the detail stays in the log.
+async fn generic_rejection(response: Response) -> Response {
+    let status = response.status();
+    let plain = response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.starts_with("text/plain"));
+    if !plain || !status.is_client_error() {
+        return response;
+    }
+    if let Ok(detail) = axum::body::to_bytes(response.into_body(), 4096).await {
+        tracing::debug!(%status, detail = %String::from_utf8_lossy(&detail), "Requisição recusada");
+    }
+    let message = match status {
+        StatusCode::PAYLOAD_TOO_LARGE => "O conteúdo enviado é grande demais.",
+        StatusCode::UNSUPPORTED_MEDIA_TYPE => "Envie os dados em JSON.",
+        _ => "Requisição inválida.",
+    };
+    ApiError(status, message.into()).into_response()
 }
 
 #[derive(Clone, Default, Serialize)]
@@ -1137,5 +1167,85 @@ mod tests {
         let own = serde_json::to_value(OwnUserView::from(user)).unwrap();
         assert_eq!(own["email"], "ana@example.com");
         assert_eq!(own["name"], "Ana");
+    }
+
+    #[tokio::test]
+    async fn rejections_do_not_leak_details() {
+        use axum::body::Body;
+        use tower::ServiceExt;
+        let state = AppState::new(
+            DatabaseConnection::Disconnected,
+            "https://discvoice.example".into(),
+            google::GoogleConfig {
+                desktop: None,
+                web: None,
+                token_url: String::new(),
+            },
+        );
+        let app = router(state, vec![]);
+        let cases = [
+            // Malformed JSON, a missing field, the wrong content type, a bad
+            // UUID in the path and a body over the limit.
+            (
+                "/api/auth/google",
+                "application/json",
+                "{".to_owned(),
+                StatusCode::BAD_REQUEST,
+            ),
+            (
+                "/api/auth/google",
+                "application/json",
+                "{}".to_owned(),
+                StatusCode::UNPROCESSABLE_ENTITY,
+            ),
+            (
+                "/api/auth/google",
+                "text/plain",
+                "oi".to_owned(),
+                StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            ),
+            (
+                "/api/files/nao-e-uuid/a.png",
+                "",
+                String::new(),
+                StatusCode::BAD_REQUEST,
+            ),
+            (
+                "/api/auth/google",
+                "application/json",
+                "x".repeat(20 * 1024),
+                StatusCode::PAYLOAD_TOO_LARGE,
+            ),
+        ];
+        for (path, kind, body, expected) in cases {
+            let method = if path.starts_with("/api/files") {
+                "GET"
+            } else {
+                "POST"
+            };
+            let mut request = Request::builder().method(method).uri(path);
+            if !kind.is_empty() {
+                request = request.header(header::CONTENT_TYPE, kind);
+            }
+            let response = app
+                .clone()
+                .oneshot(request.body(Body::from(body)).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(response.status(), expected, "{path} {kind}");
+            assert_eq!(
+                response.headers()[header::CONTENT_TYPE],
+                "application/json",
+                "{path} {kind}"
+            );
+            let body = axum::body::to_bytes(response.into_body(), 4096)
+                .await
+                .unwrap();
+            let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            let error = json["error"].as_str().unwrap();
+            for leak in ["deserialize", "field", "UUID", "line", "length limit"] {
+                assert!(!error.contains(leak), "{path}: {error}");
+            }
+        }
     }
 }
