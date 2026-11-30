@@ -225,9 +225,45 @@ resource "aws_iam_role_policy" "github_terraform_plan" {
   policy = data.aws_iam_policy_document.github_terraform_plan.json
 }
 
+# Assumed by the API deploy (.github/workflows/api.yml, main only). SSH to the
+# host is closed to the internet, so the deploy opens port 22 to the runner's
+# address and closes it when done. It can only read and rewrite the firewall
+# of the API instance.
+resource "aws_iam_role" "github_deploy" {
+  name                 = "disc-voice-github-deploy"
+  description          = "Assumed by GitHub Actions (main) to open SSH to the API host during a deploy"
+  assume_role_policy   = data.aws_iam_policy_document.github_trust.json
+  max_session_duration = 3600
+}
+
+data "aws_iam_policy_document" "github_deploy" {
+  statement {
+    sid = "ApiHostFirewall"
+    actions = [
+      "lightsail:GetInstancePortStates",
+      "lightsail:PutInstancePublicPorts",
+    ]
+    resources = [var.api_instance_arn]
+  }
+}
+
+resource "aws_iam_role_policy" "github_deploy" {
+  name   = "deploy-ssh-firewall"
+  role   = aws_iam_role.github_deploy.id
+  policy = data.aws_iam_policy_document.github_deploy.json
+}
+
 variable "region" {
   type    = string
   default = "sa-east-1"
+}
+
+# Lightsail ARNs carry an id, not the name. Read it with:
+#   aws lightsail get-instance --instance-name disc-voice-api --query instance.arn
+variable "api_instance_arn" {
+  description = "ARN of the disc-voice-api Lightsail instance"
+  type        = string
+  default     = "arn:aws:lightsail:sa-east-1:481116707314:Instance/ab6647ab-29d3-4c46-921f-49243afca326"
 }
 
 # The repository uses GitHub's immutable OIDC subject (owner and repository IDs
@@ -248,6 +284,11 @@ output "github_role_arn" {
 output "github_plan_role_arn" {
   description = "Set as the AWS_PLAN_ROLE_ARN repository variable"
   value       = aws_iam_role.github_terraform_plan.arn
+}
+
+output "github_deploy_role_arn" {
+  description = "Set as the AWS_DEPLOY_ROLE_ARN repository variable"
+  value       = aws_iam_role.github_deploy.arn
 }
 
 output "state_bucket" {

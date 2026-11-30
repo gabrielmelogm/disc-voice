@@ -21,6 +21,10 @@ concurrency:
   group: terraform-plan-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
+env:
+  # Same value the apply uses (see terraform.yml).
+  TF_VAR_ssh_cidrs: ${{ vars.SSH_ALLOWED_CIDRS || '[]' }}
+
 jobs:
   plan:
     runs-on: ubuntu-latest

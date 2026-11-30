@@ -5,7 +5,7 @@ A infraestrutura de produção da API fica em AWS Lightsail (`sa-east-1`). Todo 
 | Pasta | O que gerencia | Quem aplica |
 |---|---|---|
 | `bootstrap/` | Bucket S3 do estado (`disc-voice-terraform-state-481116707314`, versionado e criptografado), provedor OIDC do GitHub e as roles IAM `disc-voice-github-terraform` (apply, só a `main`) e `disc-voice-github-terraform-plan` (só leitura, pull requests) | Manualmente, com credenciais de administrador |
-| `.` (raiz) | Instância `disc-voice-api`, IP estático `disc-voice-ip`, anexo do IP, firewall (22, 80, 443) e o bucket de arquivos `disc-voice-files-481116707314` | GitHub Actions (`.github/workflows/terraform.yml`) em push na `main` |
+| `.` (raiz) | Instância `disc-voice-api`, IP estático `disc-voice-ip`, anexo do IP, firewall (80 e 443 abertas; 22 só pelo console do Lightsail e por `SSH_ALLOWED_CIDRS`) e o bucket de arquivos `disc-voice-files-481116707314` | GitHub Actions (`.github/workflows/terraform.yml`) em push na `main` |
 
 Os recursos da raiz foram criados à mão e adotados com blocos `import`: o primeiro apply só adiciona as tags. A instância e o IP têm `prevent_destroy`, e o workflow recusa qualquer plano que apague ou substitua recursos, porque a instância guarda o PostgreSQL e os uploads. Mudar `bundle_id`, `blueprint_id` ou a zona substitui a instância: faça isso de propósito, com backup e fora do CI.
 
@@ -22,7 +22,8 @@ terraform apply
 
 Em seguida, configure no repositório:
 
-- Variáveis `AWS_ROLE_ARN` e `AWS_PLAN_ROLE_ARN`: os outputs `github_role_arn` e `github_plan_role_arn`.
+- Variáveis `AWS_ROLE_ARN`, `AWS_PLAN_ROLE_ARN` e `AWS_DEPLOY_ROLE_ARN`: os outputs `github_role_arn`, `github_plan_role_arn` e `github_deploy_role_arn`.
+- Variável opcional `SSH_ALLOWED_CIDRS`: lista JSON de faixas IPv4 que podem entrar por SSH, por exemplo `["203.0.113.7/32"]`. Fica fora do repositório, que é público.
 - Variáveis `LIGHTSAIL_HOST` (IP estático), `PUBLIC_URL` (`https://discvoice.devgabrielmelo.shop`) e `LIGHTSAIL_KNOWN_HOSTS` (chave do host SSH).
 - Secret `LIGHTSAIL_SSH_KEY`: chave privada de deploy, cuja chave pública está em `~ubuntu/.ssh/authorized_keys` no servidor.
 - Secret `KLIPY_TOKEN`: chave da API do Klipy (GIFs). O deploy da API grava o valor no `.env` do servidor; o Terraform não guarda segredos da aplicação.
@@ -81,6 +82,8 @@ A regra vive no workflow: no plano Free do GitHub, repositórios privados não t
 ## Deploy da API
 
 `.github/workflows/api.yml` testa a API e, na `main`, compila a imagem no runner, envia por SSH (`docker save | docker load`), troca a tag `disc-voice-api:prod` e reinicia só o container da API. A troca derruba a API por poucos segundos. Se `/api/health` não responder, o workflow volta para a imagem anterior (`disc-voice-api:previous`).
+
+A porta 22 não fica aberta para a internet. Antes de enviar a imagem, o deploy assume a role `disc-voice-github-deploy`, que só pode ler e regravar o firewall da instância, e abre a porta 22 para o IP do próprio runner. No fim, mesmo se algo falhar, ele restaura as regras de antes. Para entrar no servidor, use o SSH pelo navegador no console do Lightsail ou acrescente o seu IP em `SSH_ALLOWED_CIDRS` e rode o workflow **Terraform**.
 
 ## Rodar localmente
 

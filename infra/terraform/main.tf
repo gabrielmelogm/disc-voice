@@ -81,16 +81,20 @@ resource "aws_lightsail_static_ip_attachment" "api" {
   instance_name  = aws_lightsail_instance.api.name
 }
 
-# SSH, and HTTP/HTTPS for Caddy. PostgreSQL and the API port stay closed.
+# HTTP/HTTPS for Caddy, open to everyone. PostgreSQL and the API port stay
+# closed. SSH is not open to the internet: only the Lightsail console's
+# browser SSH (lightsail-connect) and the addresses in var.ssh_cidrs reach it.
+# The deploy (.github/workflows/api.yml) opens it to the runner's own address
+# for the length of the deploy and closes it again.
 resource "aws_lightsail_instance_public_ports" "api" {
   instance_name = aws_lightsail_instance.api.name
 
   port_info {
-    protocol   = "tcp"
-    from_port  = 22
-    to_port    = 22
-    cidrs      = ["0.0.0.0/0"]
-    ipv6_cidrs = ["::/0"]
+    protocol          = "tcp"
+    from_port         = 22
+    to_port           = 22
+    cidrs             = var.ssh_cidrs
+    cidr_list_aliases = ["lightsail-connect"]
   }
   port_info {
     protocol   = "tcp"
@@ -134,6 +138,16 @@ variable "bundle_id" {
   description = "Lightsail plan (small_3_1: 2 vCPU, 2 GB, 60 GB). Changing it replaces the instance."
   type        = string
   default     = "small_3_1"
+}
+
+variable "ssh_cidrs" {
+  description = "IPv4 ranges (CIDR) allowed to SSH into the API host besides the Lightsail console. Set by the SSH_ALLOWED_CIDRS repository variable (a JSON list), never committed: the repository is public."
+  type        = list(string)
+  default     = []
+  validation {
+    condition     = alltrue([for c in var.ssh_cidrs : can(cidrhost(c, 0)) && c != "0.0.0.0/0"])
+    error_message = "Each entry must be a CIDR range, and not 0.0.0.0/0."
+  }
 }
 
 variable "files_bundle_id" {
