@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Clock, MessageCircle, Plus, RefreshCw, Search, UserCheck, UserPlus, Users, X } from "lucide-react";
-import type { DirectConversation, Friendship, PresenceStatus, User, UserProfile } from "@disc-voice/shared";
+import type { DirectConversation, Friendship, PresenceStatus, ReadState, User, UserProfile } from "@disc-voice/shared";
 import { api, message } from "@/lib/api";
 import { mentionText } from "@/lib/mentions";
 import type { Realtime } from "@/lib/realtime";
@@ -70,12 +70,14 @@ export function DirectMessagesSidebar({ conversations, selectedId, selfId, unrea
 }
 
 /** The open conversation, or an invitation to start one. */
-export function DirectMessages({ conversation, realtime, revision, self, onRead, onNew }: {
+export function DirectMessages({ conversation, realtime, revision, self, readState, onRead, onNew }: {
   conversation: DirectConversation | undefined;
   realtime: Realtime;
   revision: number;
   self: User;
-  onRead: (channelId: string, messageId: string) => void;
+  /** The read marker of the open conversation: `undefined` while loading, `null` when there is none. */
+  readState?: ReadState | null;
+  onRead: (channelId: string, messageId: string, remaining: number) => void;
   onNew: () => void;
 }) {
   if (!conversation) {
@@ -95,7 +97,7 @@ export function DirectMessages({ conversation, realtime, revision, self, onRead,
       <div><h1>{user.name}</h1><p>Mensagem direta</p></div>
     </header>
     <TextChannel key={channel.id} channel={channel} peer={user} realtime={realtime} revision={revision} self={self}
-      onRead={messageId => onRead(channel.id, messageId)} />
+      readState={readState} onRead={(messageId, remaining) => onRead(channel.id, messageId, remaining)} />
   </main>;
 }
 

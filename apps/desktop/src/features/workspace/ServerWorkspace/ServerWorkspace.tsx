@@ -402,12 +402,14 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
 
       {view === "dms" ? (dmId
         ? <DirectMessages conversation={conversation} realtime={realtime.client} revision={realtime.revision} self={user}
+          readState={conversation && unread.loaded ? unread.reads[conversation.channel.id] ?? null : undefined}
           onRead={unread.markRead} onNew={() => setNewDm(true)} />
         : <FriendsPage friends={friends} selfId={user.id} onMessage={messagePerson} />) : loading ? <div className="empty-state" role="status"><RefreshCw size={30} className="spin" /><h1>Carregando seus servidores…</h1></div> : server ? (
         channelError && !channel ? <div className="empty-state"><p role="alert">{channelError}</p><button className="button secondary" onClick={() => setChannelReload(n => n + 1)}>Tentar novamente</button></div>
         : channelLoading && !channel ? <div className="empty-state" role="status">Carregando canais…</div>
         : channel?.type === "text" ? <main className="channel-main"><ChannelHeader channel={channel} memberCount={members.members.length} /><TextChannel key={`${channel.id}:${focusMessage?.channelId === channel.id ? focusMessage.nonce : ""}`} channel={channel} realtime={realtime.client} revision={realtime.revision} self={user}
-          members={people} focusId={focusMessage?.channelId === channel.id ? focusMessage.messageId : undefined} onRead={messageId => unread.markRead(channel.id, messageId)} /></main>
+          members={people} focusId={focusMessage?.channelId === channel.id ? focusMessage.messageId : undefined} readState={unread.loaded ? unread.reads[channel.id] ?? null : undefined}
+          onRead={(messageId, remaining) => unread.markRead(channel.id, messageId, remaining)} /></main>
         : channel?.type === "voice" ? <VoiceChannel channel={channel} voice={voice} state={voiceState} online={realtime.status === "connected"} pip={pip.active}
           realtime={realtime.client} revision={realtime.revision} self={user} members={people}
           onBack={() => { const text = channels.find(c => c.type === "text"); if (text) openChannel(text); }}
