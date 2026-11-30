@@ -6,7 +6,12 @@ import { PeoplePanel, type RoomPresence } from "@/features/servers/Members";
 import { Avatar, LiveTag, SoonTag } from "@/shared/ui";
 import styles from "./ChannelDetails.module.css";
 
-export function ChannelHeader({ channel, memberCount }: { channel: Channel; memberCount?: number }) {
+export type ChannelTab = "chat" | "pins";
+
+/** `tab`/`onTab`: the section shown; `pinCount`: how many messages are pinned. */
+export function ChannelHeader({ channel, memberCount, tab = "chat", onTab, pinCount = 0 }: {
+  channel: Channel; memberCount?: number; tab?: ChannelTab; onTab?: (tab: ChannelTab) => void; pinCount?: number;
+}) {
   const kind = channel.readOnly ? "Importando do Discord…" : channel.source === "discord" ? "Canal de texto · importado do Discord" : "Canal de texto";
   return <header className="channel-header">
     <span className="channel-icon"><MessageSquareText size={20} /></span>
@@ -14,9 +19,12 @@ export function ChannelHeader({ channel, memberCount }: { channel: Channel; memb
     {/* Channel options are designed but not implemented yet. */}
     <button className="icon-button" disabled aria-label="Opções do canal (em breve)" title="Opções do canal em breve"><MoreHorizontal size={20} /></button>
     <nav className="channel-tabs" aria-label="Seções da conversa">
-      <button className="tab selected" aria-current="page">Conversa</button>
-      {/* Pinned messages and shared files: see the channel details issue. */}
-      <button className="tab" disabled title="Mensagens fixadas em breve">Fixadas</button>
+      <button className={`tab ${tab === "chat" ? "selected" : ""}`} aria-current={tab === "chat" ? "page" : undefined} onClick={() => onTab?.("chat")}>Conversa</button>
+      <button className={`tab ${tab === "pins" ? "selected" : ""}`} aria-current={tab === "pins" ? "page" : undefined} onClick={() => onTab?.("pins")}
+        aria-label={pinCount ? `Fixadas, ${pinCount} ${pinCount === 1 ? "mensagem" : "mensagens"}` : undefined}>
+        Fixadas{pinCount > 0 && <span className="tab-count">{pinCount}</span>}
+      </button>
+      {/* Shared files: see the channel details issue. */}
       <button className="tab" disabled title="Arquivos em breve">Arquivos</button>
     </nav>
   </header>;

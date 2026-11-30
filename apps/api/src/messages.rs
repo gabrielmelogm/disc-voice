@@ -141,6 +141,9 @@ pub(crate) struct MessageView {
     /// The message this one answers.
     #[serde(skip_serializing_if = "Option::is_none")]
     reply_to: Option<ReplyView>,
+    /// When the message was pinned to its channel.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pinned_at: Option<chrono::DateTime<Utc>>,
 }
 
 /// The message a reply answers, shown above it.
@@ -318,6 +321,7 @@ impl Views {
             mentions,
             reactions,
             reply_to,
+            pinned_at: m.pinned_at,
         })
     }
 }
@@ -839,6 +843,80 @@ pub(crate) async fn react(
     )
     .await?;
     Ok(Json(reactions))
+}
+
+/// Most messages pinned to one channel.
+const MAX_PINS: u64 = 50;
+
+/// Pins (`PUT`) or unpins (`DELETE`) a message. In a server it takes
+/// "Fixar mensagens" or "Gerenciar mensagens"; in a DM both people can.
+pub(crate) async fn pin(
+    State(state): State<AppState>,
+    Extension(user): Extension<UserView>,
+    method: axum::http::Method,
+    Path((channel, id)): Path<(Uuid, i64)>,
+) -> ApiResult<Json<MessageView>> {
+    let (channel, message) = find_message(&state, &user, channel, id).await?;
+    if let Some(server) = channel.server_id {
+        let server = crate::roles::find_server(&state.db, server).await?;
+        let access = crate::roles::access(&state.db, &server, user.id).await?;
+        if !access.has(crate::roles::Permission::PinMessages)
+            && !access.has(crate::roles::Permission::ManageMessages)
+        {
+            return Err(ApiError(
+                StatusCode::FORBIDDEN,
+                "Você não tem permissão para fixar mensagens neste canal.".into(),
+            ));
+        }
+    }
+    let pinning = method == axum::http::Method::PUT;
+    if pinning == message.pinned_at.is_some() {
+        return Ok(Json(view_one(&state.db, message).await?));
+    }
+    if pinning {
+        let pinned = message::Entity::find()
+            .filter(message::Column::ChannelId.eq(channel.id))
+            .filter(message::Column::PinnedAt.is_not_null())
+            .count(&state.db)
+            .await?;
+        if pinned >= MAX_PINS {
+            return Err(ApiError::bad(
+                "Este canal já tem o máximo de 50 mensagens fixadas.",
+            ));
+        }
+    }
+    let mut active: message::ActiveModel = message.into();
+    active.pinned_at = Set(pinning.then(Utc::now));
+    active.pinned_by = Set(pinning.then_some(user.id));
+    let view = view_one(&state.db, active.update(&state.db).await?).await?;
+    dms::publish(
+        &state,
+        &channel,
+        serde_json::json!({ "type": "message.updated", "message": view }),
+    )
+    .await?;
+    Ok(Json(view))
+}
+
+/// The channel's pinned messages, most recently pinned first.
+pub(crate) async fn pins(
+    State(state): State<AppState>,
+    Extension(user): Extension<UserView>,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<Vec<MessageView>>> {
+    require_channel(&state.db, id, user.id, MESSAGES).await?;
+    let rows = message::Entity::find()
+        .filter(message::Column::ChannelId.eq(id))
+        .filter(message::Column::PinnedAt.is_not_null())
+        .order_by_desc(message::Column::PinnedAt)
+        .order_by_desc(message::Column::Id)
+        .limit(MAX_PINS)
+        .all(&state.db)
+        .await?;
+    let mut views = Views::load(&state.db, &rows).await?;
+    Ok(Json(
+        rows.into_iter().filter_map(|m| views.view(m)).collect(),
+    ))
 }
 
 /// Serializes commits within a channel: history cursors must never skip a

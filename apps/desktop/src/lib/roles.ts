@@ -7,6 +7,7 @@ export const PERMISSION_OPTIONS: { id: Permission; label: string; description: s
   { id: "manageRoles", label: "Gerenciar cargos", description: "Permite que os membros criem, editem e excluam cargos abaixo do cargo mais alto deles, e os deem a outros membros." },
   { id: "createInvite", label: "Criar convite", description: "Permite que os membros vejam e compartilhem o link de convite do servidor." },
   { id: "manageMessages", label: "Gerenciar mensagens", description: "Permite que os membros excluam mensagens de outras pessoas nos canais do servidor." },
+  { id: "pinMessages", label: "Fixar mensagens", description: "Permite que os membros fixem e desafixem mensagens nos canais do servidor." },
   { id: "mentionEveryone", label: "Mencionar @everyone", description: "Permite que os membros usem @everyone para avisar todo mundo do servidor." },
   { id: "banMembers", label: "Banir membros", description: "Permite que os membros banam e desbanam pessoas com cargos abaixo do deles." },
 ];

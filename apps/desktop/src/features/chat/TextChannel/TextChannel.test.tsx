@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatMessage, RealtimeEvent } from "@disc-voice/shared";
@@ -485,6 +485,50 @@ describe("text chat", () => {
       expect(dialog).toHaveTextContent("A mensagem de Ana Souza some para todo mundo");
       await user.click(within(dialog).getByRole("button", { name: "Excluir" }));
       expect(remove).toHaveBeenCalledWith(channel.id, "1");
+    });
+
+    it("pins any kind of message from the right-click menu with Fixar mensagens", async () => {
+      const user = userEvent.setup();
+      const file = { id: "f1", filename: "pauta.pdf", url: "/api/files/f1", size: 2048, contentType: "application/pdf", width: null, height: null };
+      vi.spyOn(api, "messages").mockResolvedValue({ messages: [{ ...chat("1", ""), author: ana, attachments: [file] }], hasMore: false });
+      const pin = vi.spyOn(api, "pin").mockResolvedValue({ ...chat("1", ""), author: ana, attachments: [file], pinnedAt: "2026-11-30T12:00:00Z" });
+      const members = [{ user: me, owner: false, roles: [] as string[] }, { user: ana, owner: false, roles: [] as string[] }];
+      const roles = [role("pin", "Fixadores", 1, 128), everyone()];
+      const live = realtime();
+      const { unmount } = render(<ServerRolesProvider value={serverRoles(me.id, members, roles)}>
+        <TextChannel channel={channel} realtime={live.client} revision={1} self={me} /></ServerRolesProvider>);
+      // Without the permission, the menu has no pin option.
+      fireEvent.contextMenu((await screen.findByText("pauta.pdf")).closest("article")!);
+      expect(screen.getByRole("menuitem", { name: "Responder" })).toBeVisible();
+      expect(screen.queryByRole("menuitem", { name: "Fixar mensagem" })).not.toBeInTheDocument();
+      unmount();
+
+      members[0].roles = ["pin"];
+      render(<ServerRolesProvider value={serverRoles(me.id, members, roles)}>
+        <TextChannel channel={channel} realtime={live.client} revision={1} self={me} /></ServerRolesProvider>);
+      const article = (await screen.findByText("pauta.pdf")).closest("article")!;
+      fireEvent.contextMenu(article);
+      await user.click(screen.getByRole("menuitem", { name: "Fixar mensagem" }));
+      expect(pin).toHaveBeenCalledWith(channel.id, "1", true);
+      expect(await within(article).findByText("Fixada")).toBeVisible();
+      // Someone unpins it elsewhere: the menu offers to pin again.
+      live.emit({ type: "message.updated", message: { ...chat("1", ""), author: ana, attachments: [file] } });
+      expect(within(article).queryByText("Fixada")).not.toBeInTheDocument();
+      fireEvent.contextMenu(article);
+      expect(screen.getByRole("menuitem", { name: "Fixar mensagem" })).toBeVisible();
+    });
+
+    it("lets both people of a direct conversation unpin, and shows why pinning failed", async () => {
+      const user = userEvent.setup();
+      const dm = { id: "dm-1", serverId: null, name: "Ana Souza", type: "dm" as const };
+      const pinned = { ...chat("1", "Endereço da festa"), channelId: dm.id, author: ana, pinnedAt: "2026-11-30T12:00:00Z" };
+      vi.spyOn(api, "messages").mockResolvedValue({ messages: [pinned], hasMore: false });
+      const pin = vi.spyOn(api, "pin").mockRejectedValue(new Error("Sem conexão"));
+      render(<TextChannel channel={dm} realtime={realtime().client} revision={1} self={me} peer={ana} />);
+      fireEvent.contextMenu((await screen.findByText("Endereço da festa")).closest("article")!);
+      await user.click(screen.getByRole("menuitem", { name: "Desafixar mensagem" }));
+      expect(pin).toHaveBeenCalledWith(dm.id, "1", false);
+      expect(await screen.findByRole("alert")).toHaveTextContent("Sem conexão");
     });
 
     it("inserts emoji from the composer's picker", async () => {

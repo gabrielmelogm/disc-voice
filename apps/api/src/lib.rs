@@ -197,6 +197,11 @@ pub fn router(state: AppState, origins: Vec<HeaderValue>) -> Router {
             "/channels/{id}/messages/{message}/reactions/{emoji}",
             axum::routing::put(messages::react).delete(messages::react),
         )
+        .route(
+            "/channels/{id}/messages/{message}/pin",
+            axum::routing::put(messages::pin).delete(messages::pin),
+        )
+        .route("/channels/{id}/pins", get(messages::pins))
         .route("/channels/{id}/read", post(reads::mark))
         .route("/reads", get(reads::list))
         .route("/dms", get(dms::list).post(dms::open))
