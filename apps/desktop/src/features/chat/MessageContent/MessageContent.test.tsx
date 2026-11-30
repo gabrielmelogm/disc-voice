@@ -37,6 +37,30 @@ describe("message text", () => {
     expect(parseMessage("2 * 3 * 4")).toEqual([{ kind: "text", text: "2 * 3 * 4" }]);
   });
 
+  it("understands headings, lists, quotes and rules", () => {
+    expect(parseMessage("# Título\n\nIntro **x**\n\n## Novidades\n\n- **a:** um\n- dois\n\n---\n> citado\nfim")).toEqual([
+      { kind: "heading", level: 1, children: [{ kind: "text", text: "Título" }] },
+      { kind: "text", text: "Intro " },
+      { kind: "bold", children: [{ kind: "text", text: "x" }] },
+      { kind: "heading", level: 2, children: [{ kind: "text", text: "Novidades" }] },
+      { kind: "list", ordered: false, start: 1, items: [
+        [{ kind: "bold", children: [{ kind: "text", text: "a:" }] }, { kind: "text", text: " um" }],
+        [{ kind: "text", text: "dois" }],
+      ] },
+      { kind: "rule" },
+      { kind: "quote", children: [{ kind: "text", text: "citado" }] },
+      { kind: "text", text: "fim" },
+    ]);
+    expect(parseMessage("3. três\n4. quatro")).toEqual([
+      { kind: "list", ordered: true, start: 3, items: [[{ kind: "text", text: "três" }], [{ kind: "text", text: "quatro" }]] },
+    ]);
+    // Without a space it is not a heading.
+    expect(parseMessage("#canal")).toEqual([{ kind: "text", text: "#canal" }]);
+    render(<MessageText text={"## Melhorias\n- item"} />);
+    expect(screen.getByRole("heading", { level: 2, name: "Melhorias" })).toBeTruthy();
+    expect(screen.getByRole("listitem").textContent).toBe("item");
+  });
+
   it("opens links outside the app", async () => {
     const popup = vi.spyOn(window, "open").mockReturnValue(null);
     render(<MessageText text="olha **isso** https://exemplo.com" />);
