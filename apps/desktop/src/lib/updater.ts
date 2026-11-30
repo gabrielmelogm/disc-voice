@@ -29,6 +29,9 @@ export const UPDATE_CHANNELS: { value: UpdateChannel; label: string; hint: strin
   { value: "alpha", label: "Alpha", hint: "Tudo primeiro, pode ter falhas" },
 ];
 
+/** The channel used until the user picks one. */
+export const DEFAULT_UPDATE_CHANNEL: UpdateChannel = "beta";
+
 export type UpdateStatus = "idle" | "available" | "downloading" | "installing" | "error";
 
 export interface UpdateState {
@@ -100,13 +103,6 @@ export function compareVersions(a: string, b: string) {
   return 0;
 }
 
-/** The channel of a version: "0.1.0-alpha.3" is alpha, "1.0.0" stable. */
-export function channelOf(version: string): UpdateChannel {
-  const pre = version.split("+")[0]!.split("-").slice(1).join("-").toLowerCase();
-  if (!pre) return "stable";
-  return pre.startsWith("alpha") ? "alpha" : "beta";
-}
-
 function savedChannel(): UpdateChannel | null {
   try {
     const value = (JSON.parse(localStorage.getItem(KEY) || "{}") as { channel?: unknown }).channel;
@@ -117,9 +113,9 @@ function savedChannel(): UpdateChannel | null {
 let channelValue = savedChannel();
 const channelListeners = new Set<() => void>();
 
-/** The chosen channel; until the user picks one, the channel of the installed version. */
-export function updateChannel(version: string) {
-  return channelValue ?? channelOf(version);
+/** The chosen channel; until the user picks one, beta. */
+export function updateChannel() {
+  return channelValue ?? DEFAULT_UPDATE_CHANNEL;
 }
 
 export function setUpdateChannel(channel: UpdateChannel) {
@@ -129,12 +125,11 @@ export function setUpdateChannel(channel: UpdateChannel) {
 }
 
 export function useUpdateChannel() {
-  const version = useAppVersion();
   const chosen = useSyncExternalStore(
     listener => { channelListeners.add(listener); return () => { channelListeners.delete(listener); }; },
     () => channelValue,
   );
-  return [chosen ?? (version ? channelOf(version) : "stable"), setUpdateChannel] as const;
+  return [chosen ?? DEFAULT_UPDATE_CHANNEL, setUpdateChannel] as const;
 }
 
 export function useAppVersion() {
@@ -184,7 +179,7 @@ async function look() {
   // The user is already updating: keep what they see.
   if (state.status === "downloading" || state.status === "installing") return;
   const current = await getVersion();
-  const channel = updateChannel(current);
+  const channel = updateChannel();
   let latest: Latest | null = null;
   try {
     const response = await fetch(`${SITE_URL}/api/update/latest?channel=${channel}`, { cache: "no-store" });
@@ -232,8 +227,7 @@ export async function installUpdate(beforeInstall: () => void | Promise<void> = 
   if (state.manual) return downloadByHand();
   set({ status: "downloading", downloaded: 0, total: null, error: "" });
   try {
-    const current = await getVersion();
-    const update = await check({ headers: { "X-Update-Channel": updateChannel(current) }, timeout: 30_000 });
+    const update = await check({ headers: { "X-Update-Channel": updateChannel() }, timeout: 30_000 });
     if (!update) {
       // Withdrawn after the notice.
       set({ ...initial, checkedAt: Date.now() });
@@ -261,7 +255,7 @@ async function downloadByHand() {
   try {
     const platform = await updaterPlatform();
     if (!platform) return false;
-    await openExternal(downloadUrl(platform, updateChannel(await getVersion())));
+    await openExternal(downloadUrl(platform, updateChannel()));
     set({ status: "available", error: "" });
     return true;
   } catch (error) {
@@ -274,7 +268,7 @@ async function downloadByHand() {
 /** Reacts to the API's announcement: a version on the user's channel. */
 async function announced(version: string, channels: string[]) {
   const current = await getVersion().catch(() => null);
-  if (!current || !channels.includes(updateChannel(current)) || compareVersions(version, current) <= 0) return;
+  if (!current || !channels.includes(updateChannel()) || compareVersions(version, current) <= 0) return;
   if (state.version && compareVersions(version, state.version) <= 0) return;
   // Every open app hears it at once; spread the requests to the website.
   setTimeout(() => void lookForUpdates(), Math.random() * ANNOUNCEMENT_JITTER);

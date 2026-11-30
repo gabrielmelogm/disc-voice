@@ -22,7 +22,7 @@ type Event = { event: "Started"; data: { contentLength?: number } } | { event: "
 
 function fakeUpdate(options: { fail?: Error } = {}) {
   return {
-    version: "0.1.0-alpha.4",
+    version: "0.1.0-beta.1",
     body: "Novidades",
     download: vi.fn(async (onEvent: (event: Event) => void) => {
       if (options.fail) throw options.fail;
@@ -41,7 +41,7 @@ function site(body: unknown, status = 200) {
   return fetch;
 }
 
-const latest = { version: "0.1.0-alpha.4", notes: "Novidades", pub_date: "2026-11-27T12:00:00Z", platforms: ["windows-x86_64", "linux-x86_64"] };
+const latest = { version: "0.1.0-beta.1", notes: "Novidades", pub_date: "2026-11-27T12:00:00Z", platforms: ["windows-x86_64", "linux-x86_64"] };
 
 async function load() {
   vi.resetModules();
@@ -72,21 +72,19 @@ describe("updater", () => {
     expect(compareVersions("1.10.0", "1.9.9")).toBe(1);
   });
 
-  it("follows the installed version's channel until the user picks one", async () => {
+  it("uses beta until the user picks a channel, then remembers the choice", async () => {
     const updater = await load();
-    expect(updater.channelOf("0.1.0-alpha.3")).toBe("alpha");
-    expect(updater.channelOf("0.2.0-rc.1")).toBe("beta");
-    expect(updater.channelOf("1.0.0")).toBe("stable");
-    updater.setUpdateChannel("beta");
-    expect((await load()).updateChannel("1.0.0")).toBe("beta");
+    expect(updater.updateChannel()).toBe("beta");
+    updater.setUpdateChannel("alpha");
+    expect((await load()).updateChannel()).toBe("alpha");
   });
 
   it("shows a newer version without downloading or signing anything", async () => {
     const fetch = site(latest);
     const updater = await load();
     await updater.lookForUpdates();
-    expect(fetch).toHaveBeenCalledWith(`${updater.SITE_URL}/api/update/latest?channel=alpha`, expect.anything());
-    expect(updater.updateState()).toMatchObject({ status: "available", version: "0.1.0-alpha.4", notes: "Novidades" });
+    expect(fetch).toHaveBeenCalledWith(`${updater.SITE_URL}/api/update/latest?channel=beta`, expect.anything());
+    expect(updater.updateState()).toMatchObject({ status: "available", version: "0.1.0-beta.1", notes: "Novidades" });
     // The signed link only comes from check(), on the user's click.
     expect(mocks.check).not.toHaveBeenCalled();
   });
@@ -126,7 +124,7 @@ describe("updater", () => {
     const order: string[] = [];
     update.install.mockImplementation(async () => { order.push("install"); });
     expect(await updater.installUpdate(() => { order.push("leave call"); })).toBe(true);
-    expect(mocks.check).toHaveBeenCalledWith(expect.objectContaining({ headers: { "X-Update-Channel": "alpha" } }));
+    expect(mocks.check).toHaveBeenCalledWith(expect.objectContaining({ headers: { "X-Update-Channel": "beta" } }));
     expect(update.download).toHaveBeenCalledOnce();
     expect(order).toEqual(["leave call", "install"]);
     expect(mocks.relaunch).toHaveBeenCalledOnce();
@@ -138,11 +136,11 @@ describe("updater", () => {
     site({ ...latest, platforms: [...latest.platforms, "linux-x86_64-flatpak"] });
     const updater = await load();
     await updater.lookForUpdates();
-    expect(updater.updateState()).toMatchObject({ status: "available", version: "0.1.0-alpha.4", manual: true });
+    expect(updater.updateState()).toMatchObject({ status: "available", version: "0.1.0-beta.1", manual: true });
 
     const leave = vi.fn();
     expect(await updater.installUpdate(leave)).toBe(true);
-    expect(mocks.openExternal).toHaveBeenCalledWith(`${updater.SITE_URL}/api/update/download/linux-x86_64-flatpak?channel=alpha`);
+    expect(mocks.openExternal).toHaveBeenCalledWith(`${updater.SITE_URL}/api/update/download/linux-x86_64-flatpak?channel=beta`);
     expect(mocks.check).not.toHaveBeenCalled();
     expect(mocks.relaunch).not.toHaveBeenCalled();
     expect(leave).not.toHaveBeenCalled();
@@ -192,7 +190,7 @@ describe("updater", () => {
       await vi.advanceTimersByTimeAsync(updater.ANNOUNCEMENT_JITTER);
       expect(fetch).not.toHaveBeenCalled();
 
-      handlers.forEach(handler => handler({ type: "app.update", version: "0.1.0-alpha.4", channels: ["alpha"] }));
+      handlers.forEach(handler => handler({ type: "app.update", version: "0.1.0-beta.1", channels: ["beta"] }));
       await vi.advanceTimersByTimeAsync(updater.ANNOUNCEMENT_JITTER);
       expect(fetch).toHaveBeenCalledOnce();
       expect(updater.updateState().status).toBe("available");
