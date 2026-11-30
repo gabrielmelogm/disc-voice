@@ -17,7 +17,7 @@ pub(crate) struct DiscordAuthor {
     pub bot: bool,
 }
 
-/// Disc Voice ids for Discord-only authors: stable, and never a real user id.
+/// noxxie ids for Discord-only authors: stable, and never a real user id.
 const DISCORD_AUTHOR_PREFIX: u64 = 0xd15c_0000_0000_0000;
 
 impl DiscordAuthor {
@@ -337,7 +337,7 @@ async fn view_one(db: &DatabaseConnection, m: message::Model) -> ApiResult<Messa
 }
 
 /// Authors of a page of messages. A Discord author whose account is linked
-/// to a Disc Voice user shows as that user.
+/// to a noxxie user shows as that user.
 #[derive(Default)]
 pub(crate) struct Authors {
     users: HashMap<Uuid, UserView>,

@@ -1,4 +1,4 @@
-import { PERMISSIONS, type Permission, type Role, type ServerMember } from "@disc-voice/shared";
+import { PERMISSIONS, type Permission, type Role, type ServerMember } from "@noxxie/shared";
 
 /** The toggles of a role, in the order shown, with what each one allows. */
 export const PERMISSION_OPTIONS: { id: Permission; label: string; description: string }[] = [

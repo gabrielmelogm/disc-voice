@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { LinkIcon, LoaderCircle } from "lucide-react";
-import type { Invite, Server, User } from "@disc-voice/shared";
+import type { Invite, Server, User } from "@noxxie/shared";
 import { api, message, parseInvite } from "@/lib/api";
 import { Avatar, BrandMark } from "@/shared/ui";
 import styles from "./InvitePage.module.css";
@@ -51,7 +51,7 @@ export function InvitePage({ code, user, onJoined, onDismiss, onSwitchAccount }:
         <span className={styles.inviteBroken}><LinkIcon size={28} /></span>
         <h1 id="invite-title">Esse convite não vale mais</h1>
         <p className="lede">{invalid || "O link expirou ou é inválido."} Peça um novo para quem te convidou.</p>
-        <button className="button primary full large" onClick={onDismiss}>Ir para o Disc Voice</button>
+        <button className="button primary full large" onClick={onDismiss}>Ir para o noxxie</button>
       </>}
     </section>
   </main>;

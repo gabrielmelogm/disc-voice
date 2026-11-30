@@ -1,5 +1,5 @@
 [package]
-name = "disc-voice-desktop"
+name = "noxxie"
 version = "0.1.0-beta.2"
 description = "Comunidades, servidores e dispositivos de voz e vídeo para Windows e Linux"
 edition = "2021"

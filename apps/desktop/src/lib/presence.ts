@@ -1,4 +1,4 @@
-import type { ChosenStatus, PresenceStatus } from "@disc-voice/shared";
+import type { ChosenStatus, PresenceStatus } from "@noxxie/shared";
 
 export const STATUS_LABELS: Record<PresenceStatus, string> = {
   online: "Online",

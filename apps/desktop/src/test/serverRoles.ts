@@ -1,4 +1,4 @@
-import type { Role, ServerMember } from "@disc-voice/shared";
+import type { Role, ServerMember } from "@noxxie/shared";
 import { accessOf, rolesOf, type Access, type MemberBadge } from "@/lib/roles";
 import type { ServerRoles } from "@/features/servers/ServerRoles";
 

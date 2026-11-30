@@ -33,11 +33,11 @@ if ($LASTEXITCODE -ne 0) { throw 'Could not read the release.' }
 $notes = ((($body -join "`n") -split [regex]::Escape('<!-- downloads -->'))[0]).Trim()
 
 $platforms = [ordered]@{
-  'windows-x86_64' = [ordered]@{ key = "releases/$env:TAG/DiscVoice-Setup.exe"; signature = (Get-Content $env:INSTALLER_SIG -Raw).Trim() }
-  'linux-x86_64' = [ordered]@{ key = "releases/$env:TAG/DiscVoice_x86_64.AppImage"; signature = (Get-Content $env:APPIMAGE_SIG -Raw).Trim() }
+  'windows-x86_64' = [ordered]@{ key = "releases/$env:TAG/noxxie-Setup.exe"; signature = (Get-Content $env:INSTALLER_SIG -Raw).Trim() }
+  'linux-x86_64' = [ordered]@{ key = "releases/$env:TAG/noxxie_x86_64.AppImage"; signature = (Get-Content $env:APPIMAGE_SIG -Raw).Trim() }
   # No signature: the Flatpak does not update itself. The app tells of the
   # version and the website's /api/update/download/ signs a link to this file.
-  'linux-x86_64-flatpak' = [ordered]@{ key = "releases/$env:TAG/DiscVoice_x86_64.flatpak" }
+  'linux-x86_64-flatpak' = [ordered]@{ key = "releases/$env:TAG/noxxie_x86_64.flatpak" }
 }
 
 $published = @()

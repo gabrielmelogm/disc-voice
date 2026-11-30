@@ -185,7 +185,7 @@ mod appimage {
             assert_eq!(
                 changes(&[
                     ("GTK_THEME", "Adwaita:dark"),
-                    ("APPIMAGE", "/home/me/DiscVoice.AppImage"),
+                    ("APPIMAGE", "/home/me/noxxie.AppImage"),
                     ("HOME", "/home/me"),
                     ("OTHER", "/tmp/.mount_Disc1234/usr/lib"),
                 ]),

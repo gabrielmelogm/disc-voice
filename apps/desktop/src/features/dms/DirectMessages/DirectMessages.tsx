@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Clock, MessageCircle, Plus, RefreshCw, Search, UserCheck, UserPlus, Users, X } from "lucide-react";
-import type { DirectConversation, Friendship, PresenceStatus, ReadState, User, UserProfile } from "@disc-voice/shared";
+import type { DirectConversation, Friendship, PresenceStatus, ReadState, User, UserProfile } from "@noxxie/shared";
 import { api, message } from "@/lib/api";
 import { mentionText } from "@/lib/mentions";
 import type { Realtime } from "@/lib/realtime";

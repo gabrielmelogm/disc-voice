@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { ServerMember } from "@disc-voice/shared";
+import type { ServerMember } from "@noxxie/shared";
 import { api, message } from "@/lib/api";
 import type { Realtime } from "@/lib/realtime";
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { AuthSession, Server, User } from "@disc-voice/shared";
+import type { AuthSession, Server, User } from "@noxxie/shared";
 import { AuthScreen } from "./features/auth/AuthScreen";
 import { InvitePage } from "./features/auth/InvitePage";
 import { ServerWorkspace } from "./features/workspace/ServerWorkspace";
@@ -37,8 +37,8 @@ export function App() {
       setUser(null); setLoading(false);
       setNotice("Sua sessão expirou. Entre novamente para continuar.");
     };
-    window.addEventListener("discvoice:session-expired", expired);
-    return () => window.removeEventListener("discvoice:session-expired", expired);
+    window.addEventListener("noxxie:session-expired", expired);
+    return () => window.removeEventListener("noxxie:session-expired", expired);
   }, []);
 
   useEffect(() => {
@@ -76,7 +76,7 @@ export function App() {
   }
 
   if (completing) return <main className="session-status" role="status">{completing === "discord" ? "Entrando com Discord…" : "Entrando com Google…"}</main>;
-  if (loading) return <main className="session-status" role="status">Conectando ao Disc Voice…</main>;
+  if (loading) return <main className="session-status" role="status">Conectando ao noxxie…</main>;
   if (error && !user) return <main className="session-status"><p role="alert">{error}</p><button className="button primary" onClick={() => setRetry(n => n + 1)}>Tentar novamente</button><button className="link-button" onClick={() => { sessionToken.clear(); setError(""); }}>Voltar ao login</button></main>;
   if (!user) return <AuthScreen onAuthenticated={authenticated} hasInvite={!!inviteCode} notice={notice} />;
   if (inviteCode) return <InvitePage code={inviteCode} user={user} onJoined={closeInvite} onDismiss={() => closeInvite(null)} onSwitchAccount={() => {

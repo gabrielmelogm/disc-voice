@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+  <!-- noxxie "Encontro": two code chevrons that meet in the middle to form the "x". For dark backgrounds. -->
+  <polyline points="22,22 50,50 22,78" stroke="#FFFFFF" />
+  <polyline points="78,22 50,50 78,78" stroke="#D4F542" />
+</svg>

@@ -22,7 +22,7 @@ function mockApi(handler: Handler) {
 
 /** The browser build coming back from Google to the callback route. */
 function returnFromGoogle(query = "code=google-code&state=flow-state") {
-  sessionStorage.setItem("discvoice.google", JSON.stringify({ state: "flow-state", verifier: "flow-verifier" }));
+  sessionStorage.setItem("noxxie.google", JSON.stringify({ state: "flow-state", verifier: "flow-verifier" }));
   window.history.replaceState(null, "", `/auth/google/callback?${query}`);
 }
 
@@ -97,7 +97,7 @@ describe("accounts and communities", () => {
     await user.click(await screen.findByRole("button", { name: "Criar meu servidor" }));
     // The code is used once and removed from the address bar.
     expect(window.location.pathname).toBe("/");
-    expect(sessionStorage.getItem("discvoice.google")).toBeNull();
+    expect(sessionStorage.getItem("noxxie.google")).toBeNull();
     expect(sessionToken.get()).toBe("session-token");
     let dialog = screen.getByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: /Criar do zero/ }));
@@ -138,7 +138,7 @@ describe("accounts and communities", () => {
     await user.click(accept);
     expect(await screen.findByRole("heading", { name: "Bem-vindo a Amigos" })).toBeVisible();
     expect(window.location.search).toBe("");
-    expect(sessionStorage.getItem("discvoice.invite")).toBeNull();
+    expect(sessionStorage.getItem("noxxie.invite")).toBeNull();
   });
 
   it("explains when Google Sign-In is not configured and lets the user retry", async () => {
@@ -194,7 +194,7 @@ describe("accounts and communities", () => {
 
   it("signs in with Discord, asks about the profile and imports a Discord server", async () => {
     const user = userEvent.setup();
-    sessionStorage.setItem("discvoice.discord", "discord-flow-state");
+    sessionStorage.setItem("noxxie.discord", "discord-flow-state");
     window.history.replaceState(null, "", "/auth/discord/callback?state=discord-flow-state&ticket=the-ticket");
     const imported = { id: "server-9", name: "Comunidade", ownerId: account.id, icon: "https://cdn.discordapp.com/icons/700/abc.png" };
     const consent = vi.fn();
@@ -240,7 +240,7 @@ describe("accounts and communities", () => {
   });
 
   it("keeps the session after the app is closed, carrying over the old sessionStorage one", async () => {
-    sessionStorage.setItem("discvoice.session", "session-token");
+    sessionStorage.setItem("noxxie.session", "session-token");
     mockApi(path => {
       if (path.endsWith("/me")) return { body: account };
       if (path.endsWith("/servers")) return { body: [] };
@@ -248,8 +248,8 @@ describe("accounts and communities", () => {
     });
     const { unmount } = render(<App />);
     expect(await screen.findByRole("button", { name: "Sua conta e configurações" })).toBeVisible();
-    expect(localStorage.getItem("discvoice.session")).toBe("session-token");
-    expect(sessionStorage.getItem("discvoice.session")).toBeNull();
+    expect(localStorage.getItem("noxxie.session")).toBe("session-token");
+    expect(sessionStorage.getItem("noxxie.session")).toBeNull();
     // Reopening the app (a fresh session storage) still finds the session.
     unmount();
     sessionStorage.clear();

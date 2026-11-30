@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, ExternalLink, Import, LoaderCircle } from "lucide-react";
-import type { DiscordGuildOption, Server } from "@disc-voice/shared";
+import type { DiscordGuildOption, Server } from "@noxxie/shared";
 import { api, message } from "@/lib/api";
 import { openExternal } from "@/lib/external";
 import type { Realtime } from "@/lib/realtime";
@@ -17,7 +17,7 @@ type Progress =
 const channelCount = (n: number) => `${n} ${n === 1 ? "canal" : "canais"}`;
 
 /**
- * The Discord servers the user manages. Importing one creates a Disc Voice
+ * The Discord servers the user manages. Importing one creates a noxxie
  * server with its name and icon, then its text and voice channels (after
  * adding the bot to it when it isn't there yet).
  */
@@ -91,7 +91,7 @@ export function DiscordGuildPicker({ realtime, onServer, onOpen }: {
           : state?.stage === "done" ? state.text
           : guild.importedServerId ? "Já importado"
           : guild.botInstalled ? "Nome, ícone e canais vêm na hora"
-          : "O bot do Disc Voice será adicionado para ler os canais";
+          : "O bot do noxxie será adicionado para ler os canais";
         return <li key={guild.id}>
           <Avatar name={guild.name} src={guild.icon} size="md" square />
           <span className={styles.guildOptionName}><strong>{guild.name}</strong><small role={state ? "status" : undefined}>{hint}</small></span>

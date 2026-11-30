@@ -1,4 +1,4 @@
-import type { AuthSession, GoogleLogin } from "@disc-voice/shared";
+import type { AuthSession, GoogleLogin } from "@noxxie/shared";
 import { api } from "./api";
 import { challenge, native, random, signInThroughBrowser } from "./loopback";
 
@@ -10,7 +10,7 @@ import { challenge, native, random, signInThroughBrowser } from "./loopback";
 
 export const CALLBACK_PATH = "/auth/google/callback";
 const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
-const FLOW_KEY = "discvoice.google";
+const FLOW_KEY = "noxxie.google";
 
 async function authUrl(clientId: string, redirectUri: string, state: string, verifier: string) {
   const url = new URL(AUTH_URL);

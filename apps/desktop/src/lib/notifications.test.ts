@@ -40,7 +40,7 @@ describe("notifications", () => {
   });
 
   it("ignores a corrupt saved value", async () => {
-    localStorage.setItem("discvoice.notifications", "{nope");
+    localStorage.setItem("noxxie.notifications", "{nope");
     const { notificationPrefs } = await load();
     expect(notificationPrefs().messageSounds).toBe(true);
   });
@@ -105,7 +105,7 @@ describe("notifications", () => {
     vi.stubGlobal("Audio", Audio);
     tauri.isTauri.mockReturnValue(true);
     tauri.invoke.mockImplementation(async (command: unknown) => command === "sound_native" ? true : undefined);
-    localStorage.setItem("discvoice.voice.output", "alsa_output.usb");
+    localStorage.setItem("noxxie.voice.output", "alsa_output.usb");
     const { playMicSound, playNotificationSound } = await load();
     playMicSound();
     playMicSound();
@@ -139,7 +139,7 @@ describe("notifications", () => {
     await notifications.showDesktopNotification("Gabriel Melo em #main", "Oi", "Gabriel Melo");
     expect(context.fillText).toHaveBeenCalledWith("GM", 64, expect.any(Number));
     expect(tauri.invoke).toHaveBeenCalledWith("show_notification", {
-      title: "Gabriel Melo em #main", body: "Oi", avatar: { key: "47-4d-6410c9", png: [137, 80, 78, 71] },
+      title: "Gabriel Melo em #main", body: "Oi", avatar: { key: "47-4d-d4f542", png: [137, 80, 78, 71] },
     });
   });
 

@@ -6,9 +6,10 @@ import { openExternal } from "./external";
 
 const TIMEOUT_MS = 5 * 60_000;
 
-const DONE_PAGE = `<!doctype html><meta charset="utf-8"><title>Disc Voice</title>
-<body style="font-family:system-ui,sans-serif;display:grid;place-items:center;height:100vh;margin:0">
-<p>Login concluído. Você já pode fechar esta aba e voltar ao Disc Voice.</p></body>`;
+const DONE_PAGE = `<!doctype html><meta charset="utf-8"><title>noxxie</title>
+<body style="font-family:system-ui,sans-serif;display:grid;place-items:center;align-content:center;gap:12px;height:100vh;margin:0">
+<svg width="40" height="40" viewBox="0 0 100 100" fill="none" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" aria-label="noxxie"><polyline points="22,22 50,50 22,78" stroke="#1b1b1b"/><polyline points="78,22 50,50 78,78" stroke="#4d5e0a"/></svg>
+<p>Login concluído. Você já pode fechar esta aba e voltar ao noxxie.</p></body>`;
 
 export const native = () => "__TAURI_INTERNALS__" in window;
 

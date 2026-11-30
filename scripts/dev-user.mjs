@@ -45,4 +45,4 @@ if (result.error || result.status !== 0) {
 const id = result.stdout.trim().split("\n").at(-1);
 console.log(`Usuário ${name} <${email}> (${id}) com sessão válida por 30 dias.`);
 console.log("\nCole no console do DevTools do app web (http://127.0.0.1:1420):\n");
-console.log(`localStorage.setItem("discvoice.session", "${token}"); location.reload();`);
+console.log(`localStorage.setItem("noxxie.session", "${token}"); location.reload();`);

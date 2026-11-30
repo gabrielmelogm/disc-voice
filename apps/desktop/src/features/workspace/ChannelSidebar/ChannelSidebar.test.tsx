@@ -1,7 +1,7 @@
 import { render, screen, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { Channel } from "@disc-voice/shared";
+import type { Channel } from "@noxxie/shared";
 import type { VoiceState } from "@/lib/voice";
 import { ChannelSidebar } from "./ChannelSidebar";
 

@@ -176,7 +176,7 @@ async fn accounts_invites_channels_and_authorization() {
     let app = router(
         AppState::new(
             db.clone(),
-            "https://discvoice.example".into(),
+            "https://noxxie.example".into(),
             fake_google().await,
         ),
         vec![],
@@ -271,7 +271,7 @@ async fn accounts_invites_channels_and_authorization() {
     let (status, login) = google(
         &app,
         &google_code(&sub, &email, "Novo Nome", true),
-        "https://discvoice.example/auth/google/callback",
+        "https://noxxie.example/auth/google/callback",
         "web",
     )
     .await;
@@ -334,7 +334,7 @@ async fn accounts_invites_channels_and_authorization() {
     let code = created["code"].as_str().unwrap();
     assert_eq!(
         created["url"],
-        format!("https://discvoice.example/?invite={code}")
+        format!("https://noxxie.example/?invite={code}")
     );
     let channels_path = format!("/servers/{server_id}/channels");
     let invite_path = format!("/invites/{code}");
@@ -973,7 +973,7 @@ struct FakeDiscord {
 }
 
 const BOT: &str = "Bot test-bot-token";
-const CALLBACK: &str = "https://discvoice.example/api/discord/callback";
+const CALLBACK: &str = "https://noxxie.example/api/discord/callback";
 
 /// Bytes of the fake attachment served by [`fake_discord`].
 const PICTURE: &[u8] = b"\x89PNG\r\n\x1a\nfake-picture-bytes";
@@ -1074,7 +1074,7 @@ async fn fake_discord(fake: FakeDiscord) -> disc_api::discord::DiscordConfig {
         if bot(&headers) {
             return (
                 StatusCode::OK,
-                Json(json!({ "id": "999", "username": "discvoice" })),
+                Json(json!({ "id": "999", "username": "noxxie" })),
             );
         }
         let auth = headers
@@ -1415,11 +1415,11 @@ async fn discord_import_and_activity() {
     }
     let state = AppState::new(
         db.clone(),
-        "https://discvoice.example".into(),
+        "https://noxxie.example".into(),
         fake_google().await,
     )
     .with_discord(fake_discord(fake.clone()).await)
-    .with_uploads(std::env::temp_dir().join(format!("disc-voice-test-{}", Uuid::new_v4())));
+    .with_uploads(std::env::temp_dir().join(format!("noxxie-test-{}", Uuid::new_v4())));
     disc_api::discord::spawn_worker(&state);
     let app = router(state.clone(), vec![]);
     let (owner, owner_id) = register(&app, "Dona").await;
@@ -1784,7 +1784,7 @@ async fn discord_import_and_activity() {
     );
 
     // The import ran once: later Discord messages are not brought over, and
-    // the channel now takes messages sent in Disc Voice.
+    // the channel now takes messages sent in noxxie.
     {
         let mut stored = fake.messages.lock().unwrap();
         for id in 1250..1253 {
@@ -1808,7 +1808,7 @@ async fn discord_import_and_activity() {
         "POST",
         &messages,
         Some(&member),
-        Some(json!({ "clientId": Uuid::new_v4(), "content": "Agora pelo Disc Voice" })),
+        Some(json!({ "clientId": Uuid::new_v4(), "content": "Agora pelo noxxie" })),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{local}");
@@ -1836,7 +1836,7 @@ async fn discord_import_and_activity() {
     .await
     .1;
     assert_eq!(after["messages"][0]["content"], "Mensagem 1249");
-    assert_eq!(after["messages"][1]["content"], "Agora pelo Disc Voice");
+    assert_eq!(after["messages"][1]["content"], "Agora pelo noxxie");
 
     // Imported messages are searchable.
     let found = call(
@@ -1851,7 +1851,7 @@ async fn discord_import_and_activity() {
     assert_eq!(found["messages"][0]["channelId"], mirror.as_str());
     assert_eq!(found["messages"][0]["author"]["name"], "Pessoa 11");
 
-    // Linking a Discord account: imported messages show the Disc Voice user,
+    // Linking a Discord account: imported messages show the noxxie user,
     // and the Discord presence becomes the user's activity.
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let ws_url = format!("ws://{}/api/realtime", listener.local_addr().unwrap());
@@ -2035,7 +2035,7 @@ async fn discord_import_and_activity() {
         )
         .await
         .1["messages"][0]["content"],
-        "Agora pelo Disc Voice"
+        "Agora pelo noxxie"
     );
 
     owner_ws.close(None).await.unwrap();
@@ -2134,7 +2134,7 @@ async fn discord_login_consent_and_guild_import() {
     Migrator::up(&db, None).await.unwrap();
     let state = AppState::new(
         db.clone(),
-        "https://discvoice.example".into(),
+        "https://noxxie.example".into(),
         fake_google().await,
     )
     .with_discord(fake_discord(FakeDiscord::default()).await);
@@ -2563,7 +2563,7 @@ async fn renaming_and_deleting_channels() {
     let app = router(
         AppState::new(
             db.clone(),
-            "https://discvoice.example".into(),
+            "https://noxxie.example".into(),
             fake_google().await,
         ),
         vec![],
@@ -2730,7 +2730,7 @@ async fn profile_editing_and_global_search() {
     let app = router(
         AppState::new(
             db.clone(),
-            "https://discvoice.example".into(),
+            "https://noxxie.example".into(),
             fake_google().await,
         ),
         vec![],
@@ -3042,7 +3042,7 @@ async fn direct_messages_read_state_and_typing() {
     let app = router(
         AppState::new(
             db.clone(),
-            "https://discvoice.example".into(),
+            "https://noxxie.example".into(),
             fake_google().await,
         ),
         vec![],
@@ -3325,7 +3325,7 @@ async fn server_members_roles_and_presence() {
     let app = router(
         AppState::new(
             db.clone(),
-            "https://discvoice.example".into(),
+            "https://noxxie.example".into(),
             fake_google().await,
         ),
         vec![],
@@ -3750,7 +3750,7 @@ async fn friends_presence_and_profiles() {
     let app = router(
         AppState::new(
             db.clone(),
-            "https://discvoice.example".into(),
+            "https://noxxie.example".into(),
             fake_google().await,
         ),
         vec![],
@@ -4075,7 +4075,7 @@ async fn voice_config_uses_cloudflare_turn_and_falls_back() {
     let state = |api_url: String| {
         let db = db.clone();
         async move {
-            AppState::new(db, "https://discvoice.example".into(), fake_google().await)
+            AppState::new(db, "https://noxxie.example".into(), fake_google().await)
                 .with_cloudflare_turn(CloudflareTurnConfig {
                     key_id: "cf-key".into(),
                     api_token: "cf-token".into(),
@@ -4160,7 +4160,7 @@ async fn gifs_from_klipy_in_messages_and_profiles() {
     let state = |api_key: &str| {
         let (db, api_key, api_url) = (db.clone(), api_key.to_owned(), klipy.clone());
         async move {
-            AppState::new(db, "https://discvoice.example".into(), fake_google().await)
+            AppState::new(db, "https://noxxie.example".into(), fake_google().await)
                 .with_klipy(KlipyConfig { api_key, api_url })
         }
     };
@@ -4171,7 +4171,7 @@ async fn gifs_from_klipy_in_messages_and_profiles() {
     let plain = router(
         AppState::new(
             db.clone(),
-            "https://discvoice.example".into(),
+            "https://noxxie.example".into(),
             fake_google().await,
         ),
         vec![],
@@ -4386,10 +4386,10 @@ async fn file_uploads_quota_gallery_and_deletion() {
     let app = router(
         AppState::new(
             db.clone(),
-            "https://discvoice.example".into(),
+            "https://noxxie.example".into(),
             fake_google().await,
         )
-        .with_uploads(std::env::temp_dir().join(format!("disc-voice-test-{}", Uuid::new_v4()))),
+        .with_uploads(std::env::temp_dir().join(format!("noxxie-test-{}", Uuid::new_v4()))),
         vec![],
     );
     let (token, user_id) = register(&app, "Arquivos").await;
@@ -4628,7 +4628,7 @@ async fn reactions_mentions_edits_and_deletes() {
     let app = router(
         AppState::new(
             db.clone(),
-            "https://discvoice.example".into(),
+            "https://noxxie.example".into(),
             fake_google().await,
         ),
         vec![],
@@ -4899,7 +4899,7 @@ async fn pinned_messages() {
     let app = router(
         AppState::new(
             db.clone(),
-            "https://discvoice.example".into(),
+            "https://noxxie.example".into(),
             fake_google().await,
         ),
         vec![],
@@ -5165,10 +5165,10 @@ async fn moderation_bans_and_server_deletion() {
     let app = router(
         AppState::new(
             db.clone(),
-            "https://discvoice.example".into(),
+            "https://noxxie.example".into(),
             fake_google().await,
         )
-        .with_uploads(std::env::temp_dir().join(format!("disc-voice-test-{}", Uuid::new_v4()))),
+        .with_uploads(std::env::temp_dir().join(format!("noxxie-test-{}", Uuid::new_v4()))),
         vec![],
     );
     let (ana, ana_id) = register(&app, "Ana").await;

@@ -9,16 +9,25 @@ export const BUCKET = process.env.RELEASES_BUCKET || "disc-voice-files-481116707
 const REGION = process.env.RELEASES_REGION || "sa-east-1";
 const EXPIRES_IN = 300;
 /** Lists prereleases too (github.com/.../releases/latest skips them). */
-export const RELEASES_PAGE = "https://github.com/gabrielmelogm/disc-voice/releases";
+export const RELEASES_PAGE = "https://github.com/gabrielmelogm/noxxie/releases";
 
 /** The object names in releases/latest/, as the workflow uploads them. */
 export const DOWNLOADS = {
+  windows: "noxxie-Setup.exe",
+  appimage: "noxxie_x86_64.AppImage",
+  deb: "noxxie_amd64.deb",
+  rpm: "noxxie_x86_64.rpm",
+  flatpak: "noxxie_x86_64.flatpak",
+} as const;
+
+/** Names used before the rename to noxxie, served until a noxxie release is uploaded. */
+const LEGACY_DOWNLOADS: Record<keyof typeof DOWNLOADS, string> = {
   windows: "DiscVoice-Setup.exe",
   appimage: "DiscVoice_x86_64.AppImage",
   deb: "DiscVoice_amd64.deb",
   rpm: "DiscVoice_x86_64.rpm",
   flatpak: "DiscVoice_x86_64.flatpak",
-} as const;
+};
 
 export type Download = keyof typeof DOWNLOADS;
 
@@ -59,9 +68,13 @@ export async function redirectToDownload(download: Download): Promise<Response> 
     return redirect(RELEASES_PAGE);
   }
 
-  const name = DOWNLOADS[download];
-  const key = `releases/latest/${name}`;
-  if (!(await uploaded(key))) return redirect(RELEASES_PAGE);
+  let name: string = DOWNLOADS[download];
+  let key = `releases/latest/${name}`;
+  if (!(await uploaded(key))) {
+    name = LEGACY_DOWNLOADS[download];
+    key = `releases/latest/${name}`;
+    if (!(await uploaded(key))) return redirect(RELEASES_PAGE);
+  }
 
   const url = await getSignedUrl(
     s3Client,

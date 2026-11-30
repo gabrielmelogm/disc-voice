@@ -41,7 +41,7 @@ describe("Discord Rich Presence", () => {
     syncDiscordPresence(room);
     await Promise.resolve();
     expect(tauri.invoke).not.toHaveBeenCalled();
-    expect(JSON.parse(localStorage.getItem("discvoice.discordPresence")!)).toEqual({ showCall: false });
+    expect(JSON.parse(localStorage.getItem("noxxie.discordPresence")!)).toEqual({ showCall: false });
     setShowCallOnDiscord(true);
     await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("discord_presence", { clientId: "123", presence: room }));
 

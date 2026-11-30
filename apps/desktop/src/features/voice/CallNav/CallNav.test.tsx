@@ -1,7 +1,7 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { Channel, RealtimeEvent, Server, VoiceParticipant } from "@disc-voice/shared";
+import type { Channel, RealtimeEvent, Server, VoiceParticipant } from "@noxxie/shared";
 import { api } from "@/lib/api";
 import type { Realtime } from "@/lib/realtime";
 import type { Voice, VoiceState } from "@/lib/voice";

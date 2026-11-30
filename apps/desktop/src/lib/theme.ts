@@ -6,18 +6,18 @@ export type ThemeBase = "light" | "dark";
 
 /**
  * Color tokens of the design system that a theme may change. Keep the values
- * in sync with `:root` and `[data-theme="dark"]` in styles.css.
+ * in sync with `:root` and `[data-theme="dark"]` in styles/tokens.css.
  */
 const LIGHT = {
-  "brand": "#6410c9", "brand-hover": "#5209a8", "brand-text": "#6410c9", "brand-soft": "#f0e7fc", "on-brand": "#ffffff",
-  "surface": "#ffffff", "surface-sunken": "#f4f4f6", "surface-raised": "#ffffff",
-  "fill": "#e9e9e9", "fill-hover": "#dcdce0", "line": "#e9e9e9",
-  "ink": "#17141f", "ink-muted": "#4f4b5c", "ink-subtle": "#67637a",
-  "focus": "#6410c9",
-  "online": "#23a55a", "idle": "#b87a00", "offline": "#80788f", "speaking": "#23a55a",
+  "brand": "#d4f542", "brand-hover": "#c2e52e", "brand-text": "#4d5e0a", "brand-soft": "#eef8c8", "on-brand": "#1b1b1b",
+  "surface": "#ffffff", "surface-sunken": "#f5f5f4", "surface-raised": "#ffffff",
+  "fill": "#ededeb", "fill-hover": "#e2e2df", "line": "#e8e8e6",
+  "ink": "#17181a", "ink-muted": "#4a4c50", "ink-subtle": "#6b6e73",
+  "focus": "#4d5e0a",
+  "online": "#23a55a", "idle": "#b87a00", "offline": "#7e7f7a", "speaking": "#23a55a",
   "danger": "#d12a37", "danger-hover": "#b21f2b", "on-danger": "#ffffff", "danger-soft": "#fbe4e6", "danger-text": "#c11f2d",
   "success-soft": "#dff5e8", "success-text": "#157a3f", "warning-soft": "#fcf0d6", "warning-text": "#8a5a00",
-  "video-bg": "#15121c", "video-surface": "#221e2b", "on-video": "#ffffff", "on-video-muted": "#c9c4d4", "on-video-danger": "#ff7b82",
+  "video-bg": "#121212", "video-surface": "#1f1f1f", "on-video": "#ffffff", "on-video-muted": "#c4c4c0", "on-video-danger": "#ff7b82",
 };
 
 export type ThemeToken = keyof typeof LIGHT;
@@ -29,12 +29,12 @@ export const BASE_THEMES: Record<ThemeBase, ThemeColors> = {
   light: LIGHT,
   dark: {
     ...LIGHT,
-    "brand-hover": "#7424dc", "brand-text": "#b794f6", "brand-soft": "#2d1d4a",
-    "surface": "#1c1a22", "surface-sunken": "#16141b", "surface-raised": "#26232e",
-    "fill": "#2a2733", "fill-hover": "#353140", "line": "#2e2a38",
-    "ink": "#f2f0f7", "ink-muted": "#b3aec0", "ink-subtle": "#9a95aa",
-    "focus": "#b794f6",
-    "online": "#2dc56c", "idle": "#f0b232", "offline": "#8a859a", "speaking": "#2dc56c",
+    "brand-hover": "#e0fa6a", "brand-text": "#d4f542", "brand-soft": "#2e3315",
+    "surface": "#242424", "surface-sunken": "#1b1b1b", "surface-raised": "#2a2a2a",
+    "fill": "#2f2f2f", "fill-hover": "#383838", "line": "#303030",
+    "ink": "#f5f5f2", "ink-muted": "#b4b5b0", "ink-subtle": "#9a9c96",
+    "focus": "#d4f542",
+    "online": "#2dc56c", "idle": "#f0b232", "offline": "#8a8b86", "speaking": "#2dc56c",
     "danger-hover": "#e03a47", "danger-soft": "#3d1a20", "danger-text": "#ff8a8f",
     "success-soft": "#16301f", "success-text": "#5dd38e", "warning-soft": "#33270f", "warning-text": "#f0b232",
   },
@@ -177,7 +177,7 @@ export function parseTheme(source: string): CustomTheme {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new ThemeError('O campo "colors" deve ser um objeto com as cores do tema.');
   const colors: Partial<ThemeColors> = {};
   for (const [key, value] of Object.entries(raw)) {
-    if (!(THEME_TOKENS as string[]).includes(key)) throw new ThemeError(`Cor desconhecida: "${key}". Use os nomes de cor do Disc Voice.`);
+    if (!(THEME_TOKENS as string[]).includes(key)) throw new ThemeError(`Cor desconhecida: "${key}". Use os nomes de cor do noxxie.`);
     if (typeof value !== "string" || !HEX.test(value)) throw new ThemeError(`A cor "${key}" deve estar no formato #rrggbb ou #rgb.`);
     colors[key as ThemeToken] = value.toLowerCase();
   }
@@ -188,8 +188,8 @@ export function parseTheme(source: string): CustomTheme {
 
 // ---------- Storage and application ----------
 
-const KEY = "discvoice.appearance";
-const THEMES_KEY = "discvoice.themes";
+const KEY = "noxxie.appearance";
+const THEMES_KEY = "noxxie.themes";
 const MAX_THEMES = 30;
 const listeners = new Set<() => void>();
 

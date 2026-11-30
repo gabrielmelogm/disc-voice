@@ -118,7 +118,7 @@ async fn session(state: &AppState, discord: &Arc<Discord>, intents: u64) -> End 
         "d": {
             "token": discord.config.bot_token,
             "intents": intents,
-            "properties": { "os": std::env::consts::OS, "browser": "disc-voice", "device": "disc-voice" },
+            "properties": { "os": std::env::consts::OS, "browser": "noxxie", "device": "noxxie" },
         }
     });
     if sink
@@ -260,7 +260,7 @@ async fn resolve(discord: &Discord, discord_id: &str, presence: &Value) -> Optio
 }
 
 /// The activity shown for a Discord presence: the first game, stream, music
-/// or show, ignoring custom statuses and Disc Voice's own Rich Presence
+/// or show, ignoring custom statuses and noxxie's own Rich Presence
 /// (`own_app`). Offline users have none.
 #[cfg(test)]
 pub(super) fn activity(presence: &Value, own_app: &str) -> Option<Activity> {
@@ -429,12 +429,12 @@ mod tests {
     #[test]
     fn ignores_own_rich_presence() {
         let presence = json!({ "status": "online", "activities": [
-            { "type": 0, "name": "Disc Voice", "application_id": OWN, "details": "Em um canal de voz" },
+            { "type": 0, "name": "noxxie", "application_id": OWN, "details": "Em um canal de voz" },
             { "type": 2, "name": "Spotify" },
         ] });
         assert_eq!(activity(&presence, OWN).unwrap().name, "Spotify");
         let only_own = json!({ "status": "online", "activities": [
-            { "type": 0, "name": "Disc Voice", "application_id": OWN },
+            { "type": 0, "name": "noxxie", "application_id": OWN },
         ] });
         assert!(activity(&only_own, OWN).is_none());
     }

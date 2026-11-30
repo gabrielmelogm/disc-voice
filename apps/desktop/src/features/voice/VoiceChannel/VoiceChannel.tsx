@@ -3,7 +3,7 @@ import {
   Headphones, LoaderCircle, Maximize, MessageSquareText, MicOff, Minimize, MonitorUp, Signal, SignalHigh, SignalLow, SignalMedium,
   SignalZero, Video, Volume2, VolumeX, X, ZoomIn, ZoomOut, type LucideIcon,
 } from "lucide-react";
-import type { Channel, User, VoiceParticipant } from "@disc-voice/shared";
+import type { Channel, User, VoiceParticipant } from "@noxxie/shared";
 import type { Realtime } from "@/lib/realtime";
 import { DEFAULT_SCREEN_VOLUME, effectiveVolume, screenLabel, type ScreenFeed, type ScreenVolume, type VideoFeed, type Voice, type VoiceState } from "@/lib/voice";
 import { NativeFramePreview } from "@/features/voice/NativeFramePreview";

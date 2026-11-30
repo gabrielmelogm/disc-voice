@@ -1,4 +1,4 @@
-import type { Activity, ActivityKind } from "@disc-voice/shared";
+import type { Activity, ActivityKind } from "@noxxie/shared";
 
 const verbs: Record<ActivityKind, string> = {
   playing: "Jogando",

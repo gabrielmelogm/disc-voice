@@ -47,10 +47,10 @@ fn save_theme_template<R: tauri::Runtime>(
         .download_dir()
         .or_else(|_| paths.document_dir())
         .map_err(|_| "Não foi possível encontrar a pasta Downloads.".to_string())?;
-    let mut path = folder.join("tema-disc-voice.json");
+    let mut path = folder.join("tema-noxxie.json");
     let mut copy = 2;
     while path.exists() {
-        path = folder.join(format!("tema-disc-voice ({copy}).json"));
+        path = folder.join(format!("tema-noxxie ({copy}).json"));
         copy += 1;
     }
     std::fs::write(&path, contents)
@@ -301,5 +301,5 @@ pub fn run() {
             tray::set_tray_status,
         ])
         .run(tauri::generate_context!())
-        .expect("Não foi possível iniciar o Disc Voice");
+        .expect("Não foi possível iniciar o noxxie");
 }

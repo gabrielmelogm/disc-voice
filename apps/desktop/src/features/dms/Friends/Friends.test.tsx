@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { Friends, User, UserProfile } from "@disc-voice/shared";
+import type { Friends, User, UserProfile } from "@noxxie/shared";
 import type { FriendsState } from "@/hooks/useFriends";
 import { api } from "@/lib/api";
 import { DirectProfilePanel } from "@/features/dms/DirectMessages";

@@ -95,6 +95,22 @@ export function DiscordMark({ size = 18 }: { size?: number }) {
   </svg>;
 }
 
+export const APP_NAME = "noxxie";
+
+/** The noxxie "x": two code chevrons that meet in the middle. Follows the theme's ink and brand text colors. */
+export function NoxxieMark({ size = 24, className = "" }: { size?: number; className?: string }) {
+  return <svg className={`noxxie-mark ${className}`} width={size} height={size} viewBox="0 0 100 100" aria-hidden="true"
+    fill="none" strokeWidth={16} strokeLinecap="round" strokeLinejoin="round">
+    <polyline points="22,22 50,50 22,78" className="noxxie-mark-left" />
+    <polyline points="78,22 50,50 78,78" className="noxxie-mark-right" />
+  </svg>;
+}
+
+/** "noxxie" with the second x in the brand color. */
+export function Wordmark({ className = "" }: { className?: string }) {
+  return <span className={`wordmark ${className}`} aria-label={APP_NAME}><span aria-hidden="true">nox<span className="wordmark-accent">x</span>ie</span></span>;
+}
+
 export function BrandMark() {
-  return <span className="brand-lockup"><img src="/app-icon.png" alt="" width={36} height={36} /><span>Disc Voice</span></span>;
+  return <span className="brand-lockup"><NoxxieMark size={34} /><Wordmark /></span>;
 }

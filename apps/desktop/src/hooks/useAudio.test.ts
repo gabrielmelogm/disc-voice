@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { INITIAL_AUDIO_STATUS } from "@disc-voice/shared";
+import { INITIAL_AUDIO_STATUS } from "@noxxie/shared";
 import { nativeAudio } from "@/lib/audio";
 import { useAudio } from "./useAudio";
 

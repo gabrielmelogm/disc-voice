@@ -264,13 +264,14 @@ variable "region" {
 }
 
 # The repository uses GitHub's immutable OIDC subject (owner and repository IDs
-# included), so renaming the repository or owner does not grant access to a
-# look-alike. Read it with:
-#   gh api repos/gabrielmelogm/disc-voice/actions/oidc/customization/sub
+# included), so a look-alike repository never gets access. The name is part of
+# it too: renaming the repository (disc-voice → noxxie) changes the subject and
+# this default must follow. Read it with:
+#   gh api repos/gabrielmelogm/noxxie/actions/oidc/customization/sub
 variable "github_subject_prefix" {
   description = "OIDC `sub` prefix of the repository whose workflows may assume the roles"
   type        = string
-  default     = "repo:gabrielmelogm@73313748/disc-voice@1461930131"
+  default     = "repo:gabrielmelogm@73313748/noxxie@1461930131"
 }
 
 output "github_role_arn" {

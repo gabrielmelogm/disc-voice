@@ -1,5 +1,5 @@
 import { MoreHorizontal, MessageSquareText } from "lucide-react";
-import type { Channel, ChosenStatus, ServerMember, User, VoiceParticipant } from "@disc-voice/shared";
+import type { Channel, ChosenStatus, ServerMember, User, VoiceParticipant } from "@noxxie/shared";
 import type { VoiceState } from "@/lib/voice";
 import { peopleCount } from "@/lib/presence";
 import { PeoplePanel, type RoomPresence } from "@/features/servers/Members";

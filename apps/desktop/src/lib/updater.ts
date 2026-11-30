@@ -19,7 +19,7 @@ import type { Realtime } from "./realtime";
 // click opens a signed link to the new .flatpak in the browser; opening the
 // file updates the install in place (GNOME Software, Discover).
 
-export const SITE_URL = "https://get-discvoice.devgabrielmelo.shop";
+export const SITE_URL = "https://noxxie.io";
 
 export type UpdateChannel = "alpha" | "beta" | "stable";
 
@@ -49,7 +49,7 @@ export interface UpdateState {
   manual: boolean;
 }
 
-const KEY = "discvoice.updates";
+const KEY = "noxxie.updates";
 /** How often the app asks the website, for those who missed the announcement. */
 export const CHECK_INTERVAL = 4 * 60 * 60 * 1000;
 /** Lets the app settle (login, realtime) before the first look. */

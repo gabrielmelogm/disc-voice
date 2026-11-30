@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { Attachment, Gif, RealtimeEvent } from "@disc-voice/shared";
+import type { Attachment, Gif, RealtimeEvent } from "@noxxie/shared";
 import { api, ApiError } from "@/lib/api";
 import type { Realtime } from "@/lib/realtime";
 import { GifPicker } from "./GifPicker";

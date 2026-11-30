@@ -59,13 +59,13 @@ describe("tray", () => {
   });
 
   it("ignores a corrupt saved value", async () => {
-    localStorage.setItem("discvoice.window", "{nope");
+    localStorage.setItem("noxxie.window", "{nope");
     expect((await load()).windowPrefs()).toEqual({ closeToTray: true });
   });
 
   it("tells the app the saved choice on load and on change", async () => {
     tauri.isTauri.mockReturnValue(true);
-    localStorage.setItem("discvoice.window", JSON.stringify({ closeToTray: false }));
+    localStorage.setItem("noxxie.window", JSON.stringify({ closeToTray: false }));
     const tray = await load();
     await vi.waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("set_close_to_tray", { enabled: false }));
     tray.setWindowPrefs({ closeToTray: true });
@@ -114,7 +114,7 @@ describe("tray", () => {
   });
 
   it("ignores a corrupt recent list", async () => {
-    localStorage.setItem("discvoice.recentServers", "{nope");
+    localStorage.setItem("noxxie.recentServers", "{nope");
     const tray = await load();
     expect(tray.recentServers(servers("a"))).toEqual([]);
     tray.rememberServer("a");

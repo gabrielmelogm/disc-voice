@@ -11,7 +11,7 @@
 .menu-icon { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: var(--radius-full); background: var(--fill); color: var(--ink-muted); }
 
 .action-dialog { width: min(480px, calc(100vw - 32px)); padding: 24px; border: 0; border-radius: var(--radius-xl); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-md); }
-.action-dialog::backdrop { background: rgba(10, 8, 14, .5); }
+.action-dialog::backdrop { background: rgba(12, 12, 12, .5); }
 .action-dialog[open] { display: flex; flex-direction: column; gap: 16px; }
 .dialog-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .dialog-heading h2 { font-size: 22px; font-weight: 800; letter-spacing: -.01em; }

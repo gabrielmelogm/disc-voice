@@ -34,7 +34,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const APP_NAME: &str = "Disc Voice";
+const APP_NAME: &str = "noxxie";
 const UNAVAILABLE: &str = "Não foi possível capturar o áudio do computador: o servidor de áudio \
                            (PipeWire/PulseAudio) não está disponível. A tela será compartilhada sem áudio.";
 const SERVER_TIMEOUT: Duration = Duration::from_secs(3);

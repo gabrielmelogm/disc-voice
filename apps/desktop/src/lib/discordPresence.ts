@@ -4,7 +4,7 @@ import { api } from "./api";
 
 /**
  * Rich Presence: the desktop app tells the Discord client running on this
- * computer that the user is in a Disc Voice call ("Disc Voice · Em um canal de
+ * computer that the user is in a noxxie call ("noxxie · Em um canal de
  * voz"). Discord's web API can't set someone's presence, so it goes through
  * Discord's local socket (see `src-tauri/src/discord_rpc.rs`).
  */
@@ -15,7 +15,7 @@ export interface CallPresence {
   startedAt: number | null;
 }
 
-const KEY = "discvoice.discordPresence";
+const KEY = "noxxie.discordPresence";
 const listeners = new Set<() => void>();
 
 function readPref(): boolean {

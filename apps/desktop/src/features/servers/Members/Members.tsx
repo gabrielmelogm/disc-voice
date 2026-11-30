@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Ban, Search, Tags, X } from "lucide-react";
-import type { Activity, Channel, ChosenStatus, PresenceStatus, Server, ServerMember, User } from "@disc-voice/shared";
+import type { Activity, Channel, ChosenStatus, PresenceStatus, Server, ServerMember, User } from "@noxxie/shared";
 import { activityLabel } from "@/lib/activity";
 import { api, message } from "@/lib/api";
 import { isOnline, STATUS_LABELS } from "@/lib/presence";

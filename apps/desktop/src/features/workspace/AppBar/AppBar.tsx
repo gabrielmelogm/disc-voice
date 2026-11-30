@@ -3,7 +3,7 @@ import {
   Check, ChevronUp, Cloud, HeadphoneOff, Headphones, Home, LayoutGrid, LoaderCircle, LogIn, MessageCircle, Mic, MicOff, MonitorOff, MonitorUp,
   PhoneOff, Plus, Search, Settings2, Video, VideoOff,
 } from "lucide-react";
-import type { ChosenStatus, Server, User } from "@disc-voice/shared";
+import type { ChosenStatus, Server, User } from "@noxxie/shared";
 import { CHOSEN_STATUSES, STATUS_LABELS } from "@/lib/presence";
 import { CAMERA_QUALITIES, screenLabel, type CameraQuality, type Voice, type VoiceState } from "@/lib/voice";
 import { CallChip } from "@/features/voice/CallNav";

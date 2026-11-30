@@ -1,4 +1,4 @@
-# Disc Voice
+# noxxie
 Esse projeto é um fork não oficial do discord, o objetivo é criar servidores, conversar com amigos e compartilhar a tela.
 
 ## Estrutura

@@ -27,7 +27,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const APP_NAME: &str = "Disc Voice";
+const APP_NAME: &str = "noxxie";
 const UNAVAILABLE: &str = "Não foi possível conectar ao servidor de áudio (PipeWire/PulseAudio). \
                            Verifique se ele está em execução.";
 const NOT_RESPONDING: &str = "O servidor de áudio não respondeu. Tente novamente.";
@@ -385,7 +385,7 @@ impl Drop for PulseStream {
 /// touches real speakers or microphones:
 ///
 /// ```sh
-/// pactl load-module module-null-sink sink_name=disc_voice_test
+/// pactl load-module module-null-sink sink_name=noxxie_test
 /// cargo test -p disc-audio -- --ignored pulse
 /// pactl unload-module module-null-sink
 /// ```
@@ -395,7 +395,7 @@ mod tests {
     use crate::signal::{Playback, Recording};
     use std::sync::{atomic::AtomicU32, mpsc, Mutex};
 
-    const TEST_SINK: &str = "disc_voice_test";
+    const TEST_SINK: &str = "noxxie_test";
 
     fn test_sink(backend: &mut PulseBackend) -> PulseDevice {
         backend
@@ -403,12 +403,12 @@ mod tests {
             .unwrap()
             .into_iter()
             .find(|found| found.device.name == TEST_SINK)
-            .expect("load module-null-sink sink_name=disc_voice_test first")
+            .expect("load module-null-sink sink_name=noxxie_test first")
             .device
     }
 
     #[test]
-    #[ignore = "needs a PulseAudio/PipeWire server with the disc_voice_test null sink"]
+    #[ignore = "needs a PulseAudio/PipeWire server with the noxxie_test null sink"]
     fn pulse_loopback_through_null_sink() {
         let mut backend = PulseBackend::new().unwrap();
         let sink = test_sink(&mut backend);
@@ -486,7 +486,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "needs a PulseAudio/PipeWire server with the disc_voice_test null sink"]
+    #[ignore = "needs a PulseAudio/PipeWire server with the noxxie_test null sink"]
     fn pulse_stream_stops_promptly_on_drop() {
         let mut backend = PulseBackend::new().unwrap();
         let sink = test_sink(&mut backend);

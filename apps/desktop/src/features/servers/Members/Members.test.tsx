@@ -1,7 +1,7 @@
 import { act, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Channel, RealtimeCommand, RealtimeEvent, ServerMember, VoiceParticipant } from "@disc-voice/shared";
+import type { Channel, RealtimeCommand, RealtimeEvent, ServerMember, VoiceParticipant } from "@noxxie/shared";
 import { useMembers } from "@/hooks/useMembers";
 import { IDLE_AFTER_MS, usePresenceStatus } from "@/hooks/usePresenceStatus";
 import { api } from "@/lib/api";
@@ -184,7 +184,7 @@ describe("own status", () => {
     expect(live.sent).toEqual([{ type: "presence.set", status: "online" }]);
     act(() => result.current.choose("dnd"));
     expect(live.sent.at(-1)).toEqual({ type: "presence.set", status: "dnd" });
-    expect(localStorage.getItem("discvoice.status")).toBe("dnd");
+    expect(localStorage.getItem("noxxie.status")).toBe("dnd");
     // A new connection sends it again: the API keeps statuses in memory only.
     rerender({ revision: 2 });
     expect(live.sent.at(-1)).toEqual({ type: "presence.set", status: "dnd" });

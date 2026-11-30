@@ -1,6 +1,6 @@
 ---
 name: production-readiness
-description: Revisão de prontidão para produção do Disc Voice, somente leitura. Verifica HTTPS e headers de segurança (CSP, X-Frame-Options, HSTS), modo debug e erros verbosos, rotas de teste/admin/playground expostas, rate limiting e validação de entrada no servidor, e publica na PR um comentário com as configurações necessárias no painel de hospedagem e as mudanças de código. É acionada pela skill release logo depois de criar a PR de versão; também pode ser usada à mão com o número de uma PR.
+description: Revisão de prontidão para produção do noxxie, somente leitura. Verifica HTTPS e headers de segurança (CSP, X-Frame-Options, HSTS), modo debug e erros verbosos, rotas de teste/admin/playground expostas, rate limiting e validação de entrada no servidor, e publica na PR um comentário com as configurações necessárias no painel de hospedagem e as mudanças de código. É acionada pela skill release logo depois de criar a PR de versão; também pode ser usada à mão com o número de uma PR.
 argument-hint: "<número da PR>"
 ---
 

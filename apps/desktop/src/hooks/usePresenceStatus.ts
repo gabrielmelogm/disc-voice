@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import type { ChosenStatus } from "@disc-voice/shared";
+import type { ChosenStatus } from "@noxxie/shared";
 import type { Realtime } from "@/lib/realtime";
 
-const KEY = "discvoice.status";
+const KEY = "noxxie.status";
 /** Without keyboard or pointer use for this long, "online" shows as idle. */
 export const IDLE_AFTER_MS = 10 * 60_000;
 const ACTIVITY_EVENTS = ["pointerdown", "pointermove", "keydown", "wheel", "focus"] as const;

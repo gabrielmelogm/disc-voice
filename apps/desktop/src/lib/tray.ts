@@ -15,8 +15,8 @@ export interface TrayStatus {
   recent: { id: string; name: string }[];
 }
 
-const KEY = "discvoice.window";
-const RECENT_KEY = "discvoice.recentServers";
+const KEY = "noxxie.window";
+const RECENT_KEY = "noxxie.recentServers";
 export const MAX_RECENT = 5;
 const defaults: WindowPrefs = { closeToTray: true };
 const listeners = new Set<() => void>();

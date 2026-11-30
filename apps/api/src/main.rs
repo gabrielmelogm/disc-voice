@@ -123,7 +123,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         env::var("API_BIND").unwrap_or_else(|_| "127.0.0.1:3001".into()),
     )
     .await?;
-    tracing::info!(address = %listener.local_addr()?, "Disc Voice API iniciada");
+    tracing::info!(address = %listener.local_addr()?, "noxxie API iniciada");
     // The peer address tells the request limits whether to trust X-Forwarded-For.
     axum::serve(
         listener,

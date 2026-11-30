@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { ChatMessage } from "@disc-voice/shared";
+import type { ChatMessage } from "@noxxie/shared";
 import { api, message } from "@/lib/api";
 import type { Realtime } from "@/lib/realtime";
 

@@ -1,3 +1,5 @@
+// Renames the saved preferences before any module reads them.
+import "./lib/storageMigration";
 import React from "react";
 import ReactDOM from "react-dom/client";
 // The design system first: component sheets come after it and build on it.

@@ -304,7 +304,7 @@ mod tests {
     #[test]
     fn targets_our_webview_browser() {
         let list = [
-            entry(10, 1, "disc-voice-desktop.exe"),
+            entry(10, 1, "noxxie.exe"),
             entry(20, 5, "msedgewebview2.exe"), // another app's webview
             entry(30, 10, "conhost.exe"),
             entry(40, 10, "MsEdgeWebView2.exe"),
@@ -315,10 +315,7 @@ mod tests {
 
     #[test]
     fn without_a_webview_there_is_no_browser() {
-        let list = [
-            entry(10, 1, "disc-voice-desktop.exe"),
-            entry(30, 10, "conhost.exe"),
-        ];
+        let list = [entry(10, 1, "noxxie.exe"), entry(30, 10, "conhost.exe")];
         assert_eq!(webview_browser(10, &list), None);
     }
 

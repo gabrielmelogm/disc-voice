@@ -1,5 +1,5 @@
 {
-  "name": "@disc-voice/desktop",
+  "name": "@noxxie/desktop",
   "version": "0.1.0-beta.2",
   "private": true,
   "type": "module",
@@ -7,6 +7,7 @@
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
+    "icons": "node scripts/icons.mjs",
     "test": "vitest run",
     "tauri:dev": "node scripts/native-platform.mjs && tauri dev",
     "tauri:build": "node scripts/native-platform.mjs win32 && tauri build --bundles nsis",
@@ -15,7 +16,7 @@
     "tauri:build:linux:all": "node scripts/native-platform.mjs linux && tauri build --bundles appimage,deb,rpm"
   },
   "dependencies": {
-    "@disc-voice/shared": "*",
+    "@noxxie/shared": "*",
     "@fabianlars/tauri-plugin-oauth": "^2.1.0",
     "@tauri-apps/api": "^2.12.5",
     "@tauri-apps/plugin-notification": "^2.8.1",

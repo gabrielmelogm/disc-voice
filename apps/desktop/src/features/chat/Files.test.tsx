@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { CloudFile, RealtimeEvent } from "@disc-voice/shared";
+import type { CloudFile, RealtimeEvent } from "@noxxie/shared";
 import { clipboardFiles, TextChannel } from "./TextChannel";
 import { FilesDrawer } from "./FilesDrawer";
 import type { Realtime } from "@/lib/realtime";

@@ -1,5 +1,5 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import type { AudioAction, AudioDevices, AudioStatus } from "@disc-voice/shared";
+import type { AudioAction, AudioDevices, AudioStatus } from "@noxxie/shared";
 
 export const nativeAudio = {
   available: () => isTauri(),

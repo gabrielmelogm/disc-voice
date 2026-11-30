@@ -28,18 +28,18 @@ jobs:
       postgres:
         image: postgres:17-alpine
         env:
-          POSTGRES_USER: discvoice
-          POSTGRES_PASSWORD: discvoice_test
-          POSTGRES_DB: discvoice_test
+          POSTGRES_USER: noxxie
+          POSTGRES_PASSWORD: noxxie_test
+          POSTGRES_DB: noxxie_test
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U discvoice -d discvoice_test"
+          --health-cmd "pg_isready -U noxxie -d noxxie_test"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
     env:
-      TEST_DATABASE_URL: postgres://discvoice:discvoice_test@127.0.0.1:5432/discvoice_test
+      TEST_DATABASE_URL: postgres://noxxie:noxxie_test@127.0.0.1:5432/noxxie_test
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable

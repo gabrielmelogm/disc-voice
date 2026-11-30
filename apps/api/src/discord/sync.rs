@@ -4,7 +4,7 @@
 //! messages per request), so local ids follow Discord's order and every page
 //! is a resumable checkpoint. Media is copied to the API, since Discord's
 //! links expire. When a page comes back short the import is `done`: the
-//! channel then belongs to Disc Voice and Discord is not read again.
+//! channel then belongs to noxxie and Discord is not read again.
 use super::{Discord, DiscordError};
 use crate::{
     entities::discord_import,

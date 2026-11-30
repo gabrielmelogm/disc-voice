@@ -21,7 +21,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, Window};
 
 const TRAY_ID: &str = "main";
 const ICON: &[u8] = include_bytes!("../icons/32x32.png");
-const APP_NAME: &str = "Disc Voice";
+const APP_NAME: &str = "noxxie";
 const MAX_RECENT: usize = 5;
 const MAX_NAME_CHARS: usize = 32;
 
@@ -235,7 +235,7 @@ fn call_badge(rgba: &[u8], width: u32, height: u32) -> Vec<u8> {
             let color = if distance <= inner {
                 [0x23, 0xa5, 0x5a, 0xff]
             } else if distance <= outer {
-                [0x14, 0x11, 0x1c, 0xff]
+                [0x1b, 0x1b, 0x1b, 0xff]
             } else {
                 continue;
             };

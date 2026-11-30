@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Copy, Minus, Square, X } from "lucide-react";
+import { NoxxieMark, Wordmark } from "@/shared/ui/ui";
 import "./TitleBar.css";
 
 /**
@@ -33,8 +34,8 @@ export function TitleBar() {
   const window = getCurrentWindow();
   return <header className="window-titlebar" data-tauri-drag-region>
     <span className="window-title" data-tauri-drag-region>
-      <img src="/app-icon.png" alt="" width={16} height={16} data-tauri-drag-region />
-      Disc Voice
+      <NoxxieMark size={14} />
+      <Wordmark />
     </span>
     <div className="window-controls">
       <button className="window-control" aria-label="Minimizar" title="Minimizar" onClick={() => void window.minimize()}><Minus size={16} /></button>

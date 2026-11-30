@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LogIn, MessageSquareText, Plus, RefreshCw, WifiOff, X } from "lucide-react";
-import type { Channel, DiscordAccount, Server, User, VoiceParticipant } from "@disc-voice/shared";
+import type { Channel, DiscordAccount, Server, User, VoiceParticipant } from "@noxxie/shared";
 import { api, message } from "@/lib/api";
 import { accessOf, can, rolesOf, type Access, type MemberBadge } from "@/lib/roles";
 import { usePictureInPicture } from "@/lib/pip";
@@ -203,7 +203,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
   }, [callName, voiceState.muted, servers, selected]);
   // Logged out: back to the plain icon, with no servers in the menu.
   useEffect(() => () => syncTray({ call: null, muted: false, recent: [] }), []);
-  // Discord shows "Disc Voice · Em um canal de voz" while the user is in a call.
+  // Discord shows "noxxie · Em um canal de voz" while the user is in a call.
   const callChannel = inCall ? voiceState.channel : null;
   useDiscordCallPresence(callChannel ? {
     channelId: callChannel.id,

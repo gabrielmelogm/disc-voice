@@ -1479,33 +1479,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "disc-voice-desktop"
-version = "0.1.0-beta.2"
-dependencies = [
- "disc-audio",
- "disc-call",
- "disc-video",
- "libloading 0.8.9",
- "libpulse-binding",
- "libpulse-simple-binding",
- "open",
- "serde",
- "serde_json",
- "symphonia",
- "tauri",
- "tauri-build",
- "tauri-plugin-notification",
- "tauri-plugin-oauth",
- "tauri-plugin-opener",
- "tauri-plugin-process",
- "tauri-plugin-single-instance",
- "tauri-plugin-updater",
- "tauri-winrt-notification",
- "webkit2gtk",
- "winreg",
-]
-
-[[package]]
 name = "dispatch2"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3609,6 +3582,33 @@ dependencies = [
  "serde",
  "tauri-winrt-notification",
  "zbus 6.3.0",
+]
+
+[[package]]
+name = "noxxie"
+version = "0.1.0-beta.2"
+dependencies = [
+ "disc-audio",
+ "disc-call",
+ "disc-video",
+ "libloading 0.8.9",
+ "libpulse-binding",
+ "libpulse-simple-binding",
+ "open",
+ "serde",
+ "serde_json",
+ "symphonia",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-notification",
+ "tauri-plugin-oauth",
+ "tauri-plugin-opener",
+ "tauri-plugin-process",
+ "tauri-plugin-single-instance",
+ "tauri-plugin-updater",
+ "tauri-winrt-notification",
+ "webkit2gtk",
+ "winreg",
 ]
 
 [[package]]

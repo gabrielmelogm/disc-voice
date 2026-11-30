@@ -4,7 +4,7 @@ import {
   type AudioAction,
   type AudioDevices,
   type AudioStatus,
-} from "@disc-voice/shared";
+} from "@noxxie/shared";
 import { errorMessage, nativeAudio, selectDevice } from "@/lib/audio";
 
 export function useAudio() {

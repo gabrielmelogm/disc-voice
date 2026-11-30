@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "Permissões da janela principal do Disc Voice",
+  "description": "Permissões da janela principal do noxxie",
   "windows": ["main"],
   "platforms": ["windows", "linux"],
   "permissions": ["core:default", "core:window:allow-minimize", "core:window:allow-toggle-maximize", "core:window:allow-close", "core:window:allow-start-dragging", "core:window:allow-internal-toggle-maximize","notification:default","oauth:allow-start", "oauth:allow-cancel", "updater:default", "process:allow-restart"]

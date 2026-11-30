@@ -1,7 +1,7 @@
 import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { ChatMessage, RealtimeEvent } from "@disc-voice/shared";
+import type { ChatMessage, RealtimeEvent } from "@noxxie/shared";
 import { PinnedMessages } from "./PinnedMessages";
 import { usePins } from "@/hooks/usePins";
 import { ChannelHeader } from "@/features/workspace/ChannelDetails";

@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
-import type { Channel, ChatMessage, CloudFile, GifChoice, MessagePage, Reaction, ReadState, User } from "@disc-voice/shared";
+import type { Channel, ChatMessage, CloudFile, GifChoice, MessagePage, Reaction, ReadState, User } from "@noxxie/shared";
 import { FileText, History, ImagePlay, MessageSquareText, Pencil, Pin, PinOff, Plus, Reply, SendHorizontal, Smile, SmilePlus, Trash2, Upload, X } from "lucide-react";
 import { TYPING_INTERVAL, typingLabel, useTyping } from "@/hooks/useTyping";
 import { api, message } from "@/lib/api";

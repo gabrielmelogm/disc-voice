@@ -86,7 +86,7 @@ mod imp {
                 .config()
                 .product_name
                 .clone()
-                .unwrap_or_else(|| "Disc Voice".into());
+                .unwrap_or_else(|| "noxxie".into());
             key.set_value("DisplayName", &name)
                 .map_err(|error| error.to_string())?;
             key.set_value("IconUri", &icon.display().to_string())

@@ -81,7 +81,7 @@ impl AppState {
             discord: None,
             turn: None,
             klipy: None,
-            uploads: std::env::temp_dir().join("disc-voice-files"),
+            uploads: std::env::temp_dir().join("noxxie-files"),
             bucket: None,
             release_token: None,
             limits: None,
@@ -1175,7 +1175,7 @@ mod tests {
         use tower::ServiceExt;
         let state = AppState::new(
             DatabaseConnection::Disconnected,
-            "https://discvoice.example".into(),
+            "https://noxxie.example".into(),
             google::GoogleConfig {
                 desktop: None,
                 web: None,

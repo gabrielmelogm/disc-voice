@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronRight, Headphones, Maximize2, Mic, MicOff, PhoneOff } from "lucide-react";
-import type { VoiceParticipant } from "@disc-voice/shared";
+import type { VoiceParticipant } from "@noxxie/shared";
 import type { Voice, VoiceState } from "@/lib/voice";
 import { CameraVideo } from "@/features/voice/VoiceChannel";
 import { Avatar, LiveTag } from "@/shared/ui";

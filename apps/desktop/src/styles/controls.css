@@ -13,7 +13,7 @@
 .button.soft:hover:not(:disabled) { filter: brightness(.97); }
 .button.danger { background: var(--danger); color: var(--on-danger); }
 .button.danger:hover:not(:disabled) { background: var(--danger-hover); }
-.button.on-dark { background: #fff; color: #17141f; }
+.button.on-dark { background: #fff; color: #17181a; }
 .button-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .link-button { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: var(--brand-text); font-weight: 700; text-decoration: none; }
 .link-button:hover:not(:disabled) { text-decoration: underline; }

@@ -1,6 +1,6 @@
 ---
 name: security-audit
-description: Auditoria de segurança do Disc Voice antes da produção, somente leitura. Verifica segredos expostos, rotas sem autenticação, IDOR, regras de banco permissivas, injeção/XSS e dependências vulneráveis, e publica o resultado como comentário na PR indicada. É acionada pela skill release logo depois de criar a PR de versão; também pode ser usada à mão com o número de uma PR.
+description: Auditoria de segurança do noxxie antes da produção, somente leitura. Verifica segredos expostos, rotas sem autenticação, IDOR, regras de banco permissivas, injeção/XSS e dependências vulneráveis, e publica o resultado como comentário na PR indicada. É acionada pela skill release logo depois de criar a PR de versão; também pode ser usada à mão com o número de uma PR.
 argument-hint: "<número da PR>"
 ---
 

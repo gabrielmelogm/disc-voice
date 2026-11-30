@@ -1,7 +1,7 @@
 import { act, render, renderHook, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { VoiceParticipant } from "@disc-voice/shared";
+import type { VoiceParticipant } from "@noxxie/shared";
 
 const tauri = vi.hoisted(() => ({
   invoke: vi.fn((_command: string, _args?: unknown) => Promise.resolve()),
@@ -83,7 +83,7 @@ describe("picture-in-picture", () => {
 
   it("remembers the option", async () => {
     setPipEnabled(false);
-    expect(localStorage.getItem("discvoice.voice.pip")).toBe("off");
+    expect(localStorage.getItem("noxxie.voice.pip")).toBe("off");
     expect(pipEnabled()).toBe(false);
     vi.resetModules();
     expect((await import("./pip")).pipEnabled()).toBe(false);

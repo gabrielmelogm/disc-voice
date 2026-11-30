@@ -1,4 +1,4 @@
-import type { AuthSession } from "@disc-voice/shared";
+import type { AuthSession } from "@noxxie/shared";
 import { api } from "./api";
 import { native, random, signInThroughBrowser } from "./loopback";
 
@@ -9,7 +9,7 @@ import { native, random, signInThroughBrowser } from "./loopback";
 //  - Browser: the page comes back to CALLBACK_PATH.
 
 export const CALLBACK_PATH = "/auth/discord/callback";
-const FLOW_KEY = "discvoice.discord";
+const FLOW_KEY = "noxxie.discord";
 
 /** Checks the redirect from the API and exchanges its ticket. */
 function finish(params: URLSearchParams, state: string) {

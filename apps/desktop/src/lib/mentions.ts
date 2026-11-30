@@ -1,4 +1,4 @@
-import type { User } from "@disc-voice/shared";
+import type { User } from "@noxxie/shared";
 
 /** A mention as stored in a message: `<@user-id>`. */
 export const MENTION = /<@([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})>/gi;

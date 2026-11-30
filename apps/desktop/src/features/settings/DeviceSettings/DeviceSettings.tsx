@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Activity, Camera, Headphones, Mic, Monitor, Play, RefreshCw, ShieldCheck, Square, Volume2,
 } from "lucide-react";
-import { MAX_RECORDING_SECONDS, type AudioDevice } from "@disc-voice/shared";
+import { MAX_RECORDING_SECONDS, type AudioDevice } from "@noxxie/shared";
 import { useAudio } from "@/hooks/useAudio";
 import { useCamera } from "@/hooks/useCamera";
 import { useScreenShare } from "@/hooks/useScreenShare";

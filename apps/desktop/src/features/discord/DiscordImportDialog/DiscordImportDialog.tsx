@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, ExternalLink, Hash, Import, RefreshCw, X } from "lucide-react";
-import type { DiscordImport, DiscordServer, Server } from "@disc-voice/shared";
+import type { DiscordImport, DiscordServer, Server } from "@noxxie/shared";
 import { api, message } from "@/lib/api";
 import { openExternal } from "@/lib/external";
 import type { Realtime } from "@/lib/realtime";
@@ -104,7 +104,7 @@ export function DiscordImportDialog({ server, realtime, onClose, onOpenChannel }
 
   return <dialog ref={ref} className="action-dialog discord-dialog" aria-labelledby="discord-title" onCancel={event => { event.preventDefault(); onClose(); }}>
     <div className="dialog-heading"><h2 id="discord-title">Importar do Discord</h2><button type="button" className="icon-button" aria-label="Fechar" onClick={onClose}><X size={20} /></button></div>
-    <p className="lede">Instale o bot do Disc Voice em um servidor do Discord e escolha os canais de texto. O histórico de cada um vai para o canal de mesmo nome em <strong>{server.name}</strong> se ele ainda estiver vazio, ou para um canal novo, com as imagens e vídeos. Depois disso, a conversa continua só no Disc Voice.</p>
+    <p className="lede">Instale o bot do noxxie em um servidor do Discord e escolha os canais de texto. O histórico de cada um vai para o canal de mesmo nome em <strong>{server.name}</strong> se ele ainda estiver vazio, ou para um canal novo, com as imagens e vídeos. Depois disso, a conversa continua só no noxxie.</p>
 
     {view?.messageContent === false && <div className="notice warning" role="note"><AlertTriangle size={18} /><p><strong>O bot está sem acesso ao conteúdo das mensagens.</strong>Ative o “Message Content Intent” no Discord Developer Portal; sem ele as mensagens chegam sem texto.</p></div>}
     {waiting && <p className="notice" role="status">Conclua a instalação no navegador. Esta janela atualiza sozinha quando você voltar.</p>}

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { Channel, ChosenStatus, RealtimeEvent, User } from "@disc-voice/shared";
+import type { Channel, ChosenStatus, RealtimeEvent, User } from "@noxxie/shared";
 import { mentionText } from "@/lib/mentions";
 import type { Realtime } from "@/lib/realtime";
 import type { VoiceState } from "@/lib/voice";
