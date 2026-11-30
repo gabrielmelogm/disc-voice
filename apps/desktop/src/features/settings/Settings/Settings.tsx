@@ -233,6 +233,15 @@ function collapse(value: string) {
   return value.split(/\s+/).filter(Boolean).join(" ");
 }
 
+const PRONOUN_OPTIONS = [
+  { value: "", label: "Prefiro não informar" },
+  { value: "ela/dela", label: "Ela/dela" },
+  { value: "ele/dele", label: "Ele/dele" },
+  { value: "elu/delu", label: "Elu/delu" },
+  { value: "ela/dela e ele/dele", label: "Ela/dela e ele/dele" },
+  { value: "qualquer pronome", label: "Qualquer pronome" },
+];
+
 /** Same rules as the API, so most mistakes are caught before saving. */
 export function profileErrors(name: string, pronouns: string, bio: string) {
   const errors: Partial<Record<"name" | "pronouns" | "bio", string>> = {};
@@ -302,7 +311,12 @@ function Profile({ user, onUserChange }: { user: User; onUserChange: (user: User
         {show("name") ? <small id="profile-name-help" className="field-error">{errors.name}</small> : <small id="profile-name-help">É o nome que aparece nas mensagens e chamadas.</small>}
       </div>
       <div className="field"><label htmlFor="profile-pronouns">Pronomes</label>
-        <input id="profile-pronouns" maxLength={60} placeholder="ela/dela, ele/dele…" value={pronouns} aria-invalid={!!show("pronouns")} onChange={e => setPronouns(e.target.value)} />
+        <select id="profile-pronouns" value={pronouns} aria-invalid={!!show("pronouns")} onChange={e => setPronouns(e.target.value)}>
+          {PRONOUN_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+          {/* Keep previously saved free-text values until the person chooses a preset. */}
+          {saved.pronouns && !PRONOUN_OPTIONS.some(option => option.value === saved.pronouns)
+            && <option value={saved.pronouns}>{saved.pronouns}</option>}
+        </select>
         {show("pronouns") && <small className="field-error">{errors.pronouns}</small>}
       </div>
       {/* Uploading a photo and the unique username: issue #7. */}

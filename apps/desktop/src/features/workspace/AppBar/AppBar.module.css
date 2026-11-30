@@ -34,6 +34,6 @@
 :global(.call-mark-host) { position: relative; display: inline-flex; flex: none; }
 :global(.call-mark) { position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; width: 16px; height: 16px; border-radius: var(--radius-full); background: var(--speaking); color: #fff; box-shadow: 0 0 0 2px var(--fill); }
 :global(.popover-menu) :global(.call-mark) { box-shadow: 0 0 0 2px var(--surface-raised); }
-:global(.popover-menu) button :global(.menu-text) .call-sub { color: var(--success-text); font-weight: 600; }
+.server-menu-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :global(.call-tag) { display: inline-flex; flex: none; align-items: center; gap: 5px; height: 20px; padding: 0 8px; border-radius: var(--radius-full); background: var(--success-soft); color: var(--success-text); font-size: 11px; font-weight: 700; white-space: nowrap; }
 :global(.call-tag-dot) { width: 6px; height: 6px; border-radius: var(--radius-full); background: var(--speaking); }

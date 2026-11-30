@@ -389,7 +389,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
       error={dmError || dms.error} onSelect={next => { setDmError(""); setDmId(next.channel.id); }} onFriends={() => { setDmError(""); setDmId(null); }}
       onNew={() => setNewDm(true)} onRetry={() => { setDmError(""); dms.retry(); }} />
     : server ? <ChannelSidebar server={server} channels={channels} channelId={channelId} unread={unread.counts}
-      participants={participants} voiceState={voiceState} callServerName={callServerName} viewingCall={viewingCall} onOpenCall={goToVoice} loading={channelLoading} error={channelError}
+      participants={participants} voiceState={voiceState} callServerName={callServerName} onOpenCall={goToVoice} loading={channelLoading} error={channelError}
       onSelect={openChannel} onJoin={joinVoice}
       onCreate={managesChannels ? type => setDialog({ kind: "channel", server, channelType: type }) : undefined}
       onEdit={managesChannels ? next => setDialog({ kind: "edit-channel", server, channel: next }) : undefined}
@@ -450,7 +450,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
     </div>
 
     {showDetails && <ChannelDetails user={user} selfStatus={myStatus.status} members={members} voiceChannels={voiceChannels} participants={participants}
-      voiceState={voiceState} onJoin={joinVoice} onShowMembers={() => setMembersOpen(true)} />}
+      voiceState={voiceState} onShowMembers={() => setMembersOpen(true)} />}
     {serverSettingsOpen && server && <ServerSettings server={server} members={members.members} onClose={closeServerSettings}
       onDiscord={server.ownerId === user.id ? () => { setServerSettingsOpen(false); setDiscordOpen(true); } : undefined} />}
     {membersOpen && server && <MembersDialog server={server} self={user} selfStatus={myStatus.status} members={members.members}

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Realtime } from "./realtime";
-import { sessionToken } from "./api";
+import { realtimeUrl, sessionToken } from "./api";
 
 class Socket {
   static OPEN = 1;
@@ -24,6 +24,12 @@ beforeEach(() => {
   sessionToken.set("a".repeat(64));
 });
 afterEach(() => { vi.useRealTimers(); sessionStorage.clear(); localStorage.clear(); });
+
+it("uses the web client's origin for realtime, not a local API host", () => {
+  const expected = new URL("/api/realtime", window.location.href);
+  expected.protocol = expected.protocol === "https:" ? "wss:" : "ws:";
+  expect(realtimeUrl()).toBe(expected.href);
+});
 
 it("authenticates in a frame and synchronizes history after the server acknowledges the subscription", () => {
   const client = new Realtime();

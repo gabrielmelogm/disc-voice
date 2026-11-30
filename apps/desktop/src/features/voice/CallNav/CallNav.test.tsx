@@ -8,6 +8,7 @@ import type { Voice, VoiceState } from "@/lib/voice";
 import { AppBar } from "@/features/workspace/AppBar";
 import { CallChip, formatElapsed, MiniCall } from "./CallNav";
 import { ChannelSidebar } from "@/features/workspace/ChannelSidebar";
+import { ChannelDetails } from "@/features/workspace/ChannelDetails";
 import { VoiceChannel } from "@/features/voice/VoiceChannel";
 
 const room: Channel = { id: "voice-1", serverId: "server-1", name: "Sala de reunião", type: "voice" };
@@ -65,7 +66,10 @@ describe("in-call navigation", () => {
     render(bar(state(), false));
     expect(screen.getByRole("button", { name: /Trocar de servidor.*Em chamada em Estúdio Norte/ })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /Trocar de servidor/ }));
-    expect(screen.getByRole("menuitem", { name: "Abrir servidor Estúdio Norte, em chamada" })).toHaveTextContent("Sala de reunião · você está lá");
+    const callServer = screen.getByRole("menuitem", { name: "Abrir servidor Estúdio Norte, em chamada" });
+    expect(callServer).toHaveTextContent("Sala de reunião");
+    expect(callServer).not.toHaveTextContent("você está lá");
+    expect(callServer).not.toHaveTextContent("Em chamada");
     expect(screen.getByRole("menuitem", { name: "Abrir servidor Clube do Livro" })).not.toHaveTextContent("Em chamada");
   });
 
@@ -95,10 +99,10 @@ describe("in-call navigation", () => {
     expect(screen.getByText("Microfone desligado")).toHaveClass("is-muted");
   });
 
-  it("shows a banner on another server's sidebar and the call on the room card", async () => {
+  it("shows a banner on another server's sidebar and only the green highlight on the room card", async () => {
     const onOpenCall = vi.fn();
-    const sidebar = (server: Server, channels: Channel[], viewingCall = false) => <ChannelSidebar server={server} channels={channels} channelId={null} participants={{}}
-      voiceState={state()} callServerName="Estúdio Norte" viewingCall={viewingCall} onOpenCall={onOpenCall} loading={false} error=""
+    const sidebar = (server: Server, channels: Channel[]) => <ChannelSidebar server={server} channels={channels} channelId={null} participants={{}}
+      voiceState={state()} callServerName="Estúdio Norte" onOpenCall={onOpenCall} loading={false} error=""
       onSelect={vi.fn()} onJoin={vi.fn()} onReload={vi.fn()} />;
     const { rerender } = render(sidebar(club, []));
     await userEvent.click(screen.getByRole("button", { name: "Você está em uma chamada em Estúdio Norte · Sala de reunião. Voltar para a chamada" }));
@@ -106,12 +110,20 @@ describe("in-call navigation", () => {
 
     rerender(sidebar(studio, [room]));
     expect(screen.queryByText("Você está em uma chamada")).not.toBeInTheDocument();
-    expect(screen.getByText("2 na sala, com você")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Em chamada em Sala de reunião. Voltar para a chamada" }));
-    expect(onOpenCall).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("2 na sala")).toBeInTheDocument();
+    expect(screen.getByText("Sala de reunião").closest("nav > div")).toHaveClass("is-here");
+    expect(screen.queryByText("Você está aqui")).not.toBeInTheDocument();
+    expect(screen.queryByText("Em chamada · voltar")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Entrar em Sala de reunião" })).not.toBeInTheDocument();
+  });
 
-    rerender(sidebar(studio, [room], true));
-    expect(screen.getByText("Você está aqui")).toBeInTheDocument();
+  it("keeps only the people section in the conversation details", () => {
+    render(<ChannelDetails user={user} selfStatus="online" members={{ members: [], loading: false, error: "", retry: vi.fn() }}
+      voiceChannels={[room]} participants={{}} voiceState={state()} onShowMembers={vi.fn()} />);
+    expect(screen.getByRole("region", { name: "Pessoas" })).toBeInTheDocument();
+    expect(screen.queryByText("Sala de reunião agora")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Voltar para a chamada" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Sobre a conversa")).not.toBeInTheDocument();
   });
 
   it("features whoever is speaking in the mini window", async () => {

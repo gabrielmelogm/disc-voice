@@ -1,6 +1,13 @@
 /* Reset, page elements and small utilities. The global sheets load first (main.tsx); each component imports its own sheet next to it. */
 
 * { box-sizing: border-box; }
+/* Thin, quiet scrollbars across the app; keep the thumb visible for discoverability. */
+* { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
+*::-webkit-scrollbar { width: 6px; height: 6px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { border-radius: var(--radius-full); background: var(--scroll-thumb); }
+*::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); }
+*::-webkit-scrollbar-corner { background: transparent; }
 html, body, #root { height: 100%; }
 .window-frame { display: flex; flex-direction: column; height: 100%; }
 .window-content { flex: 1; min-height: 0; overflow: auto; }

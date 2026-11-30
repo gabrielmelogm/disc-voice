@@ -1,5 +1,9 @@
-.server-settings { width: min(860px, calc(100vw - 32px)); max-height: min(760px, calc(100vh - 48px)); overflow-y: auto; }
-.settings-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
+.server-settings { width: min(860px, calc(100vw - 32px)); max-height: min(760px, calc(100vh - 48px)); padding: 0; overflow: hidden; }
+.server-settings:global(.action-dialog)[open] { gap: 0; }
+.server-settings :global(.dialog-heading) { padding: 24px 24px 0; }
+.settings-content { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
+.settings-body { padding: 24px 28px 24px 24px; }
+.settings-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 16px 24px 0; border-bottom: 1px solid var(--line); }
 .settings-tabs button { margin-bottom: -1px; padding: 8px 12px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--ink-muted); font: inherit; font-weight: 600; cursor: pointer; }
 .settings-tabs button:global(.active) { border-bottom-color: var(--brand); color: var(--ink); }
 .settings-tabs button:hover { color: var(--ink); }

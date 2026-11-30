@@ -42,6 +42,17 @@ beforeEach(() => {
 });
 
 describe("server icon", () => {
+  it("keeps the header outside the scrollable settings panel", () => {
+    open("ana");
+    const dialog = screen.getByRole("dialog", { name: "Configurações de Estúdio" });
+    const panel = screen.getByRole("tabpanel", { name: "Visão geral" });
+    expect(dialog.querySelector(".dialog-heading")?.parentElement).toBe(dialog);
+    expect(panel).not.toContainElement(screen.getByRole("heading", { name: "Configurações de Estúdio" }));
+    expect(panel).toHaveClass("settings-content");
+    const body = screen.getByLabelText("Nome do servidor").closest(".settings-body");
+    expect(body?.parentElement).toBe(panel);
+  });
+
   it("uploads the picked image and saves it as the icon", async () => {
     const user = userEvent.setup();
     vi.mocked(files.uploadFile).mockImplementation(async (_file, progress) => {
