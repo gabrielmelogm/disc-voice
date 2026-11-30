@@ -27,9 +27,10 @@ pub(crate) enum Permission {
 
 /// Every permission bit.
 pub(crate) const ALL: i64 = 255;
-/// What @everyone allows in a new server: what any member could always do.
-pub(crate) const EVERYONE_DEFAULT: i64 =
-    Permission::ManageChannels as i64 | Permission::CreateInvite as i64;
+/// What @everyone allows in a new server: sharing the invite. Gerenciar canais
+/// also renames and deletes channels with their history, so only the owner
+/// and the roles they choose get it.
+pub(crate) const EVERYONE_DEFAULT: i64 = Permission::CreateInvite as i64;
 
 /// What a member may do in a server.
 #[derive(Clone, Copy, Debug)]

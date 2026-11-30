@@ -24,7 +24,39 @@ impl MigratorTrait for Migrator {
             Box::new(RolesAndBans),
             Box::new(Replies),
             Box::new(Pins),
+            Box::new(EveryoneWithoutManageChannels),
         ]
+    }
+}
+
+struct EveryoneWithoutManageChannels;
+
+impl MigrationName for EveryoneWithoutManageChannels {
+    fn name(&self) -> &str {
+        "m20261206_000019_everyone_without_manage_channels"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for EveryoneWithoutManageChannels {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        // Gerenciar canais (2) came to @everyone when it only created channels;
+        // it now renames and deletes them with their messages too, so any
+        // member could wipe a server. The owner can give it back to roles.
+        manager
+            .get_connection()
+            .execute_unprepared(
+                "UPDATE roles SET permissions = permissions & ~2::bigint \
+                 WHERE id = server_id AND permissions & 2 <> 0;",
+            )
+            .await?;
+        Ok(())
+    }
+
+    async fn down(&self, _manager: &SchemaManager) -> Result<(), DbErr> {
+        // Which servers had it before is not kept; giving every @everyone the
+        // permission back would reopen the problem.
+        Ok(())
     }
 }
 
