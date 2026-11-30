@@ -19,6 +19,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.1.0-beta.3",
+    date: "2026-11-30",
+    added: [
+      "O Disc Voice agora se chama noxxie, com nome, ícone e cores novos. Suas conversas, servidores e configurações continuam do mesmo jeito.",
+    ],
+    improved: [
+      "O visual do app foi renovado nos temas claro e escuro.",
+      "O tema do app agora acompanha o do seu sistema, a menos que você escolha outro em Configurações › Temas.",
+    ],
+  },
+  {
     version: "0.1.0-beta.2",
     date: "2026-11-30",
     added: [
