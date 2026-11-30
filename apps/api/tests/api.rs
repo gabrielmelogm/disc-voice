@@ -2679,9 +2679,13 @@ async fn profile_editing_and_global_search() {
         (&updated["name"], &json!("green"))
     );
 
-    // Members of shared servers and the user's own devices hear about it.
-    assert_eq!(event(&mut owner_ws, "user.updated").await["user"], updated);
-    assert_eq!(event(&mut guest_ws, "user.updated").await["user"], updated);
+    // Members of shared servers and the user's own devices hear about it,
+    // without the e-mail address, which only the answer to the user carries.
+    assert!(updated["email"].is_string(), "{updated}");
+    let mut public = updated.clone();
+    public.as_object_mut().unwrap().remove("email");
+    assert_eq!(event(&mut owner_ws, "user.updated").await["user"], public);
+    assert_eq!(event(&mut guest_ws, "user.updated").await["user"], public);
     loop {
         let state = event(&mut owner_ws, "voice.participants").await;
         if state["participants"][0]["user"]["name"] == "Nova Convidada" {
