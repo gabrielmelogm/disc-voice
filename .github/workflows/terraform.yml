@@ -41,6 +41,9 @@ env:
   # Only this GitHub user (login and immutable id) may approve cost changes.
   COST_APPROVER: gabrielmelogm
   COST_APPROVER_ID: "73313748"
+  # Extra addresses allowed to SSH into the API host (a JSON list of CIDRs);
+  # kept out of the public repository.
+  TF_VAR_ssh_cidrs: ${{ vars.SSH_ALLOWED_CIDRS || '[]' }}
 
 jobs:
   apply:
