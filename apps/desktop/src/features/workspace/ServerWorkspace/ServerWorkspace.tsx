@@ -21,7 +21,7 @@ import { AppBar } from "@/features/workspace/AppBar";
 import { MiniCall } from "@/features/voice/CallNav";
 import { ChannelDetails, ChannelHeader, roomPresence, voiceOccupants } from "@/features/workspace/ChannelDetails";
 import { MembersDialog } from "@/features/servers/Members";
-import { ChannelSidebar } from "@/features/workspace/ChannelSidebar";
+import { ChannelSidebar, DeleteChannelDialog } from "@/features/workspace/ChannelSidebar";
 import { DirectMessages, DirectMessagesSidebar, DirectProfilePanel, NewMessageDialog } from "@/features/dms/DirectMessages";
 import { FilesDrawer } from "@/features/chat/FilesDrawer";
 import { PipView } from "@/features/voice/PipView";
@@ -117,6 +117,18 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
     setDialog(current => current && "server" in current && current.server.id === id ? null : current);
     setNotice(reason);
   }, []);
+  // Channel waiting for the user to confirm its deletion.
+  const [deletingChannel, setDeletingChannel] = useState<{ channel: Channel; busy: boolean; error: string } | null>(null);
+  /** A channel that is gone: out of the list, and the open one moves to the first text channel left. */
+  const channelsRef = useRef(channels);
+  channelsRef.current = channels;
+  const dropChannel = useCallback((id: string) => {
+    const rest = channelsRef.current.filter(c => c.id !== id);
+    setChannels(current => current.filter(c => c.id !== id));
+    setChannelId(open => open === id ? (rest.find(c => c.type === "text") || rest[0])?.id ?? null : open);
+    setDeletingChannel(current => current?.channel.id === id && !current.busy ? null : current);
+    setDialog(current => current?.kind === "edit-channel" && current.channel.id === id ? null : current);
+  }, []);
   const channel = channels.find(c => c.id === channelId);
   const conversation = dms.conversations.find(c => c.channel.id === dmId);
   const inCall = !!voiceState.channel && voiceState.status !== "error";
@@ -135,6 +147,10 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
     if (event.type === "channel.created" && event.channel.serverId === selected) {
       setChannels(current => current.some(c => c.id === event.channel.id) ? current : [...current, event.channel]);
     }
+    if (event.type === "channel.updated" && event.channel.serverId === selected) {
+      setChannels(current => current.map(c => c.id === event.channel.id ? { ...c, ...event.channel } : c));
+    }
+    if (event.type === "channel.deleted" && event.serverId === selected) dropChannel(event.channelId);
     // An imported channel opens for messages when its import is done.
     if (event.type === "discord.import" && event.serverId === selected) {
       const readOnly = event.import.phase === "history";
@@ -160,7 +176,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
       removeServer(event.serverId, event.type === "server.deleted"
         ? `O servidor ${event.serverName} foi excluído.` : `Você foi banido de ${event.serverName}.`);
     }
-  }), [realtime.client, selected, user.id, onUserChange, removeServer]);
+  }), [realtime.client, selected, user.id, onUserChange, removeServer, dropChannel]);
 
   useEffect(() => { if (realtime.status !== "connected") setParticipants({}); }, [realtime.status]);
 
@@ -334,7 +350,19 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
     finally { setLeaving(false); }
   }
 
+  async function deleteChannel(target: Channel) {
+    setDeletingChannel({ channel: target, busy: true, error: "" });
+    try {
+      await api.deleteChannel(target.id);
+      setDeletingChannel(null);
+      dropChannel(target.id);
+    } catch (cause) {
+      setDeletingChannel({ channel: target, busy: false, error: message(cause) });
+    }
+  }
+
   const closeServerSettings = useCallback(() => setServerSettingsOpen(false), []);
+  const managesChannels = !!selfAccess && can(selfAccess, "manageChannels");
   const callDevices = <VoiceDevices voice={voice} state={voiceState} />;
   const visibleProfiles = { ...profiles, [user.id]: user };
   const search = searching && <SearchResultsHost onClose={() => setSearching(false)} onPick={pickResult} />;
@@ -358,7 +386,9 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
     : server ? <ChannelSidebar server={server} channels={channels} channelId={channelId} unread={unread.counts}
       participants={participants} voiceState={voiceState} callServerName={callServerName} viewingCall={viewingCall} onOpenCall={goToVoice} loading={channelLoading} error={channelError}
       onSelect={openChannel} onJoin={joinVoice}
-      onCreate={selfAccess && can(selfAccess, "manageChannels") ? type => setDialog({ kind: "channel", server, channelType: type }) : undefined}
+      onCreate={managesChannels ? type => setDialog({ kind: "channel", server, channelType: type }) : undefined}
+      onEdit={managesChannels ? next => setDialog({ kind: "edit-channel", server, channel: next }) : undefined}
+      onDelete={managesChannels ? next => setDeletingChannel({ channel: next, busy: false, error: "" }) : undefined}
       onInvite={selfAccess && can(selfAccess, "createInvite") ? () => setDialog({ kind: "invite", server }) : undefined} onReload={() => setChannelReload(n => n + 1)}
       onSettings={selfAccess && settingsPages(selfAccess).length ? () => setServerSettingsOpen(true) : undefined} /> : <aside className="sidebar">
       <div className="sidebar-title"><h2>Seu espaço</h2></div>
@@ -386,7 +416,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
           <span className="empty-icon"><MessageSquareText size={34} /></span>
           <h2>{`Bem-vindo a ${server.name}`}</h2>
           <p>{server.description || "Organize sua comunidade criando uma conversa de texto ou uma sala de voz."}</p>
-          {selfAccess && can(selfAccess, "manageChannels") && <button className="button primary" onClick={() => setDialog({ kind: "channel", server })}><Plus size={16} />Criar primeiro canal</button>}
+          {managesChannels && <button className="button primary" onClick={() => setDialog({ kind: "channel", server })}><Plus size={16} />Criar primeiro canal</button>}
         </div>
       ) : <div className={`empty-state ${styles.welcomeState}`}>
         <span className="eyebrow">Seu próximo encontro começa aqui</span>
@@ -433,10 +463,13 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
       onOpen={id => { setSelected(id); show("server"); }} onDone={() => setOnboarding(null)} />}
     {dialog && !loading && <ServerDialog mode={dialog} realtime={realtime.client} onClose={() => setDialog(null)} onServer={acceptServer}
       onOpenServer={id => { setSelected(id); show("server"); }} onChannel={next => {
-      if (next.serverId === selected) {
-        setChannels(current => current.some(c => c.id === next.id) ? current : [...current, next]); setChannelId(next.id);
-      }
+      if (next.serverId !== selected) return;
+      setChannels(current => current.some(c => c.id === next.id) ? current.map(c => c.id === next.id ? { ...c, ...next } : c) : [...current, next]);
+      // A new channel opens; a renamed one stays where the user is.
+      if (dialog.kind === "channel") setChannelId(next.id);
     }} />}
+    {deletingChannel && <DeleteChannelDialog channel={deletingChannel.channel} busy={deletingChannel.busy} error={deletingChannel.error}
+      onConfirm={() => void deleteChannel(deletingChannel.channel)} onClose={() => setDeletingChannel(null)} />}
     {pip.active && pip.screen && <PipView voice={voice} state={voiceState} screen={pip.screen} />}
   </div></ProfileCardProvider></ServerRolesProvider>;
 }

@@ -63,6 +63,14 @@ export function useUnread(realtime: Realtime, revision: number, { userId, server
       const { channel } = event;
       setReads(all => all[channel.id] ? all : { ...all, [channel.id]: { channelId: channel.id, serverId: channel.serverId, lastReadId: "0", unread: 0 } });
     }
+    if (event.type === "channel.deleted") {
+      latest.current.delete(event.channelId);
+      setReads(all => {
+        if (!all[event.channelId]) return all;
+        const { [event.channelId]: _, ...rest } = all;
+        return rest;
+      });
+    }
   }), [realtime, userId]);
 
   /** The user saw everything up to this message. */

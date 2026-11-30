@@ -47,7 +47,7 @@ fn description(value: &str) -> ApiResult<String> {
     Ok(value)
 }
 
-async fn member_ids(db: &DatabaseConnection, server: Uuid) -> ApiResult<HashSet<Uuid>> {
+pub(crate) async fn member_ids(db: &DatabaseConnection, server: Uuid) -> ApiResult<HashSet<Uuid>> {
     Ok(member::Entity::find()
         .filter(member::Column::ServerId.eq(server))
         .all(db)

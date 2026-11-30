@@ -143,6 +143,8 @@ export const api = {
   unban: (serverId: string, userId: string) => request<void>(`/servers/${serverId}/bans/${userId}`, { method: "DELETE" }),
   channels: (serverId: string, signal?: AbortSignal) => request<Channel[]>(`/servers/${serverId}/channels`, { signal }),
   createChannel: (serverId: string, name: string, type: Channel["type"] = "text") => request<Channel>(`/servers/${serverId}/channels`, { method: "POST", body: { name, type } }),
+  renameChannel: (channelId: string, name: string) => request<Channel>(`/channels/${channelId}`, { method: "PATCH", body: { name } }),
+  deleteChannel: (channelId: string) => request<void>(`/channels/${channelId}`, { method: "DELETE" }),
   messages: (channelId: string, cursor: { before?: string; after?: string } = {}, signal?: AbortSignal) =>
     request<MessagePage>(`/channels/${channelId}/messages?${new URLSearchParams(cursor)}`, { signal }),
   /** `files`: ids from `uploadFile`, sent with the text (which may then be empty). `replyTo`: the message it answers. */

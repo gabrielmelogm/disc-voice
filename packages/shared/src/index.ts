@@ -557,6 +557,10 @@ export type RealtimeEvent =
   | { type: "app.update"; version: string; channels: ("alpha" | "beta" | "stable")[] }
   | { type: "error"; operation: string; message: string }
   | { type: "channel.created"; channel: Channel }
+  /** A channel was renamed. */
+  | { type: "channel.updated"; channel: Channel }
+  /** A channel was deleted with its messages (reaches every member of the server). */
+  | { type: "channel.deleted"; serverId: string; channelId: string }
   /**
    * In a server channel, also names the server and channel (it reaches members with any server open)
    * and its type: `voice` for the chat of a voice room. Absent in direct messages.
