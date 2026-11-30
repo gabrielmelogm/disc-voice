@@ -3,7 +3,7 @@ import { PERMISSIONS, type Permission, type Role, type ServerMember } from "@dis
 /** The toggles of a role, in the order shown, with what each one allows. */
 export const PERMISSION_OPTIONS: { id: Permission; label: string; description: string }[] = [
   { id: "manageServer", label: "Gerenciar servidor", description: "Permite que os membros mudem o nome e a descrição do servidor." },
-  { id: "manageChannels", label: "Gerenciar canais", description: "Permite que os membros criem canais de texto e salas de voz." },
+  { id: "manageChannels", label: "Gerenciar canais", description: "Permite que os membros criem, renomeiem e excluam canais de texto e salas de voz." },
   { id: "manageRoles", label: "Gerenciar cargos", description: "Permite que os membros criem, editem e excluam cargos abaixo do cargo mais alto deles, e os deem a outros membros." },
   { id: "createInvite", label: "Criar convite", description: "Permite que os membros vejam e compartilhem o link de convite do servidor." },
   { id: "manageMessages", label: "Gerenciar mensagens", description: "Permite que os membros excluam mensagens de outras pessoas nos canais do servidor." },

@@ -455,11 +455,24 @@ async fn accounts_invites_channels_and_authorization() {
             .len(),
         1
     );
+    // Members don't create channels unless a role gives them Gerenciar canais.
+    assert_eq!(
+        call(
+            &app,
+            "POST",
+            &channels_path,
+            Some(guest_token),
+            Some(json!({"name": "geral"}))
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
     let (status, channel) = call(
         &app,
         "POST",
         &channels_path,
-        Some(guest_token),
+        Some(token),
         Some(json!({"name": " Geral "})),
     )
     .await;
@@ -2643,19 +2656,7 @@ async fn renaming_and_deleting_channels() {
         StatusCode::NOT_FOUND
     );
 
-    // Without Gerenciar canais (taken from @everyone) members can do neither.
-    assert_eq!(
-        call(
-            &app,
-            "PATCH",
-            &format!("/servers/{server_id}/roles/{server_id}"),
-            Some(&owner),
-            Some(json!({ "permissions": 0 }))
-        )
-        .await
-        .0,
-        StatusCode::OK
-    );
+    // @everyone has no Gerenciar canais: members can do neither.
     assert_eq!(
         call(
             &app,
@@ -3451,14 +3452,14 @@ async fn server_members_roles_and_presence() {
     .1;
     assert_eq!(profile["status"], "dnd");
 
-    // Every server starts with @everyone, which keeps what members could do.
+    // Every server starts with @everyone, which only shares the invite.
     let roles_path = format!("/servers/{server_id}/roles");
     let (status, roles) = call(&app, "GET", &roles_path, Some(&bia), None).await;
     assert_eq!(status, StatusCode::OK, "{roles}");
     assert_eq!(roles.as_array().unwrap().len(), 1);
     assert_eq!(roles[0]["id"], server_id);
     assert_eq!(roles[0]["everyone"], true);
-    assert_eq!(roles[0]["permissions"], 2 | 8);
+    assert_eq!(roles[0]["permissions"], 8);
 
     // Only who manages roles creates them; the owner can do everything.
     let body = json!({ "name": "Moderação", "color": 0x2ecc71, "permissions": 4 | 16 | 64 });
@@ -5399,8 +5400,29 @@ async fn moderation_bans_and_server_deletion() {
         .unwrap()
         .to_owned();
 
-    // Without Gerenciar canais in @everyone, members can't create channels;
-    // without Criar convite, they can't see the invite.
+    // @everyone starts without Gerenciar canais, so members can't create
+    // channels until the owner gives it; without Criar convite, they can't
+    // see the invite.
+    assert_eq!(
+        call(
+            &app,
+            "POST",
+            &format!("{server_path}/channels"),
+            Some(&dani),
+            Some(json!({ "name": "geral" }))
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+    call(
+        &app,
+        "PATCH",
+        &format!("{roles_path}/{server_id}"),
+        Some(&ana),
+        Some(json!({ "permissions": 2 | 8 })),
+    )
+    .await;
     let channel = call(
         &app,
         "POST",

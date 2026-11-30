@@ -45,6 +45,8 @@ pub fn rule(method: &Method, path: &str) -> Option<Rule> {
         ("POST", "/channels/{id}/messages") => per(10, 10),
         ("PATCH", "/channels/{id}/messages/{message}") => per(20, 60),
         ("PUT" | "DELETE", "/channels/{id}/messages/{message}/reactions/{emoji}") => per(30, 10),
+        // Renaming or deleting a channel reaches every member of the server.
+        ("PATCH" | "DELETE", "/channels/{id}") => per(10, 60),
         ("POST", "/files") => per(20, 60),
         // Each search spends the paid Klipy quota.
         ("GET", "/gifs") => per(30, 60),
