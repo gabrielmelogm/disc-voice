@@ -9,11 +9,11 @@ export type RoleChanges = { name?: string; color?: number | null; permissions?: 
 
 const TOKEN_KEY = "discvoice.session";
 const INVITE_KEY = "discvoice.invite";
-// Browser builds use the same origin (Vite proxies /api); the native app uses
-// the configured remote API, defaulting to the hosted Disc Voice server.
+// Browser builds always use their own origin (Vite proxies /api locally and
+// Caddy proxies it in production). Only the native app needs a remote API URL.
 const env = (import.meta as ImportMeta & { env: Record<string, string | undefined> }).env;
 const native = "__TAURI_INTERNALS__" in window;
-const baseUrl = (env.VITE_API_URL || (native ? "https://discvoice.devgabrielmelo.shop/api" : "/api")).replace(/\/$/, "");
+const baseUrl = native ? (env.VITE_API_URL || "https://discvoice.devgabrielmelo.shop/api").replace(/\/$/, "") : "/api";
 
 export function realtimeUrl() {
   const url = new URL(`${baseUrl}/realtime`, window.location.href);

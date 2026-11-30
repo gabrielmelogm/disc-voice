@@ -227,8 +227,7 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
           const here = item.id === callServerId;
           return <button key={item.id} role="menuitem" aria-label={`Abrir servidor ${item.name}${here ? ", em chamada" : ""}`} onClick={pick(() => onSelectServer(item))}>
             <CallMark on={here}><Avatar name={item.name} src={item.icon} size="sm" /></CallMark>
-            {here ? <span className="menu-text"><span>{item.name}</span><small className={styles.callSub}>{voiceState.channel?.name} · você está lá</small></span> : <span>{item.name}</span>}
-            {here && <span className="call-tag"><span className="call-tag-dot" />Em chamada</span>}
+            {here ? <span className={`menu-text ${styles.serverMenuText}`}><span>{item.name}</span><small>{voiceState.channel?.name}</small></span> : <span>{item.name}</span>}
             {item.id === server?.id && view === "server" && <Check size={16} />}
           </button>;
         })}
