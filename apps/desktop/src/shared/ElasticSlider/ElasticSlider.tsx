@@ -435,7 +435,8 @@ export function ElasticSlider({
 
   useEffect(() => {
     const m = motion.current;
-    return () => cancelAnimationFrame(m.raf);
+    // StrictMode mounts twice: forget the canceled frame, or kick() would wait for it forever.
+    return () => { cancelAnimationFrame(m.raf); m.raf = 0; };
   }, []);
 
   /** Where the pointer is along the track, in px from its start. */

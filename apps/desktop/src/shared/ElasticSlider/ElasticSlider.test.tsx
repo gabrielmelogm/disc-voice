@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { useState } from "react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { StrictMode, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { ElasticSlider } from "./ElasticSlider";
 
@@ -56,6 +56,14 @@ describe("ElasticSlider", () => {
     expect(slider).toHaveAttribute("aria-valuenow", "11");
     fireEvent.click(screen.getByRole("button", { name: "set" }));
     expect(slider).toHaveAttribute("aria-valuenow", "70");
+  });
+
+  it("moves the fill after StrictMode mounts it twice", async () => {
+    const { container } = render(<StrictMode><ElasticSlider defaultValue={0} ariaLabel="Volume" /></StrictMode>);
+    const range = container.querySelector<HTMLElement>(".elastic-slider__range")!;
+    const before = range.style.clipPath;
+    fireEvent.keyDown(screen.getByRole("slider", { name: "Volume" }), { key: "End" });
+    await waitFor(() => expect(range.style.clipPath).not.toBe(before));
   });
 
   it("does nothing while disabled", () => {
