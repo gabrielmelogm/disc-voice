@@ -299,6 +299,15 @@ fn scaled_caps(size: (u32, u32), request: &ScreenRequest) -> gst::Caps {
         .build()
 }
 
+/// Keeps `pipewiresrc`'s buffer pool on. Older PipeWire (Ubuntu 22.04's
+/// 0.3.48, the one inside the AppImage) has no such property and always uses
+/// the pool; setting a missing property would panic.
+pub(crate) fn keep_buffer_pool(source: &gst::Element) {
+    if source.find_property("use-bufferpool").is_some() {
+        source.set_property("use-bufferpool", true);
+    }
+}
+
 /// `remote` is the portal's PipeWire connection; `None` uses the default
 /// PipeWire daemon (only for tests against a local node).
 fn build_pipeline(
@@ -311,12 +320,12 @@ fn build_pipeline(
     let mut source = gst::ElementFactory::make("pipewiresrc")
         // Portal streams are addressed by node ID.
         .property("path", node_id.to_string())
-        .property("use-bufferpool", true)
         .property("do-timestamp", true);
     if let Some(remote) = remote {
         source = source.property("fd", remote.as_raw_fd());
     }
     let source = source.build().map_err(|_| NO_PROVIDER)?;
+    keep_buffer_pool(&source);
     // Stopping the cast from the desktop removes the node; turn that into a
     // bus error so the UI learns that sharing ended.
     if source.find_property("on-disconnect").is_some() {
