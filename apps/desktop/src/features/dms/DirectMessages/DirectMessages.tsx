@@ -101,7 +101,7 @@ export function DirectMessages({ conversation, realtime, revision, self, readSta
       {onProfile && <button className={`icon-button ${profileOpen ? "active" : ""}`} aria-pressed={profileOpen}
         aria-label={profileOpen ? "Esconder perfil" : "Mostrar perfil"} title={profileOpen ? "Esconder perfil" : "Mostrar perfil"} onClick={onProfile}><Users size={20} /></button>}
     </header>
-    <TextChannel key={channel.id} channel={channel} peer={user} realtime={realtime} revision={revision} self={self}
+    <TextChannel key={channel.id} channel={channel} peer={user} autoFocus realtime={realtime} revision={revision} self={self}
       readState={readState} onRead={(messageId, remaining) => onRead(channel.id, messageId, remaining)} />
   </main>;
 }
@@ -114,13 +114,12 @@ const ACTIONS: Record<Friendship, string> = {
 };
 
 /** The other person's profile, beside a direct conversation. */
-export function DirectProfilePanel({ user, friendship, status, onAddFriend, onClose }: {
+export function DirectProfilePanel({ user, friendship, status, onAddFriend }: {
   user: User;
   /** From the live friends list, so the panel follows changes at once. */
   friendship: Friendship;
   status?: PresenceStatus;
   onAddFriend: () => Promise<void>;
-  onClose?: () => void;
 }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [error, setError] = useState("");
@@ -146,9 +145,7 @@ export function DirectProfilePanel({ user, friendship, status, onAddFriend, onCl
   const person = profile?.user.id === user.id ? { ...profile.user, ...user } : user;
   return <aside className={styles.dmProfile} aria-label={`Perfil de ${user.name}`}>
     <div className="profile-preview">
-      <div className="profile-banner" style={{ background: bannerColor(person.banner) }}>
-        {onClose && <button type="button" className={styles.profileClose} aria-label="Fechar perfil" title="Fechar perfil" onClick={onClose}><X size={18} /></button>}
-      </div>
+      <div className="profile-banner" style={{ background: bannerColor(person.banner) }} />
       <Avatar name={person.name} src={person.avatar} still={person.avatarStill} size="xl" status={status} className="profile-avatar" />
       <strong>{person.name}</strong>
       {person.pronouns && <span>{person.pronouns}</span>}

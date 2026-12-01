@@ -41,8 +41,6 @@
 .lobby-icon { display: grid; place-items: center; width: 72px; height: 72px; border-radius: var(--radius-full); background: var(--video-surface); color: var(--on-video-muted); }
 .call-progress { display: inline-flex; align-items: center; gap: 8px; align-self: center; color: var(--on-video-muted); }
 .room-chat { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
-.text-size { display: grid; place-items: center; min-width: 44px; height: 32px; padding: 0 8px; border: 0; border-radius: var(--radius-sm); background: var(--fill); color: var(--ink); font-size: 13px; font-weight: 800; }
-.text-size:hover { background: var(--fill-hover); }
 .open-chat { border-radius: var(--radius-full); background: var(--surface-raised); color: var(--ink); }
 .open-chat:hover { filter: brightness(1.05); }
 

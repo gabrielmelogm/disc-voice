@@ -113,12 +113,14 @@ function unreadCountLabel(count: number) {
  * `room`: the chat of a voice room, in the narrow panel next to the call.
  * `covered`: something covers the chat (the direct messages window), so nothing counts as read.
  */
-export function TextChannel({ channel, realtime, revision, self, focusId, readState, onRead, peer, members = [], room = false, covered = false }: {
+export function TextChannel({ channel, realtime, revision, self, focusId, readState, onRead, peer, members = [], room = false, covered = false, autoFocus = false }: {
   channel: Channel; realtime: Realtime; revision: number; self?: User; focusId?: string;
   readState?: ReadState | null;
   onRead?: (messageId: string, remaining: number) => void; peer?: User;
   /** People of the server, who can be mentioned with `@`. */
   members?: User[]; room?: boolean; covered?: boolean;
+  /** Focus the composer when the conversation opens. */
+  autoFocus?: boolean;
 }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [pending, setPending] = useState<Pending[]>([]);
@@ -379,6 +381,7 @@ export function TextChannel({ channel, realtime, revision, self, focusId, readSt
     setMention(current => current?.start === found?.start && current?.query === found?.query ? current : found);
   }
   const textarea = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { if (autoFocus) textarea.current?.focus(); }, []);
   const picker = useRef<HTMLInputElement>(null);
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [fileError, setFileError] = useState("");
@@ -911,7 +914,7 @@ export function TextChannel({ channel, realtime, revision, self, focusId, readSt
       </div>
       <button className="sr-only" type="submit" disabled={!canSend}>Enviar mensagem</button>
     </form>
-    : importing ? <p className={`${styles.composer} ${styles.readOnlyNotice}`} role="note"><History size={16} aria-hidden="true" />Importando o histórico do Discord. Você poderá enviar mensagens aqui quando a importação terminar.</p> : <form className={styles.composer} onSubmit={submit}>
+    : importing ? <p className={`${styles.composer} ${styles.readOnlyNotice}`} role="note"><History size={16} aria-hidden="true" />Importando o histórico do Discord. Você poderá enviar mensagens aqui quando a importação terminar.</p> : <form className={`${styles.composer} ${peer ? styles.dmComposer : ""}`} onSubmit={submit}>
       {gifPicker}
       {emojiPicker}
       {mentionList}

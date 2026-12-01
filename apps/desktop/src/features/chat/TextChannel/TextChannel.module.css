@@ -31,6 +31,9 @@
 .message-error { margin-top: 4px; color: var(--danger-text); font-size: 13px; }
 .composer { margin: 0 32px 112px; padding: 8px; border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: var(--shadow-md), 0 0 0 1px var(--line); }
 .composer textarea { min-height: 52px; max-height: 200px; resize: none; border-radius: var(--radius-md); }
+.composer textarea::placeholder { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* Direct messages float in a window, away from the dock: the composer sits near its bottom. */
+.dm-composer { margin-bottom: 16px; }
 .composer-actions { display: flex; align-items: center; gap: 4px; padding: 6px 4px 0; }
 .composer-hint { flex: 1; margin-left: 8px; color: var(--ink-subtle); font-size: 12px; }
 .text-chat.room .message-list { padding: 12px 8px; }
