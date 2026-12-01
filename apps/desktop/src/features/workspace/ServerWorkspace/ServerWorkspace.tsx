@@ -465,10 +465,12 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
     void messagePerson(person).catch(cause => { setDmError(message(cause)); show("dms"); });
   };
 
-  // Calling people into the room needs to be in one; who can be called is
-  // known for the server on screen (its members), and checked again by the API.
+  // Calling people into the room needs to be in one and a role allowing it;
+  // who can be called is known for the server on screen (its members), and
+  // both are checked again by the API.
   const joinedCall = inCall && voiceState.participants.some(p => p.user.id === user.id);
-  const callRoom = joinedCall && voiceState.channel?.serverId === selected ? voiceState.channel : null;
+  const mayCall = !!selfAccess && can(selfAccess, "callMembers");
+  const callRoom = joinedCall && mayCall && voiceState.channel?.serverId === selected ? voiceState.channel : null;
   const callAction: CallAction | undefined = callRoom ? {
     roomName: callRoom.name,
     canCall: person => person.id !== user.id

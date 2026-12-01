@@ -353,6 +353,7 @@ export const PERMISSIONS = {
   mentionEveryone: 32,
   banMembers: 64,
   pinMessages: 128,
+  callMembers: 256,
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;
