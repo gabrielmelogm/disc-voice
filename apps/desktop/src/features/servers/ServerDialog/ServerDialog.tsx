@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, Check, ChevronRight, Copy, ExternalLink, LinkIcon, MessageSquareText, PenLine, Plus, Search, Volume2, X } from "lucide-react";
-import type { Channel, DiscordStatus, Friend, Invite, Server, User } from "@noxxie/shared";
+import type { Channel, DiscordStatus, Friend, Invite, InviteLifetime, Server, User } from "@noxxie/shared";
 import { api, message, parseInvite } from "@/lib/api";
 import { openExternal } from "@/lib/external";
 import type { Realtime } from "@/lib/realtime";
 import { DiscordGuildPicker } from "@/features/discord/DiscordGuildPicker";
+import { DEFAULT_INVITE_LIFETIME, expiresIn, INVITE_LIFETIMES, INVITE_MAX_USES, usesLimit } from "@/lib/invites";
 import { Avatar, DiscordMark, SoonTag, Switch } from "@/shared/ui";
 import styles from "./ServerDialog.module.css";
 
@@ -44,6 +45,8 @@ export function ServerDialog({ mode, onClose, onServer, onChannel, onOpenServer,
   const [friendQuery, setFriendQuery] = useState("");
   const [sendingTo, setSendingTo] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState<string[]>([]);
+  const [lifetime, setLifetime] = useState<InviteLifetime>(DEFAULT_INVITE_LIFETIME);
+  const [maxUses, setMaxUses] = useState<number | null>(null);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -101,7 +104,8 @@ export function ServerDialog({ mode, onClose, onServer, onChannel, onOpenServer,
         if (value.trim() !== mode.channel.name) onChannel(await api.renameChannel(mode.channel.id, value.trim()));
         onClose();
       } else if (mode.kind === "invite") {
-        setInvite(await api.invite(mode.server.id));
+        const created = await api.createInvite(mode.server.id, { expiresIn: lifetime, maxUses });
+        setInvite({ code: created.code, url: created.url, expiresAt: created.expiresAt, maxUses: created.maxUses, uses: created.uses, server: mode.server });
       } else if (mode.kind === "join") {
         const code = parseInvite(value);
         if (!invite || invite.code.toLowerCase() !== code.toLowerCase()) {
@@ -173,11 +177,13 @@ export function ServerDialog({ mode, onClose, onServer, onChannel, onOpenServer,
       {!invite && <form onSubmit={submit} className="stack-form">
         <h3 className="eyebrow">Ou crie um link de convite</h3>
         <div className="field-grid">
-          <div className="field"><label htmlFor="invite-expiry">Expira em</label><select id="invite-expiry" disabled defaultValue="never"><option value="1h">1 hora</option><option value="1d">1 dia</option><option value="7d">7 dias</option><option value="never">Nunca</option></select></div>
-          <div className="field"><label htmlFor="invite-uses">Limite de usos</label><select id="invite-uses" disabled defaultValue="0"><option value="0">Sem limite</option><option value="1">1 uso</option><option value="10">10 usos</option><option value="50">50 usos</option></select></div>
+          <div className="field"><label htmlFor="invite-expiry">Expira em</label><select id="invite-expiry" value={lifetime} disabled={busy} onChange={event => setLifetime(event.target.value as InviteLifetime)}>
+            {INVITE_LIFETIMES.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}</select></div>
+          <div className="field"><label htmlFor="invite-uses">Limite de usos</label><select id="invite-uses" value={maxUses ?? ""} disabled={busy} onChange={event => setMaxUses(event.target.value ? Number(event.target.value) : null)}>
+            {INVITE_MAX_USES.map(option => <option key={option.label} value={option.value ?? ""}>{option.label}</option>)}</select></div>
         </div>
         <Switch id="invite-temporary" disabled checked={false} label="Membro temporário" description="Sai do servidor ao desconectar" />
-        <p className="field-help"><SoonTag /> Expiração, limite de usos e membro temporário ainda não estão disponíveis.</p>
+        <p className="field-help"><SoonTag /> Membro temporário ainda não está disponível.</p>
         <button className="button primary full large" disabled={busy}><LinkIcon size={16} />{busy ? "Criando…" : "Criar link de convite"}</button>
       </form>}
     </>}
@@ -186,7 +192,7 @@ export function ServerDialog({ mode, onClose, onServer, onChannel, onOpenServer,
       {mode.kind === "create" && <p>Compartilhe este link para entrar em <strong>{invite.server.name}</strong>.</p>}
       <div className="field"><label htmlFor="invite-link">{mode.kind === "invite" ? "Seu link de convite" : "Link de convite"}</label>
         <div className="inline-form"><input id="invite-link" readOnly value={invite.url} onFocus={e => e.target.select()} /><button className="button primary" onClick={() => void copy()}>{copied ? <Check size={16} /> : <Copy size={16} />}{copied ? "Link copiado!" : "Copiar link"}</button></div>
-        <small>O link não expira e não tem limite de usos. Quem receber pode abrir no navegador ou colar em “Entrar com convite”.</small>
+        <small>O link {expiresIn(invite.expiresAt)} e {usesLimit(invite.maxUses)}. Quem receber pode abrir no navegador ou colar em “Entrar com convite”. Veja e revogue seus convites nas configurações do servidor.</small>
       </div>
       <button className="button secondary full" onClick={onClose}>Concluir</button>
     </div> : mode.kind === "invite" ? null : choosing ? <div className="stack-form">

@@ -153,7 +153,14 @@ pub mod invite {
         #[sea_orm(primary_key, auto_increment = false)]
         pub code: Uuid,
         pub server_id: Uuid,
+        pub created_by: Uuid,
         pub created_at: DateTimeUtc,
+        /// Null when the invite never expires.
+        pub expires_at: Option<DateTimeUtc>,
+        /// Null when anyone may join with it.
+        pub max_uses: Option<i32>,
+        /// How many people joined with it.
+        pub uses: i32,
     }
     #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
     pub enum Relation {}

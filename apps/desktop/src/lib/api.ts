@@ -1,7 +1,7 @@
 import type {
   Activity, AuthSession, Ban, Channel, ChatMessage, DirectConversation, DiscordGuildImport, DiscordGuildOption, DiscordImport, DiscordServer, DiscordStatus,
   FileGallery, GifChoice, GifPage, GoogleConfig, GoogleLogin, Invite,
-  Friends, MessagePage, ProfileUpdate, Reaction, ReadState, Role, SearchResults, Server, ServerMember, User, UserProfile,
+  Friends, MessagePage, ProfileUpdate, Reaction, ReadState, InviteOptions, Role, SearchResults, Server, ServerInvite, ServerMember, User, UserProfile,
 } from "@noxxie/shared";
 
 /** Only the fields sent change; a null color goes back to the default. */
@@ -31,7 +31,8 @@ export function cachedInvite(code: string): Promise<Invite> {
   let preview = invitePreviews.get(key);
   if (!preview) {
     preview = api.previewInvite(key).catch(error => {
-      if (!(error instanceof ApiError && error.status === 404)) invitePreviews.delete(key);
+      // Unknown (404) and expired (410) links stay that way.
+      if (!(error instanceof ApiError && [404, 410].includes(error.status))) invitePreviews.delete(key);
       throw error;
     });
     invitePreviews.set(key, preview);
@@ -139,7 +140,16 @@ export const api = {
   logout: () => request<void>("/auth/logout", { method: "POST" }),
   servers: (signal?: AbortSignal) => request<Server[]>("/servers", { signal }),
   createServer: (name: string) => request<Invite>("/servers", { method: "POST", body: { name } }),
+  /** A link to share: the user's own invite that still works, or a new one. */
   invite: (serverId: string) => request<Invite>(`/servers/${serverId}/invite`),
+  /** Working invites, newest first: all of them with Gerenciar servidor, otherwise the user's own. */
+  invites: (serverId: string, signal?: AbortSignal) => request<ServerInvite[]>(`/servers/${serverId}/invites`, { signal }),
+  /** A new invite; by default valid for 30 days with no use limit. */
+  createInvite: (serverId: string, options: InviteOptions = {}) =>
+    request<ServerInvite>(`/servers/${serverId}/invites`, { method: "POST", body: options }),
+  /** The author revokes their own; Gerenciar servidor revokes anyone's. */
+  revokeInvite: (serverId: string, code: string) =>
+    request<void>(`/servers/${serverId}/invites/${encodeURIComponent(code)}`, { method: "DELETE" }),
   previewInvite: (code: string) => request<Invite>(`/invites/${encodeURIComponent(code)}`),
   join: (code: string) => request<Server>(`/invites/${encodeURIComponent(code)}/join`, { method: "POST" }),
   /**

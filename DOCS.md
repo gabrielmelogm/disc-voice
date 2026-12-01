@@ -96,7 +96,7 @@ Sem TURN da Cloudflare nem `TURN_URLS`, o cliente usa apenas STUN/conexões dire
 
 Todos exigem sessão; operações nos canais exigem associação ao servidor e o tipo correto de canal.
 
-O login é feito somente com Google. A sessão é revogável e continua ativa ao fechar e reabrir o app: o token fica no `localStorage` do cliente. Ela expira após 30 dias sem uso, e cada uso renova esse prazo. Sair da conta revoga a sessão no servidor. O banco guarda somente o hash do token. Servidores, membros, convites e canais ficam no PostgreSQL. Convites são reutilizáveis, sem expiração nesta versão; aceitar o mesmo convite duas vezes não duplica a associação.
+O login é feito somente com Google. A sessão é revogável e continua ativa ao fechar e reabrir o app: o token fica no `localStorage` do cliente. Ela expira após 30 dias sem uso, e cada uso renova esse prazo. Sair da conta revoga a sessão no servidor. O banco guarda somente o hash do token. Servidores, membros, convites e canais ficam no PostgreSQL. Convites são reutilizáveis e valem pelo tempo escolhido ao criar (1 hora, 1 dia, 7 dias, 30 dias, que é o padrão, ou sem expiração) e, se quem criou escolher, para um número limitado de pessoas (de 1 a 100; só quem ainda não é membro gasta um uso); cada um guarda quem o criou. Um servidor pode ter até 100 convites ativos. Em **Configurações do servidor › Convites**, quem tem **Criar convite** cria, copia e revoga os próprios convites, e quem tem **Gerenciar servidor** vê e revoga os de todos. Convites expirados ou esgotados respondem `410`. Aceitar o mesmo convite duas vezes não duplica a associação.
 
 Para parar os serviços mantendo os dados:
 

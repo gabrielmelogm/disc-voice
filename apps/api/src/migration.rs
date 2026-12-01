@@ -25,7 +25,60 @@ impl MigratorTrait for Migrator {
             Box::new(Replies),
             Box::new(Pins),
             Box::new(EveryoneWithoutManageChannels),
+            Box::new(InviteManagement),
         ]
+    }
+}
+
+struct InviteManagement;
+
+impl MigrationName for InviteManagement {
+    fn name(&self) -> &str {
+        "m20261207_000020_invite_management"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for InviteManagement {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        // A server may have many invites, each made by someone, valid for a
+        // chosen time (null: forever) and, optionally, for a number of people.
+        // The ones already shared go to the owner and get 30 days from now,
+        // without a use limit, so links in the wild keep working for a while.
+        manager
+            .get_connection()
+            .execute_unprepared(
+                "ALTER TABLE invites DROP CONSTRAINT IF EXISTS invites_server_id_key, \
+                 ADD COLUMN created_by uuid REFERENCES users(id) ON DELETE CASCADE, \
+                 ADD COLUMN expires_at timestamptz, \
+                 ADD COLUMN max_uses integer CHECK (max_uses > 0), \
+                 ADD COLUMN uses integer NOT NULL DEFAULT 0 CHECK (uses >= 0);
+                 UPDATE invites SET created_by = servers.owner_id, \
+                 expires_at = now() + interval '30 days' \
+                 FROM servers WHERE servers.id = invites.server_id;
+                 ALTER TABLE invites ALTER COLUMN created_by SET NOT NULL;
+                 CREATE INDEX invites_server ON invites (server_id, expires_at);
+                 CREATE INDEX invites_author ON invites (created_by);",
+            )
+            .await?;
+        Ok(())
+    }
+
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        // Keeps each server's oldest invite, the one it had before.
+        manager
+            .get_connection()
+            .execute_unprepared(
+                "DELETE FROM invites WHERE code IN (SELECT code FROM ( \
+                 SELECT code, row_number() OVER (PARTITION BY server_id ORDER BY created_at) AS n \
+                 FROM invites) ranked WHERE n > 1);
+                 DROP INDEX invites_server, invites_author;
+                 ALTER TABLE invites DROP COLUMN created_by, DROP COLUMN expires_at, \
+                 DROP COLUMN max_uses, DROP COLUMN uses, \
+                 ADD CONSTRAINT invites_server_id_key UNIQUE (server_id);",
+            )
+            .await?;
+        Ok(())
     }
 }
 

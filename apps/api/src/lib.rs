@@ -5,6 +5,7 @@ mod entities;
 mod files;
 mod friends;
 pub mod google;
+mod invites;
 pub mod klipy;
 mod members;
 mod messages;
@@ -31,6 +32,7 @@ use axum::{
 };
 use chrono::{Duration, Utc};
 use entities::{channel, invite, member, server, session, user};
+use invites::InviteView;
 use sea_orm::{
     sea_query::OnConflict, ActiveModelTrait, ColumnTrait, DatabaseConnection, DbErr, EntityTrait,
     QueryFilter, QueryOrder, Set, SqlErr, TransactionTrait,
@@ -152,7 +154,15 @@ pub fn router(state: AppState, origins: Vec<HeaderValue>) -> Router {
         .route("/search", get(search::search))
         .route("/auth/logout", post(logout))
         .route("/servers", get(list_servers).post(create_server))
-        .route("/servers/{id}/invite", get(server_invite))
+        .route("/servers/{id}/invite", get(invites::share))
+        .route(
+            "/servers/{id}/invites",
+            get(invites::list).post(invites::create),
+        )
+        .route(
+            "/servers/{id}/invites/{code}",
+            axum::routing::delete(invites::revoke),
+        )
         .route(
             "/servers/{id}",
             axum::routing::patch(servers::update).delete(servers::remove),
@@ -183,7 +193,7 @@ pub fn router(state: AppState, origins: Vec<HeaderValue>) -> Router {
             "/channels/{id}",
             axum::routing::patch(update_channel).delete(remove_channel),
         )
-        .route("/invites/{code}", get(preview_invite))
+        .route("/invites/{code}", get(invites::preview))
         .route("/invites/{code}/join", post(join_invite))
         .route(
             "/channels/{id}/messages",
@@ -798,21 +808,6 @@ fn channel_name(name: &str) -> ApiResult<String> {
     Ok(name)
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct InviteView {
-    code: Uuid,
-    url: String,
-    server: ServerView,
-}
-fn invite_view(state: &AppState, code: Uuid, server: server::Model) -> InviteView {
-    InviteView {
-        code,
-        url: format!("{}/?invite={code}", state.web_url.trim_end_matches('/')),
-        server: server.into(),
-    }
-}
-
 async fn create_server(
     State(state): State<AppState>,
     Extension(user): Extension<UserView>,
@@ -849,51 +844,9 @@ async fn insert_server(
     }
     .insert(&tx)
     .await?;
-    let invite = invite::ActiveModel {
-        code: Set(Uuid::new_v4()),
-        server_id: Set(server.id),
-        created_at: Set(Utc::now()),
-    }
-    .insert(&tx)
-    .await?;
+    let invite = invites::insert(&tx, server.id, owner, invites::Limits::default()).await?;
     tx.commit().await?;
-    Ok(invite_view(state, invite.code, server))
-}
-
-async fn server_invite(
-    State(state): State<AppState>,
-    Extension(user): Extension<UserView>,
-    Path(id): Path<Uuid>,
-) -> ApiResult<Json<InviteView>> {
-    let (server, _) =
-        roles::require(&state.db, id, user.id, roles::Permission::CreateInvite).await?;
-    let invite = invite::Entity::find()
-        .filter(invite::Column::ServerId.eq(id))
-        .one(&state.db)
-        .await?
-        .ok_or_else(ApiError::missing)?;
-    Ok(Json(invite_view(&state, invite.code, server)))
-}
-
-async fn resolve_invite(state: &AppState, code: &str) -> ApiResult<(Uuid, server::Model)> {
-    let code = Uuid::parse_str(code).map_err(|_| ApiError::missing())?;
-    let invite = invite::Entity::find_by_id(code)
-        .one(&state.db)
-        .await?
-        .ok_or_else(ApiError::missing)?;
-    let server = server::Entity::find_by_id(invite.server_id)
-        .one(&state.db)
-        .await?
-        .ok_or_else(ApiError::missing)?;
-    Ok((code, server))
-}
-
-async fn preview_invite(
-    State(state): State<AppState>,
-    Path(code): Path<String>,
-) -> ApiResult<Json<InviteView>> {
-    let (code, server) = resolve_invite(&state, &code).await?;
-    Ok(Json(invite_view(&state, code, server)))
+    Ok(invites::view(state, &invite, server))
 }
 
 async fn join_invite(
@@ -901,7 +854,7 @@ async fn join_invite(
     Extension(user): Extension<UserView>,
     Path(code): Path<String>,
 ) -> ApiResult<Json<ServerView>> {
-    let (_, server) = resolve_invite(&state, &code).await?;
+    let (invite, server) = invites::resolve(&state, &code).await?;
     if servers::banned(&state.db, server.id, user.id).await? {
         return Err(ApiError(
             StatusCode::FORBIDDEN,
@@ -913,14 +866,20 @@ async fn join_invite(
         user_id: Set(user.id),
         joined_at: Set(Utc::now()),
     };
+    let tx = state.db.begin().await?;
     let inserted = member::Entity::insert(member)
         .on_conflict(
             OnConflict::columns([member::Column::ServerId, member::Column::UserId])
                 .do_nothing()
                 .to_owned(),
         )
-        .exec_without_returning(&state.db)
+        .exec_without_returning(&tx)
         .await?;
+    // Only someone new spends a use; members opening the link again don't.
+    if inserted == 1 {
+        invites::spend(&tx, invite.code).await?;
+    }
+    tx.commit().await?;
     if inserted == 1 {
         // Whoever has the server open sees the newcomer in its people list.
         if let Some(member) = member::Entity::find_by_id((server.id, user.id))

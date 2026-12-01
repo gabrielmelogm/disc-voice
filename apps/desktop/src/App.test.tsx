@@ -7,7 +7,7 @@ import { sessionToken } from "./lib/api";
 const account = { id: "user-1", email: "amigo@example.com", name: "Amigo" };
 const server = { id: "server-1", name: "Amigos", ownerId: account.id };
 const code = "6c247e76-7b39-4b12-a278-49838c3fa6d6";
-const invite = { code, url: `http://localhost:3001/?invite=${code}`, server };
+const invite = { code, url: `http://localhost:3001/?invite=${code}`, expiresAt: "2099-01-01T00:00:00Z", maxUses: null, uses: 0, server };
 const channel = { id: "channel-1", serverId: server.id, name: "geral", type: "text" };
 type Handler = (path: string, init?: RequestInit) => { status?: number; body?: unknown } | Promise<{ status?: number; body?: unknown }>;
 
@@ -216,7 +216,7 @@ describe("accounts and communities", () => {
       if (path.endsWith("/discord/guilds")) return { body: [{ id: "700", name: "Comunidade", icon: imported.icon, botInstalled: true, importedServerId: null }] };
       if (path.endsWith("/discord/guilds/700/import")) {
         servers = [imported];
-        return { status: 201, body: { server: { code, url: invite.url, server: imported }, installUrl: null, channels: 3, warning: null } };
+        return { status: 201, body: { server: { code, url: invite.url, expiresAt: invite.expiresAt, maxUses: null, uses: 0, server: imported }, installUrl: null, channels: 3, warning: null } };
       }
       if (path.endsWith("/servers")) return { body: servers };
       if (path.endsWith("/channels")) return { body: [] };

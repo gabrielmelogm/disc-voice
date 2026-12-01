@@ -379,7 +379,37 @@ export interface Ban {
 export interface Invite {
   code: string;
   url: string;
+  /** When the link stops working; null when it never expires. */
+  expiresAt: string | null;
+  /** How many people may join with it; null for no limit. */
+  maxUses: number | null;
+  uses: number;
   server: Server;
+}
+
+/** How long a new invite works. */
+export type InviteLifetime = "1h" | "1d" | "7d" | "30d" | "never";
+
+/** What a new invite allows; missing fields use the defaults (30 days, no use limit). */
+export interface InviteOptions {
+  expiresIn?: InviteLifetime;
+  /** 1 to 100 people; null for no limit. */
+  maxUses?: number | null;
+}
+
+/** An invite in the server's list, with who made it. */
+export interface ServerInvite {
+  code: string;
+  url: string;
+  createdAt: string;
+  /** Null when it never expires. */
+  expiresAt: string | null;
+  /** How many people may join with it; null for no limit. */
+  maxUses: number | null;
+  /** How many people joined with it. */
+  uses: number;
+  /** Null when the account no longer exists. */
+  author: User | null;
 }
 
 export interface Channel {
