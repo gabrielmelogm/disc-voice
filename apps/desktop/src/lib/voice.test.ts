@@ -510,6 +510,36 @@ describe("screen sharing in a call", () => {
     expect(setup().voice.getSnapshot()).toMatchObject({ screenQuality: "720p", screenFrameRate: 60, shareAudio: false });
   });
 
+  it("sends who may draw right after sharing, again with each control update, and remembers the mode", async () => {
+    const { voice, send, start } = await inCall();
+    await voice.startScreen({ draw: { mode: "chosen", allowed: ["user-2"] }, overlay: false });
+    const commands = send.mock.calls.map(([command]) => command.type);
+    const shared = commands.lastIndexOf("voice.state");
+    expect(send.mock.calls[shared][0]).toMatchObject({ screen: true });
+    expect(send.mock.calls[shared + 1][0]).toEqual({ type: "screen.policy", mode: "chosen", allowed: ["user-2"] });
+    expect(voice.getSnapshot()).toMatchObject({ drawPolicy: { mode: "chosen", allowed: ["user-2"] }, screenOverlay: false });
+
+    // A reconnect starts the sharing over with anyone allowed: the controls bring the choice back.
+    send.mockClear();
+    voice.toggleMute();
+    expect(send).toHaveBeenLastCalledWith({ type: "screen.policy", mode: "chosen", allowed: ["user-2"] });
+
+    // Not sharing: nothing about drawing goes.
+    voice.stopScreen();
+    send.mockClear();
+    voice.toggleMute();
+    expect(send.mock.calls.some(([command]) => command.type === "screen.policy")).toBe(false);
+
+    // The default sends nothing extra; the mode is saved, the people aren't.
+    await voice.startScreen({ draw: { mode: "everyone", allowed: [] } });
+    expect(start).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls.some(([command]) => command.type === "screen.policy")).toBe(false);
+    voice.stopScreen();
+    await voice.startScreen({ draw: { mode: "onlyMe", allowed: [] } });
+    voice.dispose();
+    expect(setup().voice.getSnapshot()).toMatchObject({ drawPolicy: { mode: "onlyMe", allowed: [] }, screenOverlay: false });
+  });
+
   it("defaults to 1080p at 30 fps", async () => {
     const { voice, start } = await inCall();
     await voice.startScreen();

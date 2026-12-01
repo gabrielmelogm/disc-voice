@@ -5,6 +5,7 @@ import {
 } from "lucide-react";
 import type { ChosenStatus, Server, User } from "@noxxie/shared";
 import { CHOSEN_STATUSES, statusLabel } from "@/lib/presence";
+import { desktopOverlay } from "@/lib/desktopOverlay";
 import { CAMERA_QUALITIES, screenLabel, type CameraQuality, type Voice, type VoiceState } from "@/lib/voice";
 import { CallChip } from "@/features/voice/CallNav";
 import { ScreenShareDialog } from "@/features/voice/ScreenShareDialog";
@@ -45,9 +46,13 @@ export function ScreenButton({ voice, state, onAsk }: {
   </>;
 }
 
-/** Asks the quality, frame rate and audio, then shares the screen. */
+/** Asks the quality, frame rate, audio and who may draw, then shares the screen. */
 export function ScreenAskDialog({ voice, state, onClose }: { voice: Voice; state: VoiceState; onClose: () => void }) {
-  return <ScreenShareDialog initial={{ quality: state.screenQuality, frameRate: state.screenFrameRate, audio: state.shareAudio }}
+  const self = state.participants.find(p => p.peerId === state.peerId)?.user.id;
+  // One entry per account: someone may be in the call from two apps.
+  const people = state.participants.filter((p, i, all) => p.user.id !== self && all.findIndex(q => q.user.id === p.user.id) === i);
+  return <ScreenShareDialog people={people} overlaySupported={desktopOverlay.supported()}
+    initial={{ quality: state.screenQuality, frameRate: state.screenFrameRate, audio: state.shareAudio, draw: state.drawPolicy, overlay: state.screenOverlay }}
     onClose={onClose}
     onShare={options => { onClose(); void voice.startScreen(options); }} />;
 }
