@@ -36,10 +36,11 @@ export function usePipEnabled() {
 
 /**
  * The screen to float: the one expanded in the call view, else the one
- * shared last. Only screens received, never ours.
+ * shared last. Only screens received (and not paused), never ours.
  */
-export function pipScreen(state: Pick<VoiceState, "remoteScreens" | "focusedScreen" | "participants" | "peerId">): { peerId: string; feed: ScreenFeed } | null {
-  const sharing = (peerId: string) => peerId !== state.peerId && state.participants.some(p => p.peerId === peerId && p.screen);
+export function pipScreen(state: Pick<VoiceState, "remoteScreens" | "focusedScreen" | "participants" | "peerId"> & { pausedScreens?: VoiceState["pausedScreens"] }): { peerId: string; feed: ScreenFeed } | null {
+  // A screen we stopped receiving has nothing to show.
+  const sharing = (peerId: string) => peerId !== state.peerId && !state.pausedScreens?.[peerId] && state.participants.some(p => p.peerId === peerId && p.screen);
   const focused = state.focusedScreen;
   if (focused && state.remoteScreens[focused] && sharing(focused)) return { peerId: focused, feed: state.remoteScreens[focused] };
   const latest = Object.keys(state.remoteScreens).filter(sharing).at(-1);

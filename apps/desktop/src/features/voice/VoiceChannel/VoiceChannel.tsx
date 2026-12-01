@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import {
-  Headphones, LoaderCircle, Maximize, MessageSquareText, MicOff, Minimize, MonitorUp, PanelRight, PictureInPicture2, Signal, SignalHigh, SignalLow, SignalMedium,
-  SignalZero, Video, Volume2, VolumeX, ZoomIn, ZoomOut, type LucideIcon,
+  Eye, EyeOff, Headphones, LoaderCircle, Maximize, MessageSquareText, MicOff, Minimize, MonitorUp, PanelRight, PictureInPicture2, Signal, SignalHigh, SignalLow, SignalMedium,
+  SignalZero, Users, Video, Volume2, VolumeX, type LucideIcon,
 } from "lucide-react";
 import type { Channel, User, VoiceParticipant } from "@noxxie/shared";
 import type { Realtime } from "@/lib/realtime";
@@ -102,59 +102,162 @@ function ScreenVolumeControl({ name, setting, onVolume, onMute }: {
   </span>;
 }
 
-function ScreenVideo({ feed, label, detail, expanded, onToggle, audio, volume, paused }: {
-  feed: ScreenFeed; label: string; expanded: boolean; onToggle: () => void;
-  /** What it is sent at ("1080p · 60 fps"), for our own screen. */
-  detail?: string;
-  /** The screen carries the computer's audio. */
-  audio?: boolean;
-  /** Our volume for it (screens received only). */
-  volume?: ReactNode;
-  /** Picture-in-picture draws it meanwhile: stop reading its frames here. */
-  paused?: boolean;
-}) {
-  const ref = useRef<HTMLElement>(null);
-  // The whole frame goes full screen, caption included: the volume stays at hand.
-  const [fullscreen, toggleFullscreen] = useFullscreen(ref);
-  return <figure ref={ref} className={`${styles.callScreen} ${expanded ? styles.expanded : ""}`}>
-    <div className={styles.callScreenFrames} onDoubleClick={toggleFullscreen}>
-      {"pull" in feed
-        ? <NativeFramePreview active={!paused} pull={feed.pull} label={label} onError={ignoreFrameError} />
-        : <StreamVideo stream={feed} label={label} fullscreen={false} />}
-    </div>
-    <figcaption><LiveTag /><span>{label}</span>
-      {detail && <small className={styles.screenQuality} aria-label={`Qualidade: ${detail}`}>{detail}</small>}
-      {audio && (volume ?? <span className={styles.screenAudioBadge} role="img" aria-label="Com áudio do computador" title="Com áudio do computador"><Volume2 size={15} /></span>)}
-      {!fullscreen && <button className="icon-button on-dark small" aria-label={expanded ? `Reduzir ${label}` : `Ampliar ${label}`} aria-pressed={expanded} title={expanded ? "Reduzir na chamada" : "Ampliar na chamada"} onClick={onToggle}>{expanded ? <ZoomOut size={15} /> : <ZoomIn size={15} />}</button>}
-      <button className="icon-button on-dark small" aria-label={fullscreen ? `Sair da tela cheia de ${label}` : `Tela cheia de ${label}`} aria-pressed={fullscreen} title={fullscreen ? "Sair da tela cheia (Esc)" : "Tela cheia"} onClick={toggleFullscreen}>{fullscreen ? <Minimize size={15} /> : <Maximize size={15} />}</button>
-    </figcaption>
-  </figure>;
+/** Eye icon of "stop receiving": crossed out while the screen comes in. */
+function ReceiveIcon({ receiving, size }: { receiving: boolean; size: number }) {
+  return receiving ? <EyeOff size={size} aria-hidden /> : <Eye size={size} aria-hidden />;
 }
 
-/** Screens shared in the call: ours (what we send) and the ones received. */
-function CallScreens({ voice, state, participants, paused }: { voice: Voice; state: VoiceState; participants: VoiceParticipant[]; paused: boolean }) {
-  const [expanded, setExpanded] = useState("");
-  const remote = participants.filter(p => p.screen && p.peerId !== state.peerId);
-  const local = state.localScreen;
-  if (!local && !remote.length && state.screen !== "picking") return null;
-  const toggle = (id: string) => {
-    const next = expanded === id ? "" : id;
-    setExpanded(next);
-    // Picture-in-picture floats the expanded screen (only received ones).
-    voice.focusScreen?.(next && next !== state.peerId ? next : null);
+/** A screen of the call: ours, or one received from `peerId`. */
+export interface Share {
+  peerId: string;
+  /** Who shares it (absent for ours while the participant list catches up). */
+  participant?: VoiceParticipant;
+  mine: boolean;
+  /** The picture; absent while it starts arriving. */
+  feed?: ScreenFeed;
+  /** We stopped receiving it. */
+  paused: boolean;
+}
+
+/** Every screen in the call, the ones received first (in the participant order), ours last. */
+export function callShares(state: VoiceState, participants: VoiceParticipant[]): Share[] {
+  const remote: Share[] = participants.filter(p => p.screen && p.peerId !== state.peerId).map(p => ({
+    peerId: p.peerId, participant: p, mine: false, feed: state.remoteScreens[p.peerId], paused: !!state.pausedScreens[p.peerId],
+  }));
+  if (!state.localScreen) return remote;
+  const self = participants.find(p => p.peerId === state.peerId);
+  return [...remote, { peerId: state.peerId, participant: self, mine: true, feed: state.localScreen, paused: false }];
+}
+
+/**
+ * The share in focus: the one chosen, while it lasts; else the first one
+ * received we still get, else any.
+ */
+export function mainShare(shares: Share[], chosen: string | null): Share | undefined {
+  return shares.find(s => s.peerId === chosen) ?? shares.find(s => !s.mine && !s.paused) ?? shares[0];
+}
+
+const shareTitle = (share: Share) => share.mine ? "Sua tela" : `Tela de ${share.participant?.user.name ?? "alguém"}`;
+const firstName = (share: Share) => share.participant?.user.name.split(" ")[0] ?? "alguém";
+
+function ShareFrames({ feed, label, paused }: { feed: ScreenFeed; label: string; paused?: boolean }) {
+  return "pull" in feed
+    ? <NativeFramePreview active={!paused} pull={feed.pull} label={label} onError={ignoreFrameError} />
+    : <StreamVideo stream={feed} label={label} fullscreen={false} />;
+}
+
+/**
+ * Shared screens: one in focus, with its controls above it, and the others
+ * (with whoever is not sharing) as thumbnails below. A thumbnail goes to
+ * focus on click; its eye stops receiving that screen, which the person
+ * sharing stops sending us.
+ */
+function ScreenStage({ voice, state, participants, paused, strip, end }: {
+  voice: Voice; state: VoiceState; participants: VoiceParticipant[];
+  /** Picture-in-picture draws a screen meanwhile: stop reading frames here. */
+  paused: boolean;
+  /** The other screens' thumbnails and the people's tiles, in the chosen order. */
+  strip: ReactNode;
+  /** At the end of the header (open chat). */
+  end?: ReactNode;
+}) {
+  const stage = useRef<HTMLElement>(null);
+  const [fullscreen, toggleFullscreen] = useFullscreen(stage);
+  const shares = callShares(state, participants);
+  const main = mainShare(shares, state.focusedScreen);
+  const picking = state.screen === "picking";
+  const title = main ? shareTitle(main) : "Sua tela";
+  // Who watches: everyone else in the call, less who stopped receiving it.
+  const viewers = !main ? 0 : main.mine
+    ? participants.filter(p => p.peerId !== state.peerId && !state.screenPausedBy[p.peerId]).length
+    : participants.filter(p => p.peerId !== main.peerId).length - (main.paused ? 1 : 0);
+  const user = main?.participant?.user;
+  const volume = main && !main.mine && main.participant?.screenAudio && user
+    ? <ScreenVolumeControl name={user.name} setting={state.screenVolumes[user.id] ?? DEFAULT_SCREEN_VOLUME}
+      onVolume={value => voice.setScreenVolume(user.id, value)} onMute={() => voice.toggleScreenMute(user.id)} />
+    : null;
+
+  return <>
+    <header className={styles.stageHeader}>
+      {main && <LiveTag />}
+      <h1>{picking && !main ? "Compartilhar tela" : title}</h1>
+      {main && <span className={styles.viewers}><Users size={16} aria-hidden />{viewers === 1 ? "1 assistindo" : `${viewers} assistindo`}</span>}
+      <span className={styles.callHeaderEnd}>
+        {main?.mine && state.screenShare && <small className={styles.screenQuality} aria-label={`Qualidade: ${screenLabel(state.screenShare)}`}>{screenLabel(state.screenShare)}</small>}
+        {main?.mine && state.screenAudio && <span className={styles.screenAudioBadge} role="img" aria-label="Com áudio do computador" title="Com áudio do computador"><Volume2 size={16} /></span>}
+        {!main?.paused && volume}
+        {main && !main.mine && <button type="button" className={styles.pill} aria-pressed={main.paused} onClick={() => voice.setScreenPaused(main.peerId, !main.paused)}>
+          <ReceiveIcon receiving={!main.paused} size={16} />{main.paused ? "Voltar a receber" : "Parar de receber"}
+        </button>}
+        {main && !main.paused && <button type="button" className={`${styles.pill} ${styles.pillIcon}`} aria-pressed={fullscreen}
+          aria-label={fullscreen ? "Sair da tela cheia" : "Tela cheia"} title={fullscreen ? "Sair da tela cheia (Esc)" : "Tela cheia"} onClick={toggleFullscreen}>
+          {fullscreen ? <Minimize size={16} /> : <Maximize size={16} />}
+        </button>}
+        {end}
+      </span>
+    </header>
+
+    <section ref={stage} className={styles.stage} aria-label={picking && !main ? "Escolhendo a tela" : title}>
+      {!main && picking && <p className={styles.stageNote} role="status">Escolha uma tela ou janela na janela do sistema.</p>}
+      {main && main.paused && <div className={styles.stopped} role="status">
+        <span className={styles.stoppedIcon} aria-hidden><EyeOff size={28} /></span>
+        <p className={styles.stoppedTitle}>Você parou de receber a tela de {firstName(main)}</p>
+        <p>Economiza internet e processamento. As outras pessoas continuam vendo normalmente.</p>
+        <button type="button" className="button primary" onClick={() => voice.setScreenPaused(main.peerId, false)}>Voltar a receber</button>
+      </div>}
+      {main && !main.paused && (main.feed
+        ? <div className={styles.stageFrames} onDoubleClick={toggleFullscreen}><ShareFrames feed={main.feed} label={title} paused={paused && !main.mine} /></div>
+        : <p className={styles.stageNote} role="status">Recebendo a tela de {main.participant?.user.name ?? "alguém"}…</p>)}
+      {main?.mine && !fullscreen && <div className={styles.mineBanner} role="status">
+        <MonitorUp size={16} aria-hidden />Você está compartilhando sua tela
+        <button type="button" className="button danger small" onClick={voice.stopScreen}>Parar</button>
+      </div>}
+    </section>
+
+    <ul className={styles.strip} aria-label="Outras telas e participantes">
+      {picking && main && <li className={`${styles.thumb} ${styles.thumbNote}`} role="status">Escolhendo uma tela…</li>}
+      {strip}
+    </ul>
+  </>;
+}
+
+/** Dragging, dropping and Alt + arrows, the same for screens and tiles in the strip. */
+function reorderProps(reorder: Reorder, data: string, keyTarget: (event: KeyboardEvent<HTMLLIElement>) => boolean) {
+  return {
+    draggable: true,
+    onDragStart: (event: DragEvent<HTMLLIElement>) => { event.dataTransfer?.setData("text/plain", data); if (event.dataTransfer) event.dataTransfer.effectAllowed = "move"; reorder.onDragStart(); },
+    onDragEnter: reorder.onDragEnter,
+    onDragOver: (event: DragEvent<HTMLLIElement>) => event.preventDefault(),
+    onDrop: (event: DragEvent<HTMLLIElement>) => { event.preventDefault(); reorder.onDrop(); },
+    onDragEnd: reorder.onDragEnd,
+    onKeyDown: (event: KeyboardEvent<HTMLLIElement>) => {
+      if (!event.altKey || !keyTarget(event)) return;
+      const step = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : 0;
+      if (!step) return;
+      event.preventDefault();
+      reorder.onMove(step);
+    },
   };
-  return <div className={styles.callScreens} aria-label="Telas compartilhadas">
-    {state.screen === "picking" && <div className={`${styles.callScreen} pending`} role="status">Escolha uma tela ou janela na janela do sistema.</div>}
-    {local && <ScreenVideo feed={local} label="Sua tela" detail={state.screenShare ? screenLabel(state.screenShare) : undefined} audio={state.screenAudio} expanded={expanded === state.peerId} onToggle={() => toggle(state.peerId)} />}
-    {remote.map(p => {
-      const feed = state.remoteScreens[p.peerId];
-      const volume = <ScreenVolumeControl name={p.user.name} setting={state.screenVolumes[p.user.id] ?? DEFAULT_SCREEN_VOLUME}
-        onVolume={value => voice.setScreenVolume(p.user.id, value)} onMute={() => voice.toggleScreenMute(p.user.id)} />;
-      return feed
-        ? <ScreenVideo key={p.peerId} feed={feed} label={`Tela de ${p.user.name}`} audio={!!p.screenAudio} volume={volume} paused={paused} expanded={expanded === p.peerId} onToggle={() => toggle(p.peerId)} />
-        : <div key={p.peerId} className={`${styles.callScreen} pending`} role="status">Recebendo a tela de {p.user.name}…</div>;
-    })}
-  </div>;
+}
+
+/** Thumbnail of a screen out of focus: click to focus it, the eye to stop receiving it. */
+function ShareThumb({ share, voice, paused, reorder }: { share: Share; voice: Voice; paused: boolean; reorder: Reorder }) {
+  const label = shareTitle(share);
+  const classes = [styles.thumb, reorder.dragging && styles.isDragging, reorder.target && styles.dropTarget];
+  return <li className={classes.filter(Boolean).join(" ")}
+    {...reorderProps(reorder, share.peerId, event => (event.target as HTMLElement).dataset.reorder !== undefined)}>
+    {share.paused
+      ? <span className={styles.thumbStopped} aria-hidden><EyeOff size={26} /></span>
+      : share.feed ? <ShareFrames feed={share.feed} label={label} paused={paused} /> : <span className={styles.thumbStopped} aria-hidden><LoaderCircle size={22} className="spin" /></span>}
+    <button type="button" className={styles.thumbOpen} title="Colocar em destaque" data-reorder=""
+      aria-label={`Colocar em destaque a ${share.mine ? "sua tela" : `tela de ${share.participant?.user.name ?? "alguém"}`}${share.paused ? " (você parou de receber)" : ""}. Arraste ou use Alt e as setas para mudar a posição.`}
+      onClick={() => voice.focusScreen?.(share.peerId)} />
+    {!share.mine && <button type="button" className={styles.thumbEye} aria-pressed={share.paused}
+      aria-label={`${share.paused ? "Voltar a receber" : "Parar de receber"} a tela de ${firstName(share)}`}
+      title={`${share.paused ? "Voltar a receber" : "Parar de receber"} a tela de ${firstName(share)}`}
+      onClick={() => voice.setScreenPaused(share.peerId, !share.paused)}><ReceiveIcon receiving={!share.paused} size={16} /></button>}
+    <span className={styles.thumbName}><MonitorUp size={12} aria-hidden /><span>{share.mine ? "Sua tela" : share.participant?.user.name ?? "Tela"}</span></span>
+  </li>;
 }
 
 /** Bars and color for a round trip, like a phone's signal indicator. */
@@ -177,16 +280,21 @@ function SignalBadge({ ms, self }: { ms: number | null | undefined; self: boolea
   </span>;
 }
 
-/** Tile orders chosen by dragging, per channel; in memory only, by user ID. */
+/** Strip orders chosen by dragging, per channel; in memory only, by user ID (screens: `screen:` + user ID). */
 const tileOrders = new Map<string, string[]>();
+
+/** Items in the chosen order (by `key`); anything not ordered yet goes last. */
+export function arrange<T>(items: T[], order: string[], key: (item: T) => string): T[] {
+  const rank = new Map(order.map((id, index) => [id, index]));
+  return items
+    .map((item, index) => ({ item, rank: rank.get(key(item)) ?? order.length + index }))
+    .sort((a, b) => a.rank - b.rank)
+    .map(entry => entry.item);
+}
 
 /** Participants in the chosen order; anyone not ordered yet goes last. */
 export function arrangeTiles<T extends { user: { id: string } }>(participants: T[], order: string[]): T[] {
-  const rank = new Map(order.map((id, index) => [id, index]));
-  return participants
-    .map((participant, index) => ({ participant, key: rank.get(participant.user.id) ?? order.length + index }))
-    .sort((a, b) => a.key - b.key)
-    .map(entry => entry.participant);
+  return arrange(participants, order, participant => participant.user.id);
 }
 
 /** `ids` with the item at `from` moved to `to`. */
@@ -222,20 +330,9 @@ function Tile({ participant, speaking, self, camera, feed, ping, reorder }: {
   const video = camera && feed;
   const menu = useUserMenu();
   const classes = [styles.callTile, speaking && "is-speaking", video && styles.hasVideo, reorder.dragging && styles.isDragging, reorder.target && styles.dropTarget];
-  return <li className={classes.filter(Boolean).join(" ")} draggable tabIndex={0} onContextMenu={event => menu.open(event, participant.user)}
+  return <li className={classes.filter(Boolean).join(" ")} tabIndex={0} onContextMenu={event => menu.open(event, participant.user)}
     aria-label={`${name}${self ? " (você)" : ""}. Arraste ou use Alt e as setas para mudar a posição.`}
-    onDragStart={event => { event.dataTransfer?.setData("text/plain", participant.user.id); if (event.dataTransfer) event.dataTransfer.effectAllowed = "move"; reorder.onDragStart(); }}
-    onDragEnter={reorder.onDragEnter}
-    onDragOver={event => event.preventDefault()}
-    onDrop={event => { event.preventDefault(); reorder.onDrop(); }}
-    onDragEnd={reorder.onDragEnd}
-    onKeyDown={event => {
-      if (!event.altKey || event.target !== event.currentTarget) return;
-      const step = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : 0;
-      if (!step) return;
-      event.preventDefault();
-      reorder.onMove(step);
-    }}>
+    {...reorderProps(reorder, participant.user.id, event => event.target === event.currentTarget)}>
     {video
       // Our own camera is mirrored, as in any video call; others see it as is.
       ? <CameraVideo feed={feed} label={self ? "Sua câmera" : `Câmera de ${name}`} mirrored={self} />
@@ -295,48 +392,61 @@ export function VoiceChannel({ channel, voice, state, participants, online, real
   useEffect(() => { setOrder(tileOrders.get(channel.id) ?? []); }, [channel.id]);
   const [dragging, setDragging] = useState<string | null>(null);
   const [target, setTarget] = useState<string | null>(null);
-  const tiles = arrangeTiles(participants, order);
-  const ids = tiles.map(p => p.user.id);
-  const reorderTo = (id: string, to: number) => {
-    const next = moveTile(ids, ids.indexOf(id), Math.max(0, Math.min(ids.length - 1, to)));
+  const sharing = active && (!!state.localScreen || state.screen === "picking" || participants.some(p => p.screen && p.peerId !== state.peerId));
+  // While sharing, the strip holds the screens out of focus too, ordered with the people.
+  const shares = sharing ? callShares(state, participants) : [];
+  const main = mainShare(shares, state.focusedScreen);
+  type Item = { key: string; share: Share } | { key: string; participant: VoiceParticipant };
+  const items = arrange<Item>([
+    ...shares.filter(share => share !== main).map(share => ({ key: `screen:${share.participant?.user.id ?? share.peerId}`, share })),
+    ...participants.map(participant => ({ key: participant.user.id, participant })),
+  ], order, item => item.key);
+  const keys = items.map(item => item.key);
+  const reorderTo = (key: string, to: number) => {
+    const next = moveTile(keys, keys.indexOf(key), Math.max(0, Math.min(keys.length - 1, to)));
     tileOrders.set(channel.id, next);
     setOrder(next);
   };
   const endDrag = () => { setDragging(null); setTarget(null); };
-  const sharing = active && (!!state.localScreen || state.screen === "picking" || participants.some(p => p.screen && p.peerId !== state.peerId));
+  const reorderFor = (key: string, index: number): Reorder => ({
+    dragging: dragging === key,
+    target: !!dragging && dragging !== key && target === key,
+    onDragStart: () => setDragging(key),
+    onDragEnter: () => setTarget(key),
+    onDrop: () => { if (dragging && dragging !== key) reorderTo(dragging, index); endDrag(); },
+    onDragEnd: endDrag,
+    onMove: step => reorderTo(key, index + step),
+  });
+
+  const openChat = !chatOpen && <button className={`button small ${styles.openChat}`} aria-label="Abrir chat da sala" onClick={() => setChatOpen(true)}><MessageSquareText size={16} />Abrir chat</button>;
+  const stripElements = items.map((item, index) => {
+    if ("share" in item) return <ShareThumb key={item.key} share={item.share} voice={voice} paused={pip} reorder={reorderFor(item.key, index)} />;
+    const p = item.participant;
+    const self = !!state.peerId && p.peerId === state.peerId;
+    const camera = active && (self ? state.camera === "live" : !!p.camera);
+    const feed = self ? state.localCamera : state.remoteCameras[p.peerId];
+    const ping = !active ? undefined : self ? state.serverLatency : state.latency[p.peerId] ?? null;
+    return <Tile key={p.peerId} participant={p} speaking={state.speaking.includes(p.peerId)} self={self} camera={camera} feed={feed} ping={ping} reorder={reorderFor(item.key, index)} />;
+  });
 
   return <div className={styles.callLayout}>
-    <section className={styles.callStage} aria-label={`Chamada em ${channel.name}`}>
-      <header className={styles.callHeader}>
-        <Volume2 size={20} />
-        <h1>{channel.name}</h1>
-        <span>{participants.length === 1 ? "1 pessoa" : `${participants.length} pessoas`}</span>
-        <span className={styles.callHeaderEnd}>
-          {active && since && <span>Desde {since.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>}
-          {!chatOpen && <button className={`button small ${styles.openChat}`} aria-label="Abrir chat da sala" onClick={() => setChatOpen(true)}><MessageSquareText size={16} />Abrir chat</button>}
-        </span>
-      </header>
-
-      {active && <CallScreens voice={voice} state={state} participants={participants} paused={pip} />}
-      {participants.length > 0 && !left && <ul className={`${styles.callGrid} ${sharing ? "compact" : `count-${Math.min(participants.length, 9)}`}`} aria-label="Participantes do canal de voz">
-        {tiles.map((p, index) => {
-          const self = !!state.peerId && p.peerId === state.peerId;
-          const camera = active && (self ? state.camera === "live" : !!p.camera);
-          const feed = self ? state.localCamera : state.remoteCameras[p.peerId];
-          const ping = !active ? undefined : self ? state.serverLatency : state.latency[p.peerId] ?? null;
-          const id = p.user.id;
-          return <Tile key={p.peerId} participant={p} speaking={state.speaking.includes(p.peerId)} self={self} camera={camera} feed={feed} ping={ping}
-            reorder={{
-              dragging: dragging === id,
-              target: !!dragging && dragging !== id && target === id,
-              onDragStart: () => setDragging(id),
-              onDragEnter: () => setTarget(id),
-              onDrop: () => { if (dragging && dragging !== id) reorderTo(dragging, index); endDrag(); },
-              onDragEnd: endDrag,
-              onMove: step => reorderTo(id, index + step),
-            }} />;
-        })}
-      </ul>}
+    <section className={`${styles.callStage} ${sharing ? styles.sharing : ""}`} aria-label={`Chamada em ${channel.name}`}>
+      {sharing
+        ? <ScreenStage voice={voice} state={state} participants={participants} paused={pip} strip={stripElements} end={openChat} />
+        : <>
+          <header className={styles.callHeader}>
+            <Volume2 size={20} />
+            <h1>{channel.name}</h1>
+            <span>{participants.length === 1 ? "1 pessoa" : `${participants.length} pessoas`}</span>
+            <span className={styles.callHeaderEnd}>
+              {active && since && <span>Desde {since.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>}
+              {openChat}
+            </span>
+          </header>
+          {participants.length > 0 && !left && <ul className={`${styles.callGrid} count-${Math.min(participants.length, 9)}`} aria-label="Participantes do canal de voz">
+            {stripElements}
+          </ul>}
+        </>}
 
       {!active && left && <div className={`${styles.callLobby} ${styles.callLeft}`}>
         <h2>{`Você saiu da ${channel.name}`}</h2>

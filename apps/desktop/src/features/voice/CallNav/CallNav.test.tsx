@@ -22,7 +22,7 @@ function state(overrides: Partial<VoiceState> = {}): VoiceState {
   return {
     status: "connected", channel: room, since: Date.now() - 65_000, participants: [self, ana], muted: false, deafened: false, error: "", speaking: [],
     devices: [], inputId: "", outputId: "", playbackBlocked: false, deviceBusy: false, peerId: "self",
-    screenSupported: true, native: false, screen: "idle", screenInfo: null, localScreen: null, remoteScreens: {}, focusedScreen: null,
+    screenSupported: true, native: false, screen: "idle", screenInfo: null, localScreen: null, remoteScreens: {}, focusedScreen: null, pausedScreens: {}, screenPausedBy: {},
     shareAudio: true, screenAudio: false, screenVolumes: {}, screenQuality: "1080p", screenFrameRate: 30, screenShare: null,
     cameraSupported: true, camera: "idle", cameraId: "", cameraQuality: "360p", cameras: [], localCamera: null, remoteCameras: {},
     cameraError: "", cameraPresence: "unknown", cameraLabel: "",

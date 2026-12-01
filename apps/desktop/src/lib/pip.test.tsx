@@ -51,6 +51,11 @@ describe("which screen floats", () => {
     expect(pipScreen(call({ focusedScreen: "ana", participants: [self, { ...ana, screen: false }, bia] }))?.peerId).toBe("bia");
   });
 
+  it("skips screens we stopped receiving", () => {
+    expect(pipScreen({ ...call({ focusedScreen: "bia" }), pausedScreens: { bia: true } })?.peerId).toBe("ana");
+    expect(pipScreen({ ...call(), pausedScreens: { ana: true, bia: true } })).toBeNull();
+  });
+
   it("never is ours, and nothing without screens", () => {
     expect(pipScreen(call({ remoteScreens: {} }))).toBeNull();
     expect(pipScreen(call({ remoteScreens: { self: anaScreen }, participants: [{ ...self, screen: true }] }))).toBeNull();

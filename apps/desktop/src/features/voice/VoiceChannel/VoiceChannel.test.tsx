@@ -6,20 +6,23 @@ import { api } from "@/lib/api";
 import type { Realtime } from "@/lib/realtime";
 import type { Voice, VoiceState } from "@/lib/voice";
 import { CameraButton, DeafenButton, MicButton, ScreenButton } from "@/features/workspace/AppBar";
-import { arrangeTiles, CallStatus, moveTile, signalLevel, VoiceChannel } from "./VoiceChannel";
+import { arrangeTiles, callShares, CallStatus, mainShare, moveTile, signalLevel, VoiceChannel } from "./VoiceChannel";
 import { ServerRolesProvider } from "@/features/servers/ServerRoles";
 import { serverRoles } from "@/test/serverRoles";
 
 const channel = { id: "voice-1", serverId: "server-1", name: "conversa", type: "voice" as const };
 const user = { id: "user-1", email: "amigo@example.com", name: "Amigo" };
 const self: VoiceParticipant = { peerId: "self", user, muted: false, deafened: false, screen: false };
-const friend: VoiceParticipant = { peerId: "friend", user: { ...user, id: "user-2", name: "Bia" }, muted: false, deafened: false, screen: true };
+const friend: VoiceParticipant = { peerId: "friend", user: { ...user, id: "user-2", name: "Bia" }, muted: false, deafened: false, screen: false };
+/** Bia sharing her screen. */
+const sharer: VoiceParticipant = { ...friend, screen: true };
+const caio: VoiceParticipant = { peerId: "caio", user: { ...user, id: "user-5", name: "Caio Lima" }, muted: false, deafened: false, screen: true };
 
 function state(overrides: Partial<VoiceState> = {}): VoiceState {
   return {
     status: "connected", channel, since: null, participants: [self, friend], muted: false, deafened: false, error: "", speaking: [],
     devices: [], inputId: "", outputId: "", playbackBlocked: false, deviceBusy: false, peerId: "self",
-    screenSupported: true, native: false, screen: "idle", screenInfo: null, localScreen: null, remoteScreens: {}, focusedScreen: null,
+    screenSupported: true, native: false, screen: "idle", screenInfo: null, localScreen: null, remoteScreens: {}, focusedScreen: null, pausedScreens: {}, screenPausedBy: {},
     shareAudio: true, screenAudio: false, screenVolumes: {}, screenQuality: "1080p", screenFrameRate: 30, screenShare: null,
     cameraSupported: true, camera: "idle", cameraId: "", cameraQuality: "360p", cameras: [], localCamera: null, remoteCameras: {},
     cameraError: "", cameraPresence: "unknown", cameraLabel: "",
@@ -46,7 +49,7 @@ function chat() {
 
 function voice() {
   return {
-    startScreen: vi.fn().mockResolvedValue(undefined), stopScreen: vi.fn(), join: vi.fn(), leave: vi.fn(), hangUp: vi.fn(), toggleMute: vi.fn(), toggleDeafen: vi.fn(),
+    startScreen: vi.fn().mockResolvedValue(undefined), stopScreen: vi.fn(), focusScreen: vi.fn(), setScreenPaused: vi.fn(), join: vi.fn(), leave: vi.fn(), hangUp: vi.fn(), toggleMute: vi.fn(), toggleDeafen: vi.fn(),
     startCamera: vi.fn().mockResolvedValue(undefined), stopCamera: vi.fn(), setCamera: vi.fn(), setCameraQuality: vi.fn(), refreshCameras: vi.fn().mockResolvedValue(undefined),
     setInput: vi.fn().mockResolvedValue(undefined), setOutput: vi.fn().mockResolvedValue(undefined), refreshDevices: vi.fn().mockResolvedValue(undefined),
   };
@@ -135,15 +138,101 @@ describe("VoiceChannel screen sharing", () => {
 
   it("shows who is sharing and their screen once it arrives", () => {
     const controls = voice() as unknown as Voice;
-    const view = render(<VoiceChannel {...chat()} channel={channel} voice={controls} state={state()} participants={[self, friend]} online />);
-    expect(screen.getByLabelText("Compartilhando a tela")).toBeVisible();
+    const view = render(<VoiceChannel {...chat()} channel={channel} voice={controls} state={state()} participants={[self, sharer]} online />);
+    expect(screen.getByRole("heading", { name: "Tela de Bia" })).toBeVisible();
+    expect(screen.getByText("AO VIVO")).toBeVisible();
+    expect(screen.getByText("1 assistindo")).toBeVisible();
     expect(screen.getByText("Recebendo a tela de Bia…")).toBeVisible();
+    // Bia keeps her own tile next to her screen.
+    expect(screen.getByRole("listitem", { name: /^Bia\./ })).toBeVisible();
     const stream = {} as MediaStream;
-    view.rerender(<VoiceChannel {...chat()} channel={channel} voice={controls} state={state({ remoteScreens: { friend: stream } })} participants={[self, friend]} online />);
-    expect(screen.getByLabelText<HTMLVideoElement>("Tela de Bia").srcObject).toBe(stream);
+    view.rerender(<VoiceChannel {...chat()} channel={channel} voice={controls} state={state({ remoteScreens: { friend: stream } })} participants={[self, sharer]} online />);
+    expect(screen.getByLabelText<HTMLVideoElement>("Tela de Bia", { selector: "video" }).srcObject).toBe(stream);
   });
 
-  it("puts a screen in full screen from its button, apart from expanding it in the call", async () => {
+  it("keeps one screen in focus and the others as thumbnails", async () => {
+    const controls = voice();
+    const bia = {} as MediaStream, caioScreen = {} as MediaStream, ours = {} as MediaStream;
+    const props = { ...chat(), channel, voice: controls as unknown as Voice, participants: [self, sharer, caio], online: true };
+    const view = render(<VoiceChannel {...props} state={state({ remoteScreens: { friend: bia, caio: caioScreen }, localScreen: ours, screen: "live" })} />);
+    // The first screen received goes in focus; the others (ours too) are thumbnails.
+    expect(screen.getByRole("heading", { name: "Tela de Bia" })).toBeVisible();
+    const strip = screen.getByRole("list", { name: "Outras telas e participantes" });
+    expect(within(strip).getByLabelText("Tela de Caio Lima")).toBeInTheDocument();
+    expect(within(strip).getByLabelText("Sua tela")).toBeInTheDocument();
+    expect(screen.getAllByLabelText("Tela de Bia", { selector: "video" })).toHaveLength(1);
+
+    await userEvent.click(within(strip).getByRole("button", { name: /^Colocar em destaque a tela de Caio Lima\./ }));
+    expect(controls.focusScreen).toHaveBeenCalledWith("caio");
+    view.rerender(<VoiceChannel {...props} state={state({ remoteScreens: { friend: bia, caio: caioScreen }, localScreen: ours, screen: "live", focusedScreen: "caio" })} />);
+    expect(screen.getByRole("heading", { name: "Tela de Caio Lima" })).toBeVisible();
+    expect(within(strip).getByLabelText("Tela de Bia")).toBeInTheDocument();
+  });
+
+  it("stops and resumes receiving a screen, from the focus or its thumbnail", async () => {
+    const controls = voice();
+    const props = { ...chat(), channel, voice: controls as unknown as Voice, participants: [self, sharer, caio], online: true };
+    const screens = { friend: {} as MediaStream, caio: {} as MediaStream };
+    const view = render(<VoiceChannel {...props} state={state({ remoteScreens: screens })} />);
+    await userEvent.click(screen.getByRole("button", { name: "Parar de receber" }));
+    expect(controls.setScreenPaused).toHaveBeenCalledWith("friend", true);
+    await userEvent.click(screen.getByRole("button", { name: "Parar de receber a tela de Caio" }));
+    expect(controls.setScreenPaused).toHaveBeenCalledWith("caio", true);
+
+    // Chosen while paused: the focus says so and brings it back.
+    view.rerender(<VoiceChannel {...props} state={state({ remoteScreens: screens, pausedScreens: { friend: true }, focusedScreen: "friend" })} />);
+    expect(screen.getByText("Você parou de receber a tela de Bia")).toBeVisible();
+    expect(screen.queryByLabelText("Tela de Bia", { selector: "video" })).toBeNull();
+    expect(screen.getByText("1 assistindo")).toBeVisible();
+    const back = screen.getAllByRole("button", { name: "Voltar a receber" });
+    expect(back).toHaveLength(2);
+    await userEvent.click(back[1]);
+    expect(controls.setScreenPaused).toHaveBeenLastCalledWith("friend", false);
+  });
+
+  it("reorders screen thumbnails among the tiles by dragging or with Alt and the arrows", () => {
+    const room = { ...channel, id: "voice-screens-order" };
+    const props = { ...chat(), channel: room, voice: voice() as unknown as Voice, participants: [self, sharer, caio], online: true };
+    render(<VoiceChannel {...props} state={state({ channel: room, remoteScreens: { friend: {} as MediaStream, caio: {} as MediaStream } })} />);
+    const strip = screen.getByRole("list", { name: "Outras telas e participantes" });
+    const order = () => within(strip).getAllByRole("listitem").map(item =>
+      item.querySelector("[data-reorder]") ? `tela ${within(item).getByText(/Caio|Bia/).textContent}` : item.getAttribute("aria-label")!.split(/[ .]/)[0]);
+    expect(order()).toEqual(["tela Caio Lima", "Amigo", "Bia", "Caio"]);
+
+    const [thumb, , , last] = within(strip).getAllByRole("listitem");
+    fireEvent.dragStart(thumb);
+    fireEvent.dragEnter(last);
+    expect(last).toHaveClass("drop-target");
+    fireEvent.drop(last);
+    expect(order()).toEqual(["Amigo", "Bia", "Caio", "tela Caio Lima"]);
+
+    fireEvent.keyDown(within(strip).getByRole("button", { name: /^Colocar em destaque a tela de Caio Lima\./ }), { key: "ArrowLeft", altKey: true });
+    expect(order()).toEqual(["Amigo", "Bia", "tela Caio Lima", "Caio"]);
+  });
+
+  it("puts the screen in focus first when nothing was chosen, among the ones still received", () => {
+    const shares = callShares(state({ pausedScreens: { friend: true }, localScreen: {} as MediaStream }), [self, sharer, caio]);
+    expect(shares.map(share => share.peerId)).toEqual(["friend", "caio", "self"]);
+    expect(mainShare(shares, null)?.peerId).toBe("caio");
+    expect(mainShare(shares, "friend")?.peerId).toBe("friend");
+    expect(mainShare(shares, "gone")?.peerId).toBe("caio");
+    expect(mainShare(shares.slice(2), null)?.peerId).toBe("self");
+  });
+
+  it("says when our screen is in focus, with a way to stop it", async () => {
+    const controls = voice();
+    render(<VoiceChannel {...chat()} channel={channel} voice={controls as unknown as Voice}
+      state={state({ screen: "live", localScreen: {} as MediaStream, screenPausedBy: { friend: true } })} participants={[self, friend, { ...caio, screen: false }]} online />);
+    expect(screen.getByRole("heading", { name: "Sua tela" })).toBeVisible();
+    // Bia stopped receiving it.
+    expect(screen.getByText("1 assistindo")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Parar de receber" })).toBeNull();
+    expect(screen.getByText("Você está compartilhando sua tela")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Parar" }));
+    expect(controls.stopScreen).toHaveBeenCalledOnce();
+  });
+
+  it("puts the screen in focus in full screen from its button", async () => {
     const requestFullscreen = vi.fn(function (this: HTMLElement) {
       Object.defineProperty(document, "fullscreenElement", { configurable: true, value: this });
       document.dispatchEvent(new Event("fullscreenchange"));
@@ -158,22 +247,19 @@ describe("VoiceChannel screen sharing", () => {
     Object.defineProperty(document, "exitFullscreen", { configurable: true, value: exitFullscreen });
     Object.defineProperty(document, "fullscreenElement", { configurable: true, value: null });
     const stream = {} as MediaStream;
-    render(<VoiceChannel {...chat()} channel={channel} voice={voice() as unknown as Voice} state={state({ remoteScreens: { friend: stream } })} participants={[self, friend]} online />);
+    render(<VoiceChannel {...chat()} channel={channel} voice={voice() as unknown as Voice} state={state({ remoteScreens: { friend: stream } })} participants={[self, sharer]} online />);
 
-    await userEvent.click(screen.getByRole("button", { name: "Tela cheia de Tela de Bia" }));
+    await userEvent.click(screen.getByRole("button", { name: "Tela cheia" }));
     expect(requestFullscreen).toHaveBeenCalledOnce();
-    // The whole frame, so the caption (and its volume) stays visible.
-    expect(requestFullscreen.mock.contexts[0]).toBe(screen.getByLabelText("Tela de Bia").closest("figure"));
-    expect(screen.queryByRole("button", { name: "Ampliar Tela de Bia" })).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Sair da tela cheia de Tela de Bia" }));
+    expect(requestFullscreen.mock.contexts[0]).toBe(screen.getByRole("region", { name: "Tela de Bia" }));
+    await userEvent.click(screen.getByRole("button", { name: "Sair da tela cheia" }));
     expect(exitFullscreen).toHaveBeenCalledOnce();
-    expect(screen.getByRole("button", { name: "Ampliar Tela de Bia" })).toBeVisible();
   });
 
   it("draws screens from the native call engine on a canvas", () => {
     const pull = vi.fn(() => new Promise<ArrayBuffer>(() => {}));
-    render(<VoiceChannel {...chat()} channel={channel} voice={voice() as unknown as Voice} state={state({ native: true, remoteScreens: { friend: { pull } } })} participants={[self, friend]} online />);
-    expect(screen.getByLabelText("Tela de Bia").tagName).toBe("CANVAS");
+    render(<VoiceChannel {...chat()} channel={channel} voice={voice() as unknown as Voice} state={state({ native: true, remoteScreens: { friend: { pull } } })} participants={[self, sharer]} online />);
+    expect(screen.getByLabelText("Tela de Bia", { selector: "canvas" })).toBeInTheDocument();
   });
 
   it("asks for the quality, the frame rate and the audio every time it shares", async () => {
@@ -215,7 +301,7 @@ describe("VoiceChannel screen sharing", () => {
 
   it("marks screens with audio and sets each one's volume locally", async () => {
     const controls = { ...voice(), setScreenVolume: vi.fn(), toggleScreenMute: vi.fn() };
-    const withAudio = { ...friend, screenAudio: true };
+    const withAudio = { ...sharer, screenAudio: true };
     const stream = {} as MediaStream;
     const view = render(<VoiceChannel {...chat()} channel={channel} voice={controls as unknown as Voice}
       state={state({ participants: [self, withAudio], remoteScreens: { friend: stream }, screenVolumes: { "user-2": { volume: 0.4, muted: false } } })}
