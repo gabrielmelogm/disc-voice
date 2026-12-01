@@ -15,6 +15,9 @@ apps/desktop/src-tauri/appimage/fonts/*.ttf
 .env
 .env.*
 !.env.example
+# Local agent config (dev server launcher, opencode commands and skills).
+.claude/launch.json
+.opencode/
 # Terraform: provider cache, local state and plan outputs (.terraform.lock.hcl is committed).
 .terraform/
 *.tfstate
