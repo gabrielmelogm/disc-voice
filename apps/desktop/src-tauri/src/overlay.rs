@@ -231,6 +231,28 @@ pub mod native {
             let _ = window.destroy();
         }
     }
+
+    /// While the sharer draws on their own screen the overlay takes the
+    /// mouse; otherwise clicks go through it.
+    #[tauri::command]
+    pub fn overlay_interactive<R: Runtime>(
+        app: AppHandle<R>,
+        interactive: bool,
+    ) -> Result<(), String> {
+        let Some(window) = app.get_webview_window(LABEL) else {
+            return Ok(());
+        };
+        let gtk_window = window.gtk_window().map_err(|error| error.to_string())?;
+        // The widget's input region, which GTK keeps across resizes (see overlay_show).
+        if interactive {
+            gtk_window.input_shape_combine_region(None);
+        } else {
+            gtk_window.input_shape_combine_region(Some(&gtk::cairo::Region::create()));
+        }
+        window
+            .set_ignore_cursor_events(!interactive)
+            .map_err(|error| error.to_string())
+    }
 }
 
 /// On Windows the window is simply kept above the others, over the monitor,
@@ -325,6 +347,21 @@ pub mod native {
             window.destroy().map_err(|error| error.to_string())?;
         }
         Ok(())
+    }
+
+    /// While the sharer draws on their own screen the overlay takes the
+    /// mouse; otherwise clicks go through it.
+    #[tauri::command]
+    pub async fn overlay_interactive<R: Runtime>(
+        app: AppHandle<R>,
+        interactive: bool,
+    ) -> Result<(), String> {
+        let Some(window) = app.get_webview_window(LABEL) else {
+            return Ok(());
+        };
+        window
+            .set_ignore_cursor_events(!interactive)
+            .map_err(|error| error.to_string())
     }
 }
 

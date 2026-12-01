@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type DragEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import {
   ArrowRightLeft, Eye, EyeOff, Headphones, LoaderCircle, Maximize, MessageSquareText, Mic, MicOff, Minimize, MonitorUp, PanelRight, PhoneOff, PictureInPicture2, ShieldOff,
   Signal, SignalHigh, SignalLow, SignalMedium, SignalZero, Users, Video, Volume2, VolumeOff, VolumeX, type LucideIcon,
 } from "lucide-react";
 import type { Channel, DrawColor, DrawTool, User, VoiceParticipant } from "@noxxie/shared";
 import { DEFAULT_POLICY, mayDraw } from "@/lib/annotations";
+import { desktopDrawing } from "@/lib/desktopOverlay";
 import { api, message } from "@/lib/api";
 import type { Realtime } from "@/lib/realtime";
 import {
@@ -276,6 +277,17 @@ function useScreenTools(voice: Voice, state: VoiceState, participants: VoicePart
   const mustAsk = !!main && !main.mine && !main.paused && policy.mode === "chosen" && !canDraw;
   const pointing = active && tool === "point" && !!screen;
   const drawing = active && tool === "draw" && !!screen && canDraw;
+  // On our own screen, with the overlay up over it, we draw there instead of on the preview.
+  const desktop = useSyncExternalStore(desktopDrawing.subscribe, desktopDrawing.get);
+  const onDesktop = !!main?.mine && desktop.open;
+  const drawingHere = drawing && !onDesktop;
+  useEffect(() => { if (onDesktop) desktopDrawing.set({ drawing }); }, [onDesktop, drawing]);
+  // "Concluir" on the overlay puts the tool down here too.
+  const desktopWasDrawing = useRef(false);
+  useEffect(() => {
+    if (desktopWasDrawing.current && !desktop.drawing && onDesktop) setActive(false);
+    desktopWasDrawing.current = desktop.drawing;
+  }, [desktop.drawing, onDesktop]);
 
   const stop = useCallback(() => { store.stopPointing(); store.endStroke(); setActive(false); }, [store]);
   // Another screen in focus, or the pen taken away: put the tool down.
@@ -317,8 +329,8 @@ function useScreenTools(voice: Voice, state: VoiceState, participants: VoicePart
       onPermissions={() => setPanel(true)} />
   </>;
   const layer = screen && <AnnotationLayer frame={frame} screen={screen} store={store} annotations={annotations} participants={participants}
-    selfId={self?.user.id} active={pointing || drawing} tool={tool} pen={pen} color={color} />;
-  const toolbar = drawing && screen && <DrawToolbar pen={pen} color={color} mine={main.mine} onPen={setPen} onColor={setColor}
+    selfId={self?.user.id} active={pointing || drawingHere} tool={tool} pen={pen} color={color} />;
+  const toolbar = drawingHere && screen && <DrawToolbar pen={pen} color={color} mine={main.mine} onPen={setPen} onColor={setColor}
     onUndo={() => store.undo(screen)} onClear={() => main.mine ? store.clearAll(screen) : store.clearMine(screen)} onDone={stop} />;
   const panelElement = <>
     {annotations.error && <div className="floating-notice" role="alert">{annotations.error}</div>}
@@ -327,7 +339,7 @@ function useScreenTools(voice: Voice, state: VoiceState, participants: VoicePart
       onAllow={userId => store.allow(policy, userId)} onDeny={userId => store.dismiss(userId)}
       onClearMine={() => store.clearMine(main.peerId)} onClearAll={() => store.clearAll(main.peerId)} onClose={() => setPanel(false)} />}
   </>;
-  return { frame: setFrame, active: pointing || drawing, drawing, header, layer, toolbar, panel: panelElement };
+  return { frame: setFrame, active: pointing || drawingHere, drawing: drawingHere, header, layer, toolbar, panel: panelElement };
 }
 
 /** Dragging, dropping and Alt + arrows, the same for screens and tiles in the strip. */

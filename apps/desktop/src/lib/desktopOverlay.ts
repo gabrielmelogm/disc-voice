@@ -1,6 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { emit, emitTo, listen } from "@tauri-apps/api/event";
-import type { ScreenInfo, ScreenPoint, ScreenStroke } from "@noxxie/shared";
+import type { DrawColor, DrawTool, ScreenInfo, ScreenPoint, ScreenStroke } from "@noxxie/shared";
 
 /**
  * The window over the monitor we share (src-tauri/src/overlay.rs): it draws
@@ -14,6 +14,8 @@ export interface OverlayState {
   cursors: { peerId: string; name: string; color: string; at: ScreenPoint }[];
   /** First names of who drew, by account. */
   names: Record<string, string>;
+  /** We draw on our own screen: the overlay takes the mouse and shows the tools. */
+  drawing: boolean;
 }
 
 /**
@@ -29,7 +31,9 @@ export interface OverlayTarget {
 
 const STATE = "overlay-state";
 const READY = "overlay-ready";
+const INPUT = "overlay-input";
 const LABEL = "overlay";
+const MAIN = "main";
 
 /** Whether this page is the overlay window itself. */
 export const isOverlayWindow = () => typeof location !== "undefined" && location.hash === "#overlay";
@@ -60,5 +64,49 @@ export const desktopOverlay = {
     const stop = await listen<OverlayState>(STATE, event => callback(event.payload));
     await emit(READY);
     return stop;
+  },
+  /** Lets the overlay take the mouse (we draw on our own screen) or lets clicks through. */
+  interactive: (on: boolean) => invoke<void>("overlay_interactive", { interactive: on }),
+  /** In the overlay page: what we drew or picked there, for the main window. */
+  input: (input: OverlayInput) => emitTo(MAIN, INPUT, input),
+  /** In the main window: what we drew or picked on the overlay. */
+  onInput: (callback: (input: OverlayInput) => void) => listen<OverlayInput>(INPUT, event => callback(event.payload)),
+};
+
+/** What we do on the overlay while drawing on our own screen. */
+export type OverlayInput =
+  | { type: "start"; at: ScreenPoint; tool: DrawTool; color: DrawColor }
+  | { type: "move"; points: ScreenPoint[] }
+  | { type: "end" }
+  | { type: "undo" }
+  | { type: "clear" }
+  /** "Concluir": back to letting clicks through. */
+  | { type: "done" };
+
+/**
+ * Drawing on our own screen: whether the overlay is up over it (`open`) and
+ * whether we draw there now (`drawing`). The call screen turns it on when we
+ * draw on our screen; the overlay's "Concluir" turns it off.
+ */
+export interface DesktopDrawing {
+  open: boolean;
+  drawing: boolean;
+}
+
+let drawingState: DesktopDrawing = { open: false, drawing: false };
+const drawingListeners = new Set<() => void>();
+export const desktopDrawing = {
+  get: () => drawingState,
+  subscribe: (listener: () => void) => {
+    drawingListeners.add(listener);
+    return () => { drawingListeners.delete(listener); };
+  },
+  set: (next: Partial<DesktopDrawing>) => {
+    const merged = { ...drawingState, ...next };
+    // Nobody draws on an overlay that isn't there.
+    if (!merged.open) merged.drawing = false;
+    if (merged.open === drawingState.open && merged.drawing === drawingState.drawing) return;
+    drawingState = merged;
+    drawingListeners.forEach(listener => listener());
   },
 };

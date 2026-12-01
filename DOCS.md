@@ -442,6 +442,8 @@ No app do Linux, quem compartilha a tela inteira também vê os cursores e os de
 
 - **Wayland:** uma janela comum não fica sempre por cima, então a janela vira uma superfície layer-shell, pela `libgtk-layer-shell`, carregada em tempo de execução. Funciona no KDE, no Sway, no Hyprland e em outros compositores wlroots. O Flatpak já traz a biblioteca. No `.deb` e no `.rpm` ela vem do sistema (`libgtk-layer-shell0` ou `gtk-layer-shell`). O GNOME não tem layer-shell, então a janela pode ficar atrás das outras.
 - **X11:** basta manter a janela por cima.
+- **Desenhar na própria tela:** quando quem compartilha escolhe "Desenhar" na própria tela, a sobreposição passa a receber o mouse e mostra a barra de desenho no topo do monitor. Os traços seguem para a chamada pela janela principal (`overlay-input`). "Concluir" devolve os cliques às janelas de baixo.
+- **Repintura no Linux:** a página da sobreposição se repinta inteira a cada atualização. O WebKitGTK só repinta o que mudou, e numa janela transparente o resto some.
 - **Janela compartilhada:** com uma janela compartilhada (em vez da tela inteira) nada é desenhado, porque a janela se move.
 - **Windows:** a janela fica por cima das outras e deixa os cliques passarem. O seletor do sistema não diz o que foi escolhido, então uma captura exatamente do tamanho de um monitor é tratada como esse monitor. Com dois monitores do mesmo tamanho, vale o primeiro; qualquer outro tamanho é tratado como janela, e nada é desenhado. A sobreposição fica fora da captura (`WDA_EXCLUDEFROMCAPTURE`, Windows 10 2004 ou mais novo), e quem assiste vê os desenhos só pela camada do próprio app, sem duplicar.
 

@@ -321,6 +321,7 @@ pub fn run() {
             updater_platform,
             overlay::native::overlay_show,
             overlay::native::overlay_hide,
+            overlay::native::overlay_interactive,
             pip::set_pip_ready,
             pip::pip_exit,
             tray::tray_supported,

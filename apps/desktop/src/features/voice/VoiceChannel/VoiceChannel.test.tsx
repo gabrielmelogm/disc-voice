@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatMessage, RealtimeEvent, User, VoiceParticipant } from "@noxxie/shared";
 import { ScreenAnnotations } from "@/lib/annotations";
+import { desktopDrawing } from "@/lib/desktopOverlay";
 import { api } from "@/lib/api";
 import type { Realtime } from "@/lib/realtime";
 import type { Voice, VoiceState } from "@/lib/voice";
@@ -435,6 +436,27 @@ describe("VoiceChannel pointing and drawing on a screen", () => {
     expect(send).toHaveBeenLastCalledWith({ type: "screen.erase", screenId: "self", all: true });
     await userEvent.click(within(panel).getByRole("button", { name: "Fechar" }));
     expect(screen.queryByRole("complementary", { name: "Quem pode desenhar" })).toBeNull();
+  });
+
+  it("draws on our real screen, through the overlay over it, instead of on the preview", async () => {
+    const mine = { ...self, screen: true, draw: { mode: "everyone" as const, allowed: [] } };
+    const participants = [mine, friend];
+    const { controls } = annotated(participants);
+    act(() => desktopDrawing.set({ open: true }));
+    render(<VoiceChannel {...chat()} channel={channel} voice={controls} state={state({ screen: "live", localScreen: {} as MediaStream })} participants={participants} online />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Escolher entre apontar e desenhar" }));
+    await userEvent.click(screen.getByRole("menuitemradio", { name: /Desenhar/ }));
+    expect(desktopDrawing.get().drawing).toBe(true);
+    // The tools and the drawing area are on the overlay, not here.
+    expect(screen.queryByRole("toolbar", { name: "Ferramentas de desenho" })).toBeNull();
+    expect(screen.queryByRole("application")).toBeNull();
+    expect(screen.getByRole("button", { name: "Desenhando" })).toHaveAttribute("aria-pressed", "true");
+
+    // "Concluir" on the overlay puts the tool down here too.
+    act(() => desktopDrawing.set({ drawing: false }));
+    expect(screen.getByRole("button", { name: "Desenhar" })).toHaveAttribute("aria-pressed", "false");
+    act(() => desktopDrawing.set({ open: false }));
   });
 });
 
