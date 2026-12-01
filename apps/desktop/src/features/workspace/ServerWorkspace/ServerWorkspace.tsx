@@ -30,7 +30,7 @@ import { FriendsPage, friendshipWith } from "@/features/dms/Friends";
 import { DiscordImportDialog } from "@/features/discord/DiscordImportDialog";
 import { DiscordOnboarding } from "@/features/discord/DiscordOnboarding";
 import { ProfileCardProvider, useProfileCard } from "@/features/profile/ProfileCard";
-import { SearchDialog, type SearchPick } from "@/features/workspace/SearchDialog";
+import { SearchDialog, type CommandContext, type SearchPick } from "@/features/workspace/SearchDialog";
 import { ServerRolesProvider, type ServerRoles } from "@/features/servers/ServerRoles";
 import { ServerSettings, settingsPages } from "@/features/servers/ServerSettings";
 import { ServerDialog, type DialogMode } from "@/features/servers/ServerDialog";
@@ -42,6 +42,21 @@ import { CallStatus, VoiceChannel, VoiceDevices } from "@/features/voice/VoiceCh
 import styles from "./ServerWorkspace.module.css";
 
 type View = "server" | "dms";
+
+const LAST_CHANNELS_KEY = "noxxie.lastChannels";
+
+/** The channel last open in each server, on this device. */
+function lastChannels(): Record<string, string> {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(LAST_CHANNELS_KEY) || "{}");
+    return value && typeof value === "object" ? value as Record<string, string> : {};
+  } catch { return {}; }
+}
+
+function rememberChannel(serverId: string, channelId: string) {
+  try { localStorage.setItem(LAST_CHANNELS_KEY, JSON.stringify({ ...lastChannels(), [serverId]: channelId })); }
+  catch { /* storage unavailable */ }
+}
 
 export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: {
   user: User; joinedServer: Server | null; onLogout: () => Promise<void>; onUserChange: (user: User) => void;
@@ -204,6 +219,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
 
   // The tray icon shows whether the user is in a call; its menu lists the recent servers.
   useEffect(() => { if (selected) rememberServer(selected); }, [selected]);
+  useEffect(() => { if (channel?.serverId) rememberChannel(channel.serverId, channel.id); }, [channel?.serverId, channel?.id]);
   const callName = inCall ? voiceState.channel?.name ?? null : null;
   useEffect(() => {
     syncTray({ call: callName, muted: voiceState.muted, recent: recentServers(servers) });
@@ -318,8 +334,21 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
     show("server");
   }
 
+  /** Opens a server on the channel last open in it (or its first text channel). */
+  function openServerFromSearch(next: Server) {
+    setFocusMessage(null);
+    const last = lastChannels()[next.id];
+    if (next.id !== selected) {
+      pendingChannel.current = last ?? null;
+      setSelected(next.id);
+    } else if (last && channels.some(c => c.id === last)) setChannelId(last);
+    show("server");
+  }
+
   function pickResult(pick: SearchPick) {
     setSettingsOpen(false);
+    if (pick.kind === "person") profileMessage(pick.user);
+    if (pick.kind === "server") openServerFromSearch(pick.server);
     if (pick.kind === "channel") goToChannel(pick.channel.serverId, pick.channel.id);
     if (pick.kind === "message") {
       setFocusMessage({ channelId: pick.message.channelId, messageId: pick.message.id, nonce: Date.now() });
@@ -329,7 +358,8 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
 
   /** Opens (or starts) the conversation with someone and shows it. */
   async function messagePerson(person: User) {
-    const opened = await dms.open(person.id);
+    // An existing conversation opens without asking the API (POST /dms is rate limited).
+    const opened = dms.conversations.find(c => c.user.id === person.id) ?? await dms.open(person.id);
     setDmError("");
     setDmId(opened.channel.id);
     setSettingsOpen(false);
@@ -374,10 +404,31 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
   }
 
   const closeServerSettings = useCallback(() => setServerSettingsOpen(false), []);
+  const loadChannels = useCallback((serverId: string, signal: AbortSignal) => api.channels(serverId, signal), []);
   const managesChannels = !!selfAccess && can(selfAccess, "manageChannels");
   const callDevices = <VoiceDevices voice={voice} state={voiceState} />;
   const visibleProfiles = { ...profiles, [user.id]: user };
-  const search = searching && <SearchResultsHost onClose={() => setSearching(false)} onPick={pickResult} />;
+  const commandContext: CommandContext = {
+    server: server ?? null,
+    servers,
+    canInvite: !!selfAccess && can(selfAccess, "createInvite"),
+    canServerSettings: !!selfAccess && settingsPages(selfAccess).length > 0,
+    inCall,
+    muted: voiceState.muted,
+    deafened: voiceState.deafened,
+    people: [...dms.conversations.map(c => c.user), ...people].filter((p, i, all) => p.id !== user.id && all.findIndex(o => o.id === p.id) === i),
+    copyInvite: async serverId => { await navigator.clipboard.writeText((await api.invite(serverId)).url); },
+    openSettings: () => openSettings("overview"),
+    openServerSettings: () => setServerSettingsOpen(true),
+    messagePerson,
+    toggleMute: () => voice.toggleMute(),
+    toggleDeafen: () => voice.toggleDeafen(),
+    leaveCall: () => voice.hangUp(),
+    setStatus: myStatus.choose,
+  };
+  const search = searching && <SearchResultsHost onClose={() => setSearching(false)} onPick={pickResult}
+    servers={servers} serverId={selected} channels={channels} contacts={dms.conversations.map(c => c.user)}
+    loadChannels={loadChannels} commands={commandContext} />;
 
   const viewingRoom = view === "server" && channel?.type === "voice";
   // On the screen of the room the user is talking in (not just any room).
@@ -507,12 +558,12 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
 }
 
 /** The search dialog, inside the profile card host so people results open their card. */
-function SearchResultsHost({ onClose, onPick }: { onClose: () => void; onPick: (pick: SearchPick) => void }) {
+function SearchResultsHost({ onClose, onPick, ...props }: Parameters<typeof SearchDialog>[0]) {
   const openProfile = useProfileCard();
   // Focus returns where it was, which also anchors a person's profile card.
   const [opener] = useState(() => document.activeElement instanceof HTMLElement ? document.activeElement : document.body);
-  return <SearchDialog onClose={() => { onClose(); opener.focus(); }} onPick={pick => {
-    if (pick.kind === "person") openProfile(pick.user, opener);
+  return <SearchDialog {...props} onClose={() => { onClose(); opener.focus(); }} onPick={pick => {
+    if (pick.kind === "profile") openProfile(pick.user, opener);
     else onPick(pick);
   }} />;
 }

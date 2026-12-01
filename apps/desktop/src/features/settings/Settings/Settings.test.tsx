@@ -288,7 +288,8 @@ describe("global search", () => {
     render(<App />);
     await user.click(await screen.findByRole("button", { name: "Buscar mensagens, pessoas e canais" }));
     await user.type(screen.getByRole("combobox"), "bia");
-    await user.click(await screen.findByRole("option", { name: "Perfil de Bia" }));
+    await screen.findByRole("option", { name: "Conversar com Bia" });
+    await user.click(screen.getByRole("button", { name: "Ver perfil de Bia" }));
     const card = await screen.findByRole("dialog", { name: "Perfil de Bia" });
     expect(within(card).getByText("Toco violão.")).toBeVisible();
     expect(within(card).getByText("ela/dela")).toBeVisible();
@@ -298,6 +299,47 @@ describe("global search", () => {
     await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true })); });
     await user.type(screen.getByRole("combobox"), "leit");
     await user.click(await screen.findByRole("option", { name: "Sala leitura em Clube" }));
+    expect(await screen.findByRole("button", { name: "Entrar no canal de voz" })).toBeVisible();
+  });
+
+  it("opens an existing conversation with Enter, without starting a new one", async () => {
+    const conversation = { channel: { id: "dm-1", serverId: null, name: "Bia", type: "dm" }, user: friend, lastMessageId: null };
+    // The conversations load once the realtime connection is ready.
+    vi.stubGlobal("WebSocket", class {
+      static OPEN = 1; readyState = 1; onopen?: () => void; onmessage?: (event: { data: string }) => void; close() {}
+      constructor() { setTimeout(() => this.onopen?.()); }
+      send(data: string) { if (data.includes("authenticate")) setTimeout(() => this.onmessage?.({ data: JSON.stringify({ type: "ready" }) })); }
+    });
+    const fetch = mockApi((path, init) => {
+      if (path.endsWith("/dms") && init?.method !== "POST") return { body: [conversation] };
+      if (path.includes("/channels/dm-1/messages?")) return { body: { messages: [], hasMore: false } };
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Buscar mensagens, pessoas e canais" }));
+    // People with a conversation show up before the API answers.
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/dms", expect.anything()));
+    await user.type(screen.getByRole("combobox"), "bi");
+    expect(screen.getByRole("option", { name: "Conversar com Bia" })).toHaveAttribute("aria-selected", "true");
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("dialog", { name: "Mensagens diretas" })).toBeVisible();
+    expect(fetch).not.toHaveBeenCalledWith("/api/dms", expect.objectContaining({ method: "POST" }));
+    expect(fetch).not.toHaveBeenCalledWith(expect.stringContaining("/api/search"), expect.anything());
+  });
+
+  it("opens a server and goes to a channel with servidor#canal", async () => {
+    mockApi(() => undefined);
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Buscar mensagens, pessoas e canais" }));
+    await user.type(screen.getByRole("combobox"), "clu#liv");
+    await user.click(await screen.findByRole("option", { name: "Canal livros em Clube" }));
+    expect(await screen.findByRole("heading", { name: "livros" })).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Buscar mensagens, pessoas e canais" }));
+    await user.type(screen.getByRole("combobox"), "#lei");
+    await user.keyboard("{Enter}");
+    // A voice room only opens its screen: nobody joins the call.
     expect(await screen.findByRole("button", { name: "Entrar no canal de voz" })).toBeVisible();
   });
 });
