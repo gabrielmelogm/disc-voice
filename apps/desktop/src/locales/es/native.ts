@@ -11,4 +11,10 @@ export default {
   errorLinkInvalid: "Enlace no válido.",
   errorLinkScheme: "Solo se pueden abrir enlaces http y https.",
   errorBrowserFailed: "No se pudo abrir el navegador.",
+  errorPttShortcutInvalid: "Atajo no válido. Elige otra tecla.",
+  errorPttKeyUnsupported: "Esta tecla no se puede usar como atajo. Elige otra.",
+  errorPttRegisterFailed: "No se pudo registrar el atajo. Otra aplicación puede estar usando esa tecla.",
+  errorPttPortalUnavailable: "El sistema no ofrece atajos globales. El atajo solo funciona con noxxie en primer plano.",
+  errorPttNotConfirmed: "El atajo no se confirmó en el sistema. Solo funciona con noxxie en primer plano.",
+  errorPttRefused: "El sistema rechazó el atajo. Prueba otra tecla.",
 } satisfies Translation<typeof pt>;

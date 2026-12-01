@@ -4,6 +4,7 @@ use crate::{
     audio::{Capture, Levels, Mixer, Playback, ScreenCapture},
     frames::{self, Frames},
     hub::{EncodedFrame, Kind, MediaHub},
+    input::{decibels, InputControl, InputSettings},
     peer::{self, PeerCommand, PeerHandle},
     video::VideoSender,
 };
@@ -11,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
     sync::{
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
         Arc, Mutex,
     },
     time::Duration,
@@ -23,6 +24,8 @@ pub use crate::video::SCREEN_BITRATE;
 
 /// How often the speaking indicators are recomputed (as in the browser).
 const SPEAKING_INTERVAL: Duration = Duration::from_millis(150);
+/// How often the microphone level goes to the settings meter, while open.
+const METER_INTERVAL: Duration = Duration::from_millis(50);
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(untagged)]
@@ -55,6 +58,25 @@ pub struct CallConfig {
     pub muted: bool,
     #[serde(default)]
     pub deafened: bool,
+    /// Microphone volume, voice activity threshold and push-to-talk.
+    #[serde(default)]
+    pub input: InputSettings,
+    /// Volume of everything the call plays, from 0 to 1.
+    #[serde(default = "full_volume")]
+    pub output_volume: f32,
+}
+
+fn full_volume() -> f32 {
+    1.0
+}
+
+/// A volume from the UI, from 0 to 1.
+fn volume(value: f32) -> f32 {
+    if value.is_finite() {
+        value.clamp(0.0, 1.0)
+    } else {
+        1.0
+    }
 }
 
 /// Which of a participant's videos: each has its own track.
@@ -125,6 +147,9 @@ pub enum CallEvent {
         source: VideoSource,
         message: String,
     },
+    /// The microphone's loudest moment since the last one, in dBFS (after
+    /// its volume, before the gate), while the settings meter is open.
+    InputLevel { db: f32 },
     /// The call cannot go on (the microphone or speakers failed...).
     Error { message: String },
 }
@@ -168,6 +193,12 @@ pub(crate) struct Shared {
     pub camera_keyframe: AtomicBool,
     pub muted: AtomicBool,
     pub deafened: AtomicBool,
+    /// Microphone volume, gate and push-to-talk.
+    pub input: InputControl,
+    /// Volume of everything played (f32 bits), from 0 to 1.
+    output_volume: AtomicU32,
+    /// The settings meter is open: report the microphone level.
+    metering: AtomicBool,
 }
 
 impl Shared {
@@ -188,6 +219,10 @@ impl Shared {
         self.alive.load(Ordering::Acquire)
     }
 
+    pub fn output_volume(&self) -> f32 {
+        f32::from_bits(self.output_volume.load(Ordering::Relaxed))
+    }
+
     /// A call without audio devices, for tests of the network side.
     #[cfg(test)]
     pub fn detached(events: EventSink) -> Arc<Self> {
@@ -203,6 +238,9 @@ impl Shared {
             camera_keyframe: AtomicBool::new(true),
             muted: AtomicBool::new(false),
             deafened: AtomicBool::new(false),
+            input: InputControl::new(InputSettings::default()),
+            output_volume: AtomicU32::new(1.0_f32.to_bits()),
+            metering: AtomicBool::new(false),
         })
     }
 }
@@ -300,6 +338,9 @@ impl CallEngine {
             camera_keyframe: AtomicBool::new(true),
             muted: AtomicBool::new(config.muted || config.deafened),
             deafened: AtomicBool::new(config.deafened),
+            input: InputControl::new(config.input),
+            output_volume: AtomicU32::new(volume(config.output_volume).to_bits()),
+            metering: AtomicBool::new(false),
         });
         let (encoded, frames) = mpsc::unbounded_channel();
         let capture = Capture::start(&config.input_id, shared.clone(), encoded.clone())?;
@@ -308,6 +349,7 @@ impl CallEngine {
         let tasks = vec![
             tokio::spawn(shared.hub.clone().run(frames)),
             tokio::spawn(speaking(shared.clone())),
+            tokio::spawn(meter(shared.clone())),
         ];
         let id = self.inner.next_id.fetch_add(1, Ordering::Relaxed);
         *self.session() = Some(Session {
@@ -404,6 +446,38 @@ impl CallEngine {
                 session.shared.mixer.clear();
                 session.shared.screen_mixer.clear();
             }
+        }
+    }
+
+    /// Microphone volume, voice activity threshold and push-to-talk; the
+    /// microphone uses them from its next packet.
+    pub fn set_input_settings(&self, settings: InputSettings) {
+        if let Some(session) = &*self.session() {
+            session.shared.input.set(settings);
+        }
+    }
+
+    /// Whether the push-to-talk shortcut is held.
+    pub fn set_push_to_talk(&self, held: bool) {
+        if let Some(session) = &*self.session() {
+            session.shared.input.set_held(held);
+        }
+    }
+
+    /// Volume of everything the call plays, from 0 to 1.
+    pub fn set_output_volume(&self, value: f32) {
+        if let Some(session) = &*self.session() {
+            session
+                .shared
+                .output_volume
+                .store(volume(value).to_bits(), Ordering::Relaxed);
+        }
+    }
+
+    /// Reports the microphone level ([`CallEvent::InputLevel`]) while on.
+    pub fn set_metering(&self, on: bool) {
+        if let Some(session) = &*self.session() {
+            session.shared.metering.store(on, Ordering::Relaxed);
         }
     }
 
@@ -571,6 +645,20 @@ async fn speaking(shared: Arc<Shared>) {
     }
 }
 
+/// The microphone level, for the settings meter while it is open.
+async fn meter(shared: Arc<Shared>) {
+    let mut interval = tokio::time::interval(METER_INTERVAL);
+    loop {
+        interval.tick().await;
+        let level = shared.input.take_level();
+        if shared.metering.load(Ordering::Relaxed) {
+            shared.emit(CallEvent::InputLevel {
+                db: decibels(level),
+            });
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -593,6 +681,33 @@ mod tests {
         assert_eq!(config.input_id, "alsa_input.usb");
         assert_eq!(config.output_id, "");
         assert!(config.muted && !config.deafened);
+        assert_eq!(config.input, InputSettings::default());
+        assert_eq!(config.output_volume, 1.0);
+    }
+
+    #[test]
+    fn config_carries_the_input_settings() {
+        let config: CallConfig = serde_json::from_value(serde_json::json!({
+            "iceServers": [],
+            "input": { "gain": 1.5, "threshold": -35, "pushToTalk": true },
+            "outputVolume": 0.4
+        }))
+        .unwrap();
+        assert_eq!(
+            config.input,
+            InputSettings {
+                gain: 1.5,
+                threshold: -35.0,
+                push_to_talk: true
+            }
+        );
+        assert_eq!(volume(config.output_volume), 0.4);
+        assert_eq!(volume(7.0), 1.0);
+        assert_eq!(volume(f32::NAN), 1.0);
+        assert_eq!(
+            serde_json::to_value(CallEvent::InputLevel { db: -20.0 }).unwrap(),
+            serde_json::json!({ "type": "inputLevel", "db": -20.0 })
+        );
     }
 
     #[test]

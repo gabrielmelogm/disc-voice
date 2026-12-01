@@ -1,4 +1,4 @@
-use crate::{browser, call, camera, discord_rpc, notify, pip, screen, sounds, tray};
+use crate::{browser, call, camera, discord_rpc, notify, pip, ptt, screen, sounds, tray};
 use disc_audio::{AudioAction, AudioDevices, AudioEngine, AudioStatus};
 use tauri::Manager;
 
@@ -218,12 +218,14 @@ pub fn run() {
         .plugin(tauri_plugin_oauth::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
             let engine = AudioEngine::new().map_err(std::io::Error::other)?;
             app.manage(engine);
             camera::manage(app).map_err(std::io::Error::other)?;
             screen::manage(app).map_err(std::io::Error::other)?;
             call::manage(app).map_err(std::io::Error::other)?;
+            ptt::manage(app);
             notify::manage(app);
             discord_rpc::manage(app);
             tray::manage(app);
@@ -291,7 +293,13 @@ pub fn run() {
             call::native::call_screen_audio_start,
             call::native::call_screen_audio_stop,
             call::native::call_screen_volume,
+            call::native::call_input_settings,
+            call::native::call_push_to_talk,
+            call::native::call_output_volume,
             call::native::call_voice_volume,
+            call::native::call_meter,
+            ptt::ptt_bind,
+            ptt::ptt_unbind,
             call::native::call_camera_start,
             call::native::call_camera_stop,
             call::native::call_video_frame,
