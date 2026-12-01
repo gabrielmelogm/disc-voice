@@ -53,9 +53,49 @@ describe("device dashboard", () => {
     await user.click(start);
     expect(nativeAudio.action).toHaveBeenCalledWith({ type: "startMicrophone", deviceId: "mic" });
     expect(screen.getByLabelText("Dispositivo de entrada")).toBeDisabled();
-    expect(screen.getByRole("meter")).toHaveAttribute("aria-valuenow", "50");
+    expect(screen.getByRole("meter", { name: "Nível do microfone" })).toHaveAttribute("aria-valuenow", "50");
+    // -6 dBFS against the default -50 dB sensitivity: it would transmit.
+    expect(screen.getByRole("meter", { name: "Nível do microfone e sensibilidade" })).toHaveAttribute("aria-valuetext", "-6 dBFS, transmitindo");
     await user.click(screen.getByRole("button", { name: "Finalizar gravação" }));
     expect(nativeAudio.action).toHaveBeenLastCalledWith({ type: "stopMicrophone" });
+  });
+
+  it("switches to push-to-talk, records its shortcut and keeps it after a restart", async () => {
+    localStorage.clear();
+    const user = userEvent.setup();
+    const { unmount } = render(<DeviceSettings />);
+    expect(screen.getByLabelText("Sensibilidade")).toBeEnabled();
+    await user.click(screen.getByLabelText("Pressionar para falar"));
+    expect(screen.queryByLabelText("Sensibilidade")).not.toBeInTheDocument();
+    const recorder = screen.getByRole("button", { name: "Atalho" });
+    expect(recorder).toHaveTextContent("F8");
+    await user.click(recorder);
+    expect(recorder).toHaveTextContent("Pressione a tecla");
+    // A modifier alone is not a shortcut; Esc cancels.
+    await user.keyboard("{Control>}");
+    expect(recorder).toHaveTextContent("Pressione a tecla");
+    await user.keyboard("{Escape}");
+    expect(recorder).toHaveTextContent("F8");
+    await user.click(recorder);
+    await user.keyboard("{Control>}{Shift>}v{/Shift}{/Control}");
+    expect(recorder).toHaveTextContent("Ctrl + Shift + V");
+    unmount();
+
+    render(<DeviceSettings />);
+    expect(screen.getByLabelText("Pressionar para falar")).toBeChecked();
+    expect(screen.getByRole("button", { name: "Atalho" })).toHaveTextContent("Ctrl + Shift + V");
+  });
+
+  it("saves the sensitivity and both call volumes", async () => {
+    localStorage.clear();
+    render(<DeviceSettings />);
+    const { fireEvent } = await import("@testing-library/react");
+    fireEvent.change(screen.getByLabelText("Sensibilidade"), { target: { value: "-30" } });
+    fireEvent.change(screen.getByLabelText("Volume do microfone"), { target: { value: "150" } });
+    fireEvent.change(screen.getByLabelText("Volume de saída da chamada"), { target: { value: "40" } });
+    expect(JSON.parse(localStorage.getItem("noxxie.voice.inputSettings")!)).toMatchObject({ threshold: -30, inputVolume: 1.5, outputVolume: 0.4 });
+    fireEvent.change(screen.getByLabelText("Sensibilidade"), { target: { value: "-100" } });
+    expect(screen.getByLabelText("Sensibilidade")).toHaveAttribute("aria-valuetext", "Sempre transmitir");
   });
 
   it("explains browser preview and disables native audio controls", () => {

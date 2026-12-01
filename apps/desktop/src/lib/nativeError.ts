@@ -14,6 +14,12 @@ const MESSAGES = {
   link_invalid: "errorLinkInvalid",
   link_scheme: "errorLinkScheme",
   browser_failed: "errorBrowserFailed",
+  ptt_shortcut_invalid: "errorPttShortcutInvalid",
+  ptt_key_unsupported: "errorPttKeyUnsupported",
+  ptt_register_failed: "errorPttRegisterFailed",
+  ptt_portal_unavailable: "errorPttPortalUnavailable",
+  ptt_not_confirmed: "errorPttNotConfirmed",
+  ptt_refused: "errorPttRefused",
 } as const;
 
 export function isNativeErrorCode(cause: unknown): cause is keyof typeof MESSAGES {

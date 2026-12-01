@@ -21,6 +21,8 @@ mod frames;
 #[cfg(target_os = "linux")]
 mod hub;
 #[cfg(target_os = "linux")]
+mod input;
+#[cfg(target_os = "linux")]
 mod keyframes;
 #[cfg(target_os = "linux")]
 mod peer;
@@ -29,3 +31,5 @@ mod video;
 
 #[cfg(target_os = "linux")]
 pub use engine::*;
+#[cfg(target_os = "linux")]
+pub use input::{InputSettings, MAX_GAIN, MIN_THRESHOLD};

@@ -594,7 +594,8 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
       rooms={rooms} onClose={() => setMembersOpen(false)} />}
 
     {settingsOpen && <Settings user={user} page={settingsPage} onPage={setSettingsPage} onClose={() => setSettingsOpen(false)} onLogout={() => void logout()}
-      leaving={leaving} error={logoutError} inCall={inCall} callDevices={callDevices} onUserChange={onUserChange} realtime={realtime.client} />}
+      leaving={leaving} error={logoutError} inCall={inCall} callDevices={callDevices} onUserChange={onUserChange} realtime={realtime.client}
+      voice={voice} voiceState={voiceState} />}
     {search}
     {serversOpen && <ServersDialog servers={servers} currentId={view === "server" ? server?.id : undefined}
       callServerId={inCall ? voiceState.channel?.serverId ?? undefined : undefined} unread={unread.serverUnread} onClose={() => setServersOpen(false)}

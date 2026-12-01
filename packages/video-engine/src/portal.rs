@@ -1,5 +1,6 @@
 //! Minimal xdg-desktop-portal client shared by the camera and screen-cast
-//! backends: request/response calls, session handles and PipeWire remotes.
+//! backends (and the app's push-to-talk shortcut on Wayland): request/response
+//! calls, session handles and PipeWire remotes.
 //!
 //! Portal methods that need the user return a `Request` object right away
 //! and answer later through its `Response` signal. [`request`] subscribes
@@ -17,14 +18,14 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub(crate) const BUS_NAME: &str = "org.freedesktop.portal.Desktop";
-pub(crate) const PATH: &str = "/org/freedesktop/portal/desktop";
+pub const BUS_NAME: &str = "org.freedesktop.portal.Desktop";
+pub const PATH: &str = "/org/freedesktop/portal/desktop";
 const REQUEST_INTERFACE: &str = "org.freedesktop.portal.Request";
 const SESSION_INTERFACE: &str = "org.freedesktop.portal.Session";
 const CALL_TIMEOUT_MS: i32 = 5_000;
 
 /// How the user (or the policy) answered a request.
-pub(crate) enum Outcome {
+pub enum Outcome {
     /// Allowed; carries the method's results.
     Granted(glib::VariantDict),
     /// The user dismissed the dialog, or the caller cancelled the request.
@@ -35,13 +36,13 @@ pub(crate) enum Outcome {
     TimedOut,
 }
 
-pub(crate) fn session_bus() -> Result<gio::DBusConnection, String> {
+pub fn session_bus() -> Result<gio::DBusConnection, String> {
     gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
         .map_err(|error| error.to_string())
 }
 
 /// An `a{sv}` dictionary.
-pub(crate) fn dict(entries: &[(&str, glib::Variant)]) -> glib::Variant {
+pub fn dict(entries: &[(&str, glib::Variant)]) -> glib::Variant {
     let dict = glib::VariantDict::new(None);
     for (key, value) in entries {
         dict.insert_value(key, value);
@@ -49,14 +50,14 @@ pub(crate) fn dict(entries: &[(&str, glib::Variant)]) -> glib::Variant {
     dict.end()
 }
 
-pub(crate) fn object_path(path: &str) -> Result<glib::Variant, String> {
+pub fn object_path(path: &str) -> Result<glib::Variant, String> {
     glib::variant::ObjectPath::try_from(path.to_owned())
         .map(|path| path.to_variant())
         .map_err(|_| format!("Caminho D-Bus inválido: {path}"))
 }
 
 /// A token unique to this process, for request and session handles.
-pub(crate) fn token() -> String {
+pub fn token() -> String {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     format!(
         "noxxie{}_{}",
@@ -81,17 +82,14 @@ fn handle_path(
 }
 
 /// Session handles follow the same scheme as requests.
-pub(crate) fn session_path(
-    connection: &gio::DBusConnection,
-    token: &str,
-) -> Result<String, String> {
+pub fn session_path(connection: &gio::DBusConnection, token: &str) -> Result<String, String> {
     handle_path(connection, "session", token)
 }
 
 /// Calls `method` with `leading` arguments followed by an options
 /// dictionary (a `handle_token` is added) and waits for the `Response`.
 /// `Err` is a D-Bus failure: the portal or the method is missing.
-pub(crate) fn request(
+pub fn request(
     connection: &gio::DBusConnection,
     interface: &str,
     method: &str,
@@ -170,7 +168,7 @@ pub(crate) fn request(
 /// Ends a portal session (stops its sharing indicator). Sessions also end
 /// with the D-Bus connection, but the session bus connection is shared and
 /// lives as long as the app.
-pub(crate) fn close_session(connection: &gio::DBusConnection, session: &str) {
+pub fn close_session(connection: &gio::DBusConnection, session: &str) {
     close(connection, session, SESSION_INTERFACE);
 }
 
@@ -189,7 +187,7 @@ fn close(connection: &gio::DBusConnection, path: &str, interface: &str) {
 }
 
 /// A portal interface property, e.g. `AvailableSourceTypes`.
-pub(crate) fn property(
+pub fn property(
     connection: &gio::DBusConnection,
     interface: &str,
     name: &str,
@@ -213,7 +211,7 @@ pub(crate) fn property(
 
 /// `OpenPipeWireRemote` of `interface`, with `leading` arguments (e.g. the
 /// session handle) before an empty options dictionary.
-pub(crate) fn open_pipewire_remote(
+pub fn open_pipewire_remote(
     connection: &gio::DBusConnection,
     interface: &str,
     leading: &[glib::Variant],
