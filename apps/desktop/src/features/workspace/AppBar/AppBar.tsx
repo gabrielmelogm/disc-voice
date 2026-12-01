@@ -10,6 +10,7 @@ import { CallChip } from "@/features/voice/CallNav";
 import { ScreenShareDialog } from "@/features/voice/ScreenShareDialog";
 import { UpdateButton } from "@/features/settings/UpdateDialog";
 import { Avatar, Badge, unreadLabel } from "@/shared/ui";
+import { ShortcutHint } from "@/shared/ShortcutHint";
 import { useT } from "@/i18n";
 import { workspace } from "@/locales/workspace";
 import styles from "./AppBar.module.css";
@@ -18,7 +19,11 @@ import styles from "./AppBar.module.css";
  * Shares the screen in the call. Each time, a dialog asks for the quality,
  * the frame rate and whether the computer's audio goes with it.
  */
-export function ScreenButton({ voice, state }: { voice: Voice; state: VoiceState }) {
+export function ScreenButton({ voice, state, onAsk }: {
+  voice: Voice; state: VoiceState;
+  /** Opens the dialog elsewhere (the workspace, which the shortcut also uses); without it, the button opens its own. */
+  onAsk?: () => void;
+}) {
   const t = useT(workspace);
   const [asking, setAsking] = useState(false);
   if (!state.screenSupported) {
@@ -30,14 +35,21 @@ export function ScreenButton({ voice, state }: { voice: Voice; state: VoiceState
   const label = state.screen === "picking" ? t("cancelScreenPick")
     : active ? (sharing ? t("stopScreenSharingDetails", { details: sharing }) : t("stopScreenSharing")) : t("shareScreen");
   return <>
-    <button className={`bar-button ${state.screen === "live" ? "current" : ""}`} aria-label={label} aria-pressed={active} title={label}
-      disabled={!active && state.status !== "connected"} onClick={() => (active ? voice.stopScreen() : setAsking(true))}>
-      {active ? <MonitorOff size={20} /> : <MonitorUp size={20} />}
-    </button>
-    {asking && <ScreenShareDialog initial={{ quality: state.screenQuality, frameRate: state.screenFrameRate, audio: state.shareAudio }}
-      onClose={() => setAsking(false)}
-      onShare={options => { setAsking(false); void voice.startScreen(options); }} />}
+    <ShortcutHint command="screen" label={label}>
+      <button className={`bar-button ${state.screen === "live" ? "current" : ""}`} aria-label={label} aria-pressed={active}
+        disabled={!active && state.status !== "connected"} onClick={() => (active ? voice.stopScreen() : onAsk ? onAsk() : setAsking(true))}>
+        {active ? <MonitorOff size={20} /> : <MonitorUp size={20} />}
+      </button>
+    </ShortcutHint>
+    {asking && <ScreenAskDialog voice={voice} state={state} onClose={() => setAsking(false)} />}
   </>;
+}
+
+/** Asks the quality, frame rate and audio, then shares the screen. */
+export function ScreenAskDialog({ voice, state, onClose }: { voice: Voice; state: VoiceState; onClose: () => void }) {
+  return <ScreenShareDialog initial={{ quality: state.screenQuality, frameRate: state.screenFrameRate, audio: state.shareAudio }}
+    onClose={onClose}
+    onShare={options => { onClose(); void voice.startScreen(options); }} />;
 }
 
 /** Why the camera button is dimmed (or failed), as a title and a hint; null when it's fine. */
@@ -74,17 +86,20 @@ export function CameraButton({ voice, state, menuOpen, onMenu, onPicked }: {
   const off = !on && !unavailable;
   // Clicking a dimmed button only looks for the webcam again (and turns it on if it's back).
   const toggle = () => (on ? voice.stopCamera() : void voice.startCamera());
+  const button = <button className={`bar-button ${off ? "off" : ""} ${unavailable ? "unavailable" : ""}`} aria-label={label} aria-pressed={on}
+    aria-disabled={unavailable || undefined} aria-describedby={notice ? "camera-notice" : undefined}
+    disabled={!on && state.status !== "connected"} onClick={toggle}>
+    {state.camera === "starting" ? <LoaderCircle size={20} className="spin" /> : on ? <Video size={20} /> : <VideoOff size={20} />}
+  </button>;
   return <div className={styles.splitButton}>
-    <span className={styles.barTipAnchor}>
-      <button className={`bar-button ${off ? "off" : ""} ${unavailable ? "unavailable" : ""}`} aria-label={label} aria-pressed={on}
-        aria-disabled={unavailable || undefined} aria-describedby={notice ? "camera-notice" : undefined} title={notice ? undefined : label}
-        disabled={!on && state.status !== "connected"} onClick={toggle}>
-        {state.camera === "starting" ? <LoaderCircle size={20} className="spin" /> : on ? <Video size={20} /> : <VideoOff size={20} />}
-      </button>
-      {notice && <span id="camera-notice" role="tooltip" className={styles.barTip}>
-        <strong>{notice.title}</strong><span>{notice.hint}</span>
-      </span>}
-    </span>
+    {notice
+      ? <span className={styles.barTipAnchor}>
+        {button}
+        <span id="camera-notice" role="tooltip" className={styles.barTip}>
+          <strong>{notice.title}</strong><span>{notice.hint}</span>
+        </span>
+      </span>
+      : <ShortcutHint command="camera" label={label} anchorClassName={styles.barTipAnchor}>{button}</ShortcutHint>}
     <div className="menu-anchor">
       <button className={`bar-button narrow ${off ? "off" : ""}`} aria-haspopup="menu" aria-expanded={menuOpen} aria-label={t("chooseCamera")} title={t("cameraAndQuality")}
         onClick={() => { if (!menuOpen) void voice.refreshCameras(); onMenu(); }}><ChevronUp size={16} /></button>
@@ -128,9 +143,11 @@ export function MicButton({ voice, state, menuOpen, onMenu, onPicked, onVoiceSet
       <span>{device.label || t(fallback, { number: index + 1 })}</span>{device.deviceId === current && <Check size={16} />}
     </button>;
   return <div className={styles.splitButton}>
-    <button className={`bar-button ${silent ? "off" : ""}`} aria-pressed={state.muted} aria-label={label} title={label} onClick={voice.toggleMute}>
-      {silent ? <MicOff size={20} /> : <Mic size={20} />}
-    </button>
+    <ShortcutHint command="mute" label={label} anchorClassName={styles.barTipAnchor}>
+      <button className={`bar-button ${silent ? "off" : ""}`} aria-pressed={state.muted} aria-label={label} onClick={voice.toggleMute}>
+        {silent ? <MicOff size={20} /> : <Mic size={20} />}
+      </button>
+    </ShortcutHint>
     <div className="menu-anchor">
       <button className={`bar-button narrow ${silent ? "off" : ""}`} aria-haspopup="menu" aria-expanded={menuOpen} aria-label={t("chooseMic")} title={t("micAndOutput")}
         onClick={() => { if (!menuOpen) void voice.refreshDevices(); onMenu(); }}><ChevronUp size={16} /></button>
@@ -157,9 +174,11 @@ export function MicButton({ voice, state, menuOpen, onMenu, onPicked, onVoiceSet
 export function DeafenButton({ voice, state }: { voice: Voice; state: VoiceState }) {
   const t = useT(workspace);
   const label = state.deafened ? t("undeafen") : t("deafen");
-  return <button className={`bar-button ${state.deafened ? "off" : ""}`} aria-pressed={state.deafened} aria-label={label} title={label} onClick={voice.toggleDeafen}>
-    {state.deafened ? <HeadphoneOff size={20} /> : <Headphones size={20} />}
-  </button>;
+  return <ShortcutHint command="deafen" label={label}>
+    <button className={`bar-button ${state.deafened ? "off" : ""}`} aria-pressed={state.deafened} aria-label={label} onClick={voice.toggleDeafen}>
+      {state.deafened ? <HeadphoneOff size={20} /> : <Headphones size={20} />}
+    </button>
+  </ShortcutHint>;
 }
 
 /** Small green headphones on a server's icon: the call is there. */
@@ -173,7 +192,7 @@ function CallMark({ children, on }: { children: ReactNode; on: boolean }) {
  * shrinks them into a green chip anywhere else (`away`). Outside a call
  * (`app`) the mic and headphones stay, so the user can mute before joining.
  */
-export function AppBar({ user, status = "online", chosenStatus = status, onStatus = () => {}, servers, server, view, voice, voiceState, viewingCall = false, onOpenCall, dmUnread = 0, onSelectServer, onCreateServer, onJoinServer, onManageServers, onLeaveServer, onDms, onVoice, onSettings, onVoiceSettings, onSearch, onFiles }: {
+export function AppBar({ user, status = "online", chosenStatus = status, onStatus = () => {}, servers, server, view, voice, voiceState, viewingCall = false, onOpenCall, dmUnread = 0, onSelectServer, onCreateServer, onJoinServer, onManageServers, onLeaveServer, onDms, onVoice, onSettings, onVoiceSettings, onSearch, onFiles, onAskScreen }: {
   user: User;
   /** The status others see (an idle "online" shows as idle). */
   status?: ChosenStatus;
@@ -205,6 +224,8 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
   onSearch: () => void;
   /** Opens the drawer with the user's files in the cloud. */
   onFiles?: () => void;
+  /** Asks how to share the screen (the dialog lives in the workspace, for the shortcut too). */
+  onAskScreen?: () => void;
 }) {
   const t = useT(workspace);
   const [menu, setMenu] = useState<"servers" | "mic" | "camera" | "account" | null>(null);
@@ -274,13 +295,15 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
         <MicButton voice={voice} state={voiceState} menuOpen={menu === "mic"} onMenu={() => setMenu(menu === "mic" ? null : "mic")} onPicked={() => setMenu(null)} onVoiceSettings={onVoiceSettings} />
         <DeafenButton voice={voice} state={voiceState} />
         <CameraButton voice={voice} state={voiceState} menuOpen={menu === "camera"} onMenu={() => setMenu(menu === "camera" ? null : "camera")} onPicked={() => setMenu(null)} />
-        <ScreenButton voice={voice} state={voiceState} />
+        <ScreenButton voice={voice} state={voiceState} onAsk={onAskScreen} />
         <button className={`bar-button danger ${styles.wide}`} aria-label={t("leaveCall")} title={t("leaveCall")} onClick={voice.hangUp}><PhoneOff size={20} /></button>
       </div>
     </>}
 
     <span className={styles.barDivider} />
-    <button className="bar-button" aria-haspopup="dialog" aria-keyshortcuts="Control+K" aria-label={t("searchButton")} title={t("searchButtonTitle")} onClick={onSearch}><Search size={20} /></button>
+    <ShortcutHint command="search" label={t("searchHint")}>
+      <button className="bar-button" aria-haspopup="dialog" aria-label={t("searchButton")} onClick={onSearch}><Search size={20} /></button>
+    </ShortcutHint>
     {onFiles && <button className="bar-button" aria-haspopup="dialog" aria-label={t("filesButton")} title={t("filesButtonTitle")} onClick={onFiles}><Cloud size={20} /></button>}
     <button className={`bar-button ${view === "dms" ? "current" : ""}`} aria-current={view === "dms" ? "page" : undefined}
       aria-label={dmUnread > 0 ? t("directMessagesUnread", { unread: unreadLabel(dmUnread) }) : t("directMessages")} title={t("directMessages")} onClick={onDms}>
