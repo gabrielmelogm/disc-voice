@@ -151,6 +151,20 @@ describe("opening the grid and its actions", () => {
     expect(screen.queryByRole("menu", { name: "Servidores" })).not.toBeInTheDocument();
   });
 
+  it("offers to leave the open server from the switcher", async () => {
+    const user = userEvent.setup();
+    const onLeaveServer = vi.fn();
+    const me: User = { id: "u1", email: "levi@example.com", name: "Levi" };
+    const idle = { status: "idle", channel: null, participants: [], muted: false, deafened: false, devices: [], cameras: [], screen: "idle", camera: "idle" } as unknown as VoiceState;
+    render(<AppBar user={me} servers={servers} server={servers[0]} view="server" voice={{} as Voice} voiceState={idle}
+      onSelectServer={() => {}} onCreateServer={() => {}} onJoinServer={() => {}} onLeaveServer={onLeaveServer} onDms={() => {}} onVoice={() => {}}
+      onSettings={() => {}} onVoiceSettings={() => {}} onSearch={() => {}} />);
+    await user.click(screen.getByRole("button", { name: /^Trocar de servidor/ }));
+    await user.click(screen.getByRole("menuitem", { name: `Sair de ${servers[0].name}` }));
+    expect(onLeaveServer).toHaveBeenCalled();
+    expect(screen.queryByRole("menu", { name: "Servidores" })).not.toBeInTheDocument();
+  });
+
   it("goes straight to importing from Discord", async () => {
     render(<ServerDialog mode={{ kind: "create", step: "discord" }} onClose={() => {}} onServer={() => {}} onChannel={() => {}} />);
     const dialog = screen.getByRole("dialog", { name: "Importar do Discord" });

@@ -52,7 +52,8 @@ export function useNotifications({ realtime, user, status, voiceState, viewingCh
 
     if (event.type === "message.created") {
       const { message } = event;
-      if (quiet || message.author.id === user.id) return;
+      // System notices (someone left the server) show in the chat only.
+      if (quiet || message.author.id === user.id || message.kind) return;
       // A voice room's chat only concerns who is in that call.
       if (event.channelType === "voice" && voiceState.channel?.id !== message.channelId) return;
       const background = !focused();

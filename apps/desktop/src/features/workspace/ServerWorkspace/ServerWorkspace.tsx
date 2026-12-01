@@ -23,6 +23,7 @@ import { AppBar } from "@/features/workspace/AppBar";
 import { ChannelDetails, ChannelHeader, DETAILS_MAX, DETAILS_MIN, roomPresence, voiceOccupants } from "@/features/workspace/ChannelDetails";
 import { usePanelWidth } from "@/shared/FloatingPanel";
 import { MembersDialog } from "@/features/servers/Members";
+import { LeaveServerDialog } from "@/features/servers/LeaveServerDialog";
 import { ChannelSidebar, DeleteChannelDialog } from "@/features/workspace/ChannelSidebar";
 import { DirectMessages, DirectMessagesSidebar, DirectProfilePanel, NewMessageDialog } from "@/features/dms/DirectMessages";
 import { FilesDrawer } from "@/features/chat/FilesDrawer";
@@ -100,6 +101,8 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
   const members = useMembers(realtime.client, realtime.revision, selected);
   const serverRoles = useRoles(realtime.client, realtime.revision, selected);
   const [serverSettingsOpen, setServerSettingsOpen] = useState(false);
+  // "Sair de …": the confirmation to leave the open server.
+  const [leavingServer, setLeavingServer] = useState(false);
   // Why a server disappeared (deleted by its owner, or the user was banned).
   const [notice, setNotice] = useState("");
   const myStatus = usePresenceStatus(realtime.client, realtime.revision);
@@ -207,9 +210,9 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
     if (event.type === "server.updated") {
       setServers(current => current.map(s => s.id === event.server.id ? { ...s, ...event.server } : s));
     }
-    if (event.type === "server.deleted" || event.type === "server.banned") {
-      removeServer(event.serverId, event.type === "server.deleted"
-        ? `O servidor ${event.serverName} foi excluído.` : `Você foi banido de ${event.serverName}.`);
+    if (event.type === "server.deleted" || event.type === "server.banned" || event.type === "server.left") {
+      removeServer(event.serverId, event.type === "server.deleted" ? `O servidor ${event.serverName} foi excluído.`
+        : event.type === "server.banned" ? `Você foi banido de ${event.serverName}.` : `Você saiu de ${event.serverName}.`);
     }
   }), [realtime.client, selected, user.id, onUserChange, removeServer, dropChannel]);
 
@@ -271,7 +274,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
     window.addEventListener("keydown", open);
     return () => window.removeEventListener("keydown", open);
   }, []);
-  useEffect(() => { setParticipants({}); setChannels([]); setChannelId(null); setDiscordOpen(false); setMembersOpen(false); setServerSettingsOpen(false); }, [selected]);
+  useEffect(() => { setParticipants({}); setChannels([]); setChannelId(null); setDiscordOpen(false); setMembersOpen(false); setServerSettingsOpen(false); setLeavingServer(false); }, [selected]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -558,12 +561,15 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
         <AppBar user={user} status={myStatus.status} chosenStatus={myStatus.chosen} onStatus={myStatus.choose} servers={servers} server={server} view={view} voice={voice} voiceState={voiceState}
           viewingCall={viewingCall} onOpenCall={goToVoice} dmUnread={unread.dmUnread} onSelectServer={selectServer}
           onCreateServer={() => setDialog({ kind: "create" })} onJoinServer={() => setDialog({ kind: "join" })}
-          onManageServers={() => setServersOpen(true)}
+          onManageServers={() => setServersOpen(true)} onLeaveServer={() => setLeavingServer(true)}
           onDms={() => show(view === "dms" ? "server" : "dms")} onVoice={goToVoice}
           onSettings={() => openSettings("overview")} onVoiceSettings={() => openSettings("voice")} onSearch={() => setSearching(true)} onFiles={() => setFilesOpen(true)} />
       </div>
     {serverSettingsOpen && server && <ServerSettings server={server} members={members.members} onClose={closeServerSettings}
       onDiscord={server.ownerId === user.id ? () => { setServerSettingsOpen(false); setDiscordOpen(true); } : undefined} />}
+    {leavingServer && server && <LeaveServerDialog key={server.id} server={server} self={user} members={members.members} voice={voice} voiceState={voiceState}
+      onClose={() => setLeavingServer(false)}
+      onLeft={() => { setLeavingServer(false); removeServer(server.id, `Você saiu de ${server.name}.`); }} />}
     {membersOpen && server && <MembersDialog server={server} self={user} selfStatus={myStatus.status} members={members.members}
       rooms={roomPresence(voiceChannels, voiceOccupants(participants, voiceState))} onClose={() => setMembersOpen(false)} />}
 

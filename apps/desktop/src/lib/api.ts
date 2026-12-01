@@ -160,6 +160,12 @@ export const api = {
     request<Server>(`/servers/${serverId}`, { method: "PATCH", body: changes }),
   /** The owner deletes the server for everyone. */
   deleteServer: (serverId: string) => request<void>(`/servers/${serverId}`, { method: "DELETE" }),
+  /**
+   * The user leaves the server. The owner names who takes it over; `silent`
+   * skips the notice in the server's first text channel.
+   */
+  leaveServer: (serverId: string, options: { newOwnerId?: string; silent: boolean }) =>
+    request<void>(`/servers/${serverId}/leave`, { method: "POST", body: options }),
   members: (serverId: string, signal?: AbortSignal) => request<ServerMember[]>(`/servers/${serverId}/members`, { signal }),
   /** The server's roles, highest first; @everyone is last. */
   roles: (serverId: string, signal?: AbortSignal) => request<Role[]>(`/servers/${serverId}/roles`, { signal }),

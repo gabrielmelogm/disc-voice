@@ -49,6 +49,12 @@
 }
 :global(.avatar-trigger) { align-self: flex-start; border-radius: var(--radius-full); }
 .chat-message.is-focused { background: var(--brand-soft); box-shadow: inset 3px 0 0 var(--brand); }
+/* "Fulano saiu do servidor.": a quiet line instead of a message. */
+.system-message { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 6px 12px 6px 24px; border-radius: var(--radius-md); color: var(--ink-muted); font-size: 14px; }
+.system-message > svg { flex: none; color: var(--danger-text); }
+.system-message strong { color: var(--ink); }
+.system-message time { color: var(--ink-subtle); font-size: 12px; }
+.system-message.is-focused { background: var(--brand-soft); box-shadow: inset 3px 0 0 var(--brand); }
 
 .source-tag { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: var(--radius-sm); background: var(--fill); color: var(--ink-muted) !important; font-size: 11px !important; font-weight: 700; }
 .read-only-notice { display: flex; align-items: center; gap: 10px; padding: 14px 16px; color: var(--ink-muted); font-size: 14px; }

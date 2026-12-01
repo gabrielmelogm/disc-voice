@@ -81,6 +81,8 @@ pub fn rule(method: &Method, path: &str) -> Option<Rule> {
         ("GET", "/voice/config") => per(30, 60),
         // These reach every member of a server (or everyone who sees the user).
         ("PATCH", "/me" | "/servers/{id}") => per(10, 60),
+        // Leaving may post a notice and hand the server to someone else.
+        ("POST", "/servers/{id}/leave") => per(10, 60),
         ("POST" | "PUT", "/servers/{id}/roles") => per(10, 60),
         ("PATCH" | "DELETE", "/servers/{id}/roles/{role}") => per(20, 60),
         (
@@ -334,6 +336,7 @@ mod tests {
             (Method::PATCH, "/api/me"),
             (Method::POST, "/api/servers/{id}/roles"),
             (Method::PUT, "/api/servers/{id}/bans/{user}"),
+            (Method::POST, "/api/servers/{id}/leave"),
             (Method::DELETE, "/api/channels/{id}/messages/{message}"),
             (Method::PUT, "/api/channels/{id}/messages/{message}/pin"),
             (Method::POST, "/api/channels/{id}/read"),

@@ -443,6 +443,11 @@ export interface ChatMessage {
   replyTo?: ReplyPreview;
   /** When the message was pinned to its channel. */
   pinnedAt?: string;
+  /**
+   * A system notice instead of something someone wrote: `member_left` is
+   * posted when the author leaves the server. Absent on regular messages.
+   */
+  kind?: "member_left";
 }
 
 /** The message a reply answers, shown above it. */
@@ -609,7 +614,7 @@ export type RealtimeEvent =
   | { type: "server.snapshot"; serverId: string | null; channels: Record<string, VoiceParticipant[]> }
   | { type: "voice.participants"; serverId: string; channelId: string; participants: VoiceParticipant[] }
   | { type: "voice.joined"; channelId: string; peerId: string; participants: VoiceParticipant[] }
-  /** `removed`: the user was banned or the server was deleted. */
+  /** `removed`: the user left or was banned, or the server was deleted. */
   | { type: "voice.left"; channelId: string; reason: "left" | "replaced" | "removed" }
   | { type: "voice.signal"; channelId: string; peerId: string; data: SignalPayload }
   /** Someone entered a voice room of one of the user's servers (sent to every online member). */
@@ -638,7 +643,7 @@ export type RealtimeEvent =
   | { type: "member.joined"; serverId: string; member: ServerMember }
   /** A member's roles changed in a server the user has open. */
   | { type: "member.updated"; serverId: string; member: ServerMember }
-  /** Someone was banned from a server the user has open. */
+  /** Someone left or was banned from a server the user has open. */
   | { type: "member.left"; serverId: string; userId: string }
   /** The roles of a server the user has open changed: all of them, highest first. */
   | { type: "roles.updated"; serverId: string; roles: Role[] }
@@ -647,7 +652,9 @@ export type RealtimeEvent =
   /** The owner deleted a server of the user. */
   | { type: "server.deleted"; serverId: string; serverName: string }
   /** The user was banned from a server. */
-  | { type: "server.banned"; serverId: string; serverName: string };
+  | { type: "server.banned"; serverId: string; serverName: string }
+  /** The user left a server, possibly on another device. */
+  | { type: "server.left"; serverId: string; serverName: string };
 
 /** Why a call stopped ringing: the person joined, declined or did not answer, or the caller left the room. */
 export type VoiceRingEnd = "accepted" | "declined" | "timeout" | "cancelled";
