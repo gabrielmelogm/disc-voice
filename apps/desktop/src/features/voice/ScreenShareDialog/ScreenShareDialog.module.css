@@ -5,4 +5,5 @@
 /* Who may draw: the people in the call, each with a switch. */
 .draw .people { display: flex; flex-direction: column; gap: 2px; max-height: 180px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
 .people li { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
-.people span { flex: 1; min-width: 0; overflow: hidden; font-size: 14px; line-height: 20px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.people li > :global(.avatar) { flex: none; }
+.people .name { flex: 1; min-width: 0; overflow: hidden; font-size: 14px; line-height: 20px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }

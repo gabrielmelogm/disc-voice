@@ -112,7 +112,7 @@ export function ScreenShareDialog({ initial, people, overlaySupported, onShare, 
         ? <ul className={styles.people} aria-label={t("whoCanDraw")}>
           {people.map(p => <li key={p.user.id}>
             <Avatar name={p.user.name} src={p.user.avatar} still={p.user.avatarStill} size="sm" />
-            <span>{p.user.name}</span>
+            <span className={styles.name}>{p.user.name}</span>
             <input type="checkbox" role="switch" className="switch" checked={allowed.includes(p.user.id)}
               aria-label={t("allowToDraw", { name: p.user.name })} onChange={event => toggle(p.user.id, event.target.checked)} />
           </li>)}
