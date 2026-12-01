@@ -13,8 +13,12 @@ pub fn disable_browser_shortcuts<R: Runtime>(app: &tauri::App<R>) {
         let _ = window.with_webview(|webview| {
             // SAFETY: COM calls on the window's own controller, from its thread.
             unsafe {
-                let Ok(core) = webview.controller().CoreWebView2() else { return };
-                let Ok(settings) = core.Settings() else { return };
+                let Ok(core) = webview.controller().CoreWebView2() else {
+                    return;
+                };
+                let Ok(settings) = core.Settings() else {
+                    return;
+                };
                 if let Ok(settings) = settings.cast::<ICoreWebView2Settings3>() {
                     let _ = settings.SetAreBrowserAcceleratorKeysEnabled(false);
                 }
