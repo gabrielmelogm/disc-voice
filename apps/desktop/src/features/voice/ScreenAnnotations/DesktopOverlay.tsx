@@ -33,7 +33,17 @@ export function DesktopOverlay() {
     let gone = false;
     const follow = (next: OverlayState) => { setState(next); setPaint(count => count + 1); };
     void desktopOverlay.follow(follow).then(unlisten => { if (gone) unlisten(); else stop = unlisten; });
-    return () => { gone = true; stop?.(); };
+    // The same for what the page changes by itself: hovering, pressing or
+    // focusing a tool repaints just that button and wiped the drawings and
+    // the rest of the toolbar.
+    const repaint = () => setPaint(count => count + 1);
+    const events = ["pointerover", "pointerout", "pointerdown", "pointerup", "focusin", "focusout"] as const;
+    events.forEach(type => document.addEventListener(type, repaint, true));
+    return () => {
+      gone = true;
+      stop?.();
+      events.forEach(type => document.removeEventListener(type, repaint, true));
+    };
   }, []);
 
   const send = (input: OverlayInput) => void desktopOverlay.input(input).catch(() => {});
