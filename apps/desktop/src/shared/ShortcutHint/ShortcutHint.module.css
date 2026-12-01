@@ -13,8 +13,4 @@
   border-radius: var(--radius-sm); background: var(--fill); box-shadow: inset 0 -1px 0 var(--line);
   color: var(--ink-muted); font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1;
 }
-/* Only on hover or keyboard focus of the item, so the menu reads clean; it keeps its space so the menu doesn't change width. */
-.menu-keys { margin-left: auto; padding-left: 16px; opacity: 0; transition: opacity .12s; }
-:hover > .menu-keys, :focus-visible > .menu-keys { opacity: 1; }
-.menu-keys kbd { min-width: 20px; height: 20px; padding: 0 5px; font-size: 11px; }
-@media (prefers-reduced-motion: reduce) { .hint, .menu-keys { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .hint { transition: none; } }
