@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import "./ContextMenu.css";
 
@@ -35,17 +35,26 @@ export function menuPosition(x: number, y: number, width: number, height: number
   return { left, top };
 }
 
-interface OpenMenu { x: number; y: number; label: string; items: (MenuItem | typeof SEPARATOR)[]; trigger: HTMLElement | null }
+interface OpenMenu {
+  x: number;
+  y: number;
+  label: string;
+  items: (MenuItem | typeof SEPARATOR)[];
+  trigger: HTMLElement | null;
+  /** Shown above the items, e.g. whose menu it is. */
+  header?: ReactNode;
+}
 
 /**
  * A right-click menu: `open` from an `onContextMenu` handler, and render
  * `element`. It also opens from the keyboard (the Menu key or Shift+F10),
- * under the focused element.
+ * under the focused element. A left click can open it too (`open` from
+ * `onClick`): it opens at the cursor.
  */
 export function useContextMenu() {
   const [menu, setMenu] = useState<OpenMenu | null>(null);
   const close = useCallback(() => setMenu(null), []);
-  const open = useCallback((event: ReactMouseEvent, label: string, entries: MenuEntry[]) => {
+  const open = useCallback((event: ReactMouseEvent, label: string, entries: MenuEntry[], header?: ReactNode) => {
     const items = menuEntries(entries);
     if (!items.length) return;
     // The app's menu replaces the webview's, and an outer element's menu.
@@ -59,13 +68,13 @@ export function useContextMenu() {
       x = box.left + Math.min(24, box.width / 2);
       y = box.top + Math.min(24, box.height);
     }
-    setMenu({ x, y, label, items, trigger });
+    setMenu({ x, y, label, items, trigger, header });
   }, []);
   const element = menu && <ContextMenu {...menu} onClose={close} />;
   return { open, close, element, isOpen: !!menu };
 }
 
-function ContextMenu({ x, y, label, items, trigger, onClose }: OpenMenu & { onClose: () => void }) {
+function ContextMenu({ x, y, label, items, trigger, header, onClose }: OpenMenu & { onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
 
@@ -120,6 +129,7 @@ function ContextMenu({ x, y, label, items, trigger, onClose }: OpenMenu & { onCl
   return createPortal(<div ref={ref} className="context-menu" role="menu" aria-label={label} tabIndex={-1} onKeyDown={keys}
     onContextMenu={event => event.preventDefault()}
     style={position ? { left: position.left, top: position.top } : { visibility: "hidden" }}>
+    {header && <><div className="context-menu-header">{header}</div><div role="separator" className="context-menu-separator" /></>}
     {items.map((item, index) => item === SEPARATOR
       ? <div key={`separator-${index}`} role="separator" className="context-menu-separator" />
       : <button key={item.label} type="button" role="menuitem" tabIndex={-1} className={item.danger ? "danger" : ""}

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Ban, Gamepad2, MessageCircle, MonitorUp, UserCheck, UserPlus, UserRound, UserX, Volume2 } from "lucide-react";
+import { Ban, Gamepad2, MessageCircle, MonitorUp, PhoneCall, UserCheck, UserPlus, UserRound, UserX, Volume2 } from "lucide-react";
 import type { Activity, BannerColor, Channel, User } from "@noxxie/shared";
 import type { FriendsState } from "@/hooks/useFriends";
 import { activityDetail, activityLabel } from "@/lib/activity";
@@ -110,11 +110,21 @@ const ProfileContext = createContext<Open>(() => {});
 /** Opens a user's profile card next to the clicked element. */
 export const useProfileCard = () => useContext(ProfileContext);
 
-/** What the user menu offers besides the profile: friend requests and direct messages. */
+/** Calling people into the voice room the user is in. */
+export interface CallAction {
+  /** The room's name, for "Chamar para …". */
+  roomName: string;
+  /** Whether this person can be called: a member of the room's server who is not in it. */
+  canCall: (user: User) => boolean;
+  onCall: (user: User) => void;
+}
+
+/** What the user menu offers besides the profile: friend requests, direct messages and calls. */
 interface UserActions {
   selfId?: string;
   friends?: Pick<FriendsState, "friends" | "incoming" | "outgoing" | "add" | "accept" | "remove">;
   onMessage?: (user: User) => void;
+  call?: CallAction;
 }
 const UserActionsContext = createContext<UserActions>({});
 
@@ -122,7 +132,7 @@ const UserActionsContext = createContext<UserActions>({});
  * Hosts the profile card. `profiles` holds the latest known version of each
  * user, so a card opened from an old message still shows the current profile.
  */
-export function ProfileCardProvider({ profiles, activities = {}, rooms = {}, selfId, onMessage, friends, children }: {
+export function ProfileCardProvider({ profiles, activities = {}, rooms = {}, selfId, onMessage, friends, call, children }: {
   profiles: Record<string, User>;
   /** Current activity of each user, by id. */
   activities?: Record<string, Activity>;
@@ -134,6 +144,8 @@ export function ProfileCardProvider({ profiles, activities = {}, rooms = {}, sel
   onMessage?: (user: User) => void;
   /** Friends and requests, for the user menu's friend request item. */
   friends?: UserActions["friends"];
+  /** Absent outside a voice room. */
+  call?: CallAction;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState<{ user: User; anchor: HTMLElement } | null>(null);
@@ -142,8 +154,9 @@ export function ProfileCardProvider({ profiles, activities = {}, rooms = {}, sel
   const close = useCallback(() => setOpen(null), []);
   const user = open && (profiles[open.user.id] || open.user);
   const canMessage = !!onMessage && !!user && user.id !== selfId && !user.discord;
+  const canCall = !!call && !!user && user.id !== selfId && !user.discord && call.canCall(user);
   const show = useCallback<Open>((user, anchor) => setOpen({ user, anchor }), []);
-  return <ActivityContext.Provider value={activities}><RoomContext.Provider value={rooms}><ProfileContext.Provider value={show}><UserActionsContext.Provider value={{ selfId, friends, onMessage }}>
+  return <ActivityContext.Provider value={activities}><RoomContext.Provider value={rooms}><ProfileContext.Provider value={show}><UserActionsContext.Provider value={{ selfId, friends, onMessage, call }}>
     {children}
     {open && user && <ProfilePopover user={user} anchor={open.anchor} onClose={close}
       onAvatarClick={() => {
@@ -151,19 +164,21 @@ export function ProfileCardProvider({ profiles, activities = {}, rooms = {}, sel
         setViewing({ url: mediaUrl(motionSrc(user.avatar, user.avatarStill, reduced)), name: `Foto de perfil de ${user.name}`, kind: "image" });
         close();
       }}
-      onMessage={canMessage ? () => { close(); onMessage(user); } : undefined} />}
+      onMessage={canMessage ? () => { close(); onMessage(user); } : undefined}
+      call={canCall ? { label: `Chamar para ${call.roomName}`, onCall: () => { close(); call.onCall(user); } } : undefined} />}
     {viewing && <MediaViewer media={viewing} onClose={() => setViewing(null)} />}
   </UserActionsContext.Provider></ProfileContext.Provider></RoomContext.Provider></ActivityContext.Provider>;
 }
 
 /**
  * The right-click menu of a person: their profile, a friend request (or
- * undoing it), a direct message and, for who may, banning them from the open
- * server. Render `element` next to where `open` is called.
+ * undoing it), a direct message, a call into the user's voice room and, for
+ * who may, banning them from the open server. Render `element` next to where
+ * `open` is called.
  */
 export function useUserMenu() {
   const openProfile = useProfileCard();
-  const { selfId, friends, onMessage } = useContext(UserActionsContext);
+  const { selfId, friends, onMessage, call } = useContext(UserActionsContext);
   const roles = useServerRoles();
   const menu = useContextMenu();
   const [banning, setBanning] = useState<User | null>(null);
@@ -174,7 +189,8 @@ export function useUserMenu() {
     return () => clearTimeout(timer);
   }, [error]);
 
-  const open = useCallback((event: ReactMouseEvent, user: User) => {
+  /** `where`: where the person is, shown under their name above the items. */
+  const open = useCallback((event: ReactMouseEvent, user: User, { where }: { where?: string } = {}) => {
     const anchor = event.currentTarget as HTMLElement;
     // Authors known only from imported Discord messages have just a profile.
     const person = user.id !== selfId && !user.discord;
@@ -186,10 +202,14 @@ export function useUserMenu() {
       friendship === "outgoing" && { label: "Desfazer pedido", icon: UserX, onSelect: () => run(() => friends!.remove(user.id)) },
       friendship === "incoming" && { label: "Aceitar pedido de amizade", icon: UserCheck, onSelect: () => run(() => friends!.accept(user.id)) },
       person && onMessage && { label: "Enviar mensagem direta", icon: MessageCircle, onSelect: () => onMessage(user) },
+      person && call?.canCall(user) && { label: `Chamar para ${call.roomName}`, icon: PhoneCall, onSelect: () => call.onCall(user) },
       SEPARATOR,
       canBanUser(roles, user.id) && { label: "Banir usuário", icon: Ban, danger: true, onSelect: () => setBanning(user) },
-    ]);
-  }, [selfId, friends, onMessage, roles, openProfile, menu.open]);
+    ], where === undefined ? undefined : <>
+      <Avatar name={user.name} src={user.avatar} still={user.avatarStill} size="md" />
+      <span><strong>{user.name}</strong>{where && <small>{where}</small>}</span>
+    </>);
+  }, [selfId, friends, onMessage, call, roles, openProfile, menu.open]);
 
   const element = <>
     {menu.element}
@@ -199,7 +219,14 @@ export function useUserMenu() {
   return { open, element };
 }
 
-function ProfilePopover({ user, anchor, onClose, onMessage, onAvatarClick }: { user: User; anchor: HTMLElement; onClose: () => void; onMessage?: () => void; onAvatarClick: () => void }) {
+function ProfilePopover({ user, anchor, onClose, onMessage, call, onAvatarClick }: {
+  user: User;
+  anchor: HTMLElement;
+  onClose: () => void;
+  onMessage?: () => void;
+  call?: { label: string; onCall: () => void };
+  onAvatarClick: () => void;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
   const { serverId, serverName, badges } = useServerRoles();
@@ -247,6 +274,7 @@ function ProfilePopover({ user, anchor, onClose, onMessage, onAvatarClick }: { u
     <ProfileSummary user={user} onAvatarClick={onAvatarClick} />
     {badge && (badge.owner || badge.roles.length > 0) && <div className="detail-card"><h3 className="eyebrow">Cargos em {serverName}</h3><RoleBadges badge={badge} /></div>}
     {onMessage && <button type="button" className="button primary small full" onClick={onMessage}><MessageCircle size={16} />Enviar mensagem</button>}
+    {call && <button type="button" className="button soft small full" onClick={call.onCall}><PhoneCall size={16} />{call.label}</button>}
     {canBan && serverId && <button type="button" className="button danger-soft small full" onClick={() => setBanning(true)}><Ban size={16} />Banir de {serverName}</button>}
     {banning && serverId && <BanDialog serverId={serverId} serverName={serverName} user={user} onClose={() => setBanning(false)} onBanned={onClose} />}
   </div>, anchor.closest("dialog[open]") ?? document.body);

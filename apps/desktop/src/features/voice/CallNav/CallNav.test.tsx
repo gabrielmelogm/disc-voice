@@ -116,8 +116,8 @@ describe("in-call navigation", () => {
 
     rerender(sidebar(studio, [room]));
     expect(screen.queryByText("Você está em uma chamada")).not.toBeInTheDocument();
-    expect(screen.getByText("2 na sala")).toBeInTheDocument();
-    expect(screen.getByText("Sala de reunião").closest("nav > div")).toHaveClass("is-here");
+    expect(screen.getByRole("button", { name: "Mostrar quem está em Sala de reunião" })).toHaveTextContent("2");
+    expect(screen.getByText("Sala de reunião").closest("nav > section")).toHaveClass("is-here");
     expect(screen.queryByText("Você está aqui")).not.toBeInTheDocument();
     expect(screen.queryByText("Em chamada · voltar")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Entrar em Sala de reunião" })).not.toBeInTheDocument();

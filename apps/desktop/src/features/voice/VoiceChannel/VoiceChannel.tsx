@@ -267,7 +267,14 @@ export function VoiceChannel({ channel, voice, state, participants, online, real
   onPanel?: (width: number | null) => void;
 }) {
   const active = state.channel?.id === channel.id && state.status !== "error";
-  const [chatOpen, setChatOpen] = useState(true);
+  // Remembered, so leaving for a text channel and coming back keeps the chat as it was.
+  const [chatOpen, setChatOpenState] = useState(() => {
+    try { return localStorage.getItem("noxxie.roomChatOpen") !== "0"; } catch { return true; }
+  });
+  const setChatOpen = (next: boolean) => {
+    setChatOpenState(next);
+    try { localStorage.setItem("noxxie.roomChatOpen", next ? "1" : "0"); } catch { /* Kept for this session only. */ }
+  };
   const [chatWidth, setChatWidth] = usePanelWidth("noxxie.roomChatWidth", 360, CHAT_MIN, CHAT_MAX);
   // Detached, the chat floats over the video and shared screens instead of pushing them aside.
   const [chatFloating, setChatFloating] = useState(() => {

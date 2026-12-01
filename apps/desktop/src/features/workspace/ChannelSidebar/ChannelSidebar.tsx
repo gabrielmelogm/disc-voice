@@ -1,7 +1,8 @@
-import { useEffect, useRef, type MouseEvent as ReactMouseEvent } from "react";
-import { History, MessageSquareText, Pencil, Plus, RefreshCw, Settings, Trash2, UserPlus, Volume2 } from "lucide-react";
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { ChevronDown, ChevronUp, HeadphoneOff, History, MessageSquareText, MicOff, Pencil, Plus, RefreshCw, Settings, Trash2, UserPlus, Volume2 } from "lucide-react";
 import type { Channel, Server, VoiceParticipant } from "@noxxie/shared";
 import type { VoiceState } from "@/lib/voice";
+import { useUserMenu } from "@/features/profile/ProfileCard";
 import { SEPARATOR, useContextMenu } from "@/shared/ContextMenu";
 import { Avatar, Badge, LiveTag, unreadLabel } from "@/shared/ui";
 import styles from "./ChannelSidebar.module.css";
@@ -35,7 +36,10 @@ export function DeleteChannelDialog({ channel, busy, error, onConfirm, onClose }
   </dialog>;
 }
 
-export function ChannelSidebar({ server, channels, channelId, unread = {}, participants, voiceState, loading, error, onSelect, onJoin, onCreate, onEdit, onDelete, onInvite, onReload, onSettings }: {
+/** At most this many faces show on a closed room; the rest is a "+N". */
+const ROOM_FACES = 4;
+
+export function ChannelSidebar({ server, channels, channelId, unread = {}, participants, voiceState, selfId, loading, error, onSelect, onJoin, onCreate, onEdit, onDelete, onInvite, onReload, onSettings }: {
   server: Server;
   channels: Channel[];
   channelId: string | null;
@@ -43,6 +47,8 @@ export function ChannelSidebar({ server, channels, channelId, unread = {}, parti
   unread?: Record<string, number>;
   participants: Record<string, VoiceParticipant[]>;
   voiceState: VoiceState;
+  /** The signed-in user, marked "(você)" in the rooms. */
+  selfId?: string;
   loading: boolean;
   error: string;
   onSelect: (channel: Channel) => void;
@@ -63,6 +69,8 @@ export function ChannelSidebar({ server, channels, channelId, unread = {}, parti
   const voice = channels.filter(item => item.type === "voice");
   const connectedId = voiceState.channel && voiceState.status !== "error" ? voiceState.channel.id : null;
   const menu = useContextMenu();
+  // Rooms opened to list who is in them, by channel id.
+  const [openRooms, setOpenRooms] = useState<Record<string, boolean>>({});
   const openMenu = (event: ReactMouseEvent, item: Channel) => menu.open(event, `Ações de ${item.name}`, [
     onEdit && { label: "Editar canal", icon: Pencil, onSelect: () => onEdit(item) },
     SEPARATOR,
@@ -96,20 +104,58 @@ export function ChannelSidebar({ server, channels, channelId, unread = {}, parti
     <div className="section-heading"><span>Salas de voz</span>{onCreate && <button className="icon-button small" aria-label="Criar canal de voz" title="Criar canal de voz" disabled={loading} onClick={() => onCreate("voice")}><Plus size={17} /></button>}</div>
     <nav className={styles.roomList} aria-label="Canais de voz">
       {voice.map(item => {
-        const people = connectedId === item.id ? voiceState.participants : participants[item.id] || [];
         const here = connectedId === item.id;
-        return <div key={item.id} className={`${styles.roomCard} ${here ? styles.isHere : ""} ${channelId === item.id ? "selected" : ""}`}
+        const people = here ? voiceState.participants : participants[item.id] || [];
+        const live = people.some(p => p.screen);
+        const open = !!openRooms[item.id] && people.length > 0;
+        const listId = `room-people-${item.id}`;
+        const toggleLabel = open ? `Recolher ${item.name}` : `Mostrar quem está em ${item.name}`;
+        return <section key={item.id} aria-label={item.name} className={`${styles.roomCard} ${here ? styles.isHere : ""} ${channelId === item.id ? "selected" : ""}`}
           onContextMenu={event => openMenu(event, item)}>
-          <button className={styles.roomTitle} aria-pressed={channelId === item.id} onClick={() => onSelect(item)}><Volume2 size={17} /><span>{item.name}</span>{people.some(p => p.screen) && <LiveTag />}</button>
-          <div className={styles.roomMeta}>
-            {people.length > 0 ? <span className="avatar-stack" aria-label={people.map(p => p.user.name).join(", ")}>
-              {people.slice(0, 4).map(p => <Avatar key={p.peerId} name={p.user.name} src={p.user.avatar} still={p.user.avatarStill} size="xs" speaking={voiceState.speaking.includes(p.peerId)} />)}
-            </span> : null}
-             <span className={styles.roomCount}>{people.length ? `${people.length} na sala` : "Ninguém por aqui"}</span>
-             {!here && <button className="link-button" aria-label={`Entrar em ${item.name}`} onClick={() => onJoin(item)}>Entrar</button>}
+          <div className={styles.roomHead}>
+            <button className={styles.roomTitle} aria-pressed={channelId === item.id} onClick={() => onSelect(item)}><Volume2 size={17} /><span>{item.name}</span></button>
+            {/* In the user's own room the tag moves to the bottom row, beside the faces. */}
+            {live && !here && <LiveTag />}
+            {people.length > 0 && <button type="button" className={styles.roomToggle} aria-expanded={open} aria-controls={open ? listId : undefined}
+              aria-label={toggleLabel} title={toggleLabel} onClick={() => setOpenRooms(current => ({ ...current, [item.id]: !open }))}>
+              {people.length}{open ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+            </button>}
           </div>
-        </div>;
+          {open ? <>
+            <ul id={listId} className={styles.roomPeople} aria-label={`Pessoas em ${item.name}`}>
+              {people.map(p => <RoomPerson key={p.peerId} person={p} room={item.name} self={p.user.id === selfId} speaking={voiceState.speaking.includes(p.peerId)} />)}
+            </ul>
+            {!here && <button type="button" className={`button small full ${styles.roomJoin}`} aria-label={`Entrar em ${item.name}`} onClick={() => onJoin(item)}>Entrar na sala</button>}
+          </> : <div className={styles.roomMeta}>
+            {people.length > 0 && <span className="avatar-stack" aria-label={people.map(p => p.user.name).join(", ")}>
+              {people.slice(0, ROOM_FACES).map(p => <Avatar key={p.peerId} name={p.user.name} src={p.user.avatar} still={p.user.avatarStill} size="xs" speaking={voiceState.speaking.includes(p.peerId)} />)}
+              {people.length > ROOM_FACES && <span className={`avatar avatar-xs ${styles.moreFaces}`} aria-hidden="true">+{people.length - ROOM_FACES}</span>}
+            </span>}
+            <span className={styles.roomCount}>{people.length ? "" : "Ninguém por aqui"}</span>
+            {!here && <button className="link-button" aria-label={`Entrar em ${item.name}`} onClick={() => onJoin(item)}>Entrar</button>}
+            {live && here && <LiveTag />}
+          </div>}
+        </section>;
       })}
     </nav>
   </aside>;
+}
+
+/** Someone in a room: a click (or right-click) opens their menu, which can call them into the user's room. */
+function RoomPerson({ person, room, self, speaking }: { person: VoiceParticipant; room: string; self: boolean; speaking: boolean }) {
+  const menu = useUserMenu();
+  const { user } = person;
+  const state = [speaking && "falando", person.screen && "compartilhando a tela", person.deafened ? "áudio desligado" : person.muted && "microfone desligado"].filter(Boolean).join(", ");
+  const open = (event: ReactMouseEvent) => menu.open(event, user, { where: `Em ${room}` });
+  return <li>
+    <button type="button" className={styles.roomPerson} aria-haspopup="menu" aria-label={`${user.name}${self ? " (você)" : ""}${state ? `, ${state}` : ""}. Abrir opções`}
+      onClick={open} onContextMenu={open}>
+      <Avatar name={user.name} src={user.avatar} still={user.avatarStill} size="sm" speaking={speaking} />
+      <span className={styles.personName}>{user.name}{self && " (você)"}</span>
+      {person.screen && <LiveTag />}
+      {(person.muted || person.deafened) && <MicOff size={16} className={styles.personOff} aria-hidden="true" />}
+      {person.deafened && <HeadphoneOff size={16} className={styles.personOff} aria-hidden="true" />}
+    </button>
+    {menu.element}
+  </li>;
 }
