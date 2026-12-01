@@ -160,6 +160,21 @@ describe("user menu", () => {
     fireEvent.contextMenu(screen.getByRole("button", { name: "Eu" }));
     expect(screen.getAllByRole("menuitem").map(item => item.textContent)).toEqual(["Exibir perfil"]);
   });
+
+  it("opens the profile photo in the image viewer from the profile card", async () => {
+    const user = userEvent.setup();
+    const person = { ...ana, avatar: "/api/files/avatar.png" };
+    render(<ProfileCardProvider profiles={{}}><ProfileButton user={person} /></ProfileCardProvider>);
+
+    await user.click(screen.getByRole("button", { name: "Ana Souza" }));
+    await user.click(screen.getByRole("button", { name: "Ver foto de perfil de Ana Souza" }));
+
+    expect(screen.queryByRole("dialog", { name: "Perfil de Ana Souza" })).not.toBeInTheDocument();
+    const viewer = screen.getByRole("dialog", { name: "Foto de perfil de Ana Souza" });
+    expect(viewer.querySelector("img")?.getAttribute("src")).toMatch(/\/api\/files\/avatar\.png$/);
+    await user.click(screen.getByRole("button", { name: "Fechar" }));
+    expect(screen.queryByRole("dialog", { name: "Foto de perfil de Ana Souza" })).not.toBeInTheDocument();
+  });
 });
 
 describe("media menu", () => {
