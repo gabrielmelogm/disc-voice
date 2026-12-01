@@ -6,11 +6,13 @@ const root = path.join(__dirname, "../..");
 
 // Everything the site loads is its own (the font is local). Next's hydration
 // and the platform detection script in layout.tsx are inline scripts, hence
-// 'unsafe-inline'; `next dev` also needs eval for fast refresh.
+// 'unsafe-inline'; `next dev` also needs eval for fast refresh. Vercel Analytics
+// uses same-origin /_vercel/insights/* in production, but its development
+// diagnostics load a script from va.vercel-scripts.com.
 const dev = process.env.NODE_ENV !== "production";
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,
+  `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval' https://va.vercel-scripts.com" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self'",
