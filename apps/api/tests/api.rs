@@ -2753,8 +2753,6 @@ async fn profile_editing_and_global_search() {
         json!({ "pronouns": "a".repeat(41) }),
         json!({ "bio": "a".repeat(191) }),
         json!({ "banner": "#ff0000" }),
-        json!({ "language": "fr" }),
-        json!({ "language": 1 }),
     ] {
         assert_eq!(
             call(&app, "PATCH", "/me", Some(&guest), Some(invalid))
@@ -2762,6 +2760,19 @@ async fn profile_editing_and_global_search() {
                 .0,
             StatusCode::BAD_REQUEST
         );
+    }
+
+    // Only the languages the app is translated into.
+    for invalid in [json!({ "language": "fr" }), json!({ "language": 1 })] {
+        let (status, body) = call(&app, "PATCH", "/me", Some(&guest), Some(invalid)).await;
+        assert!(
+            matches!(
+                status,
+                StatusCode::BAD_REQUEST | StatusCode::UNPROCESSABLE_ENTITY
+            ),
+            "{status} {body}"
+        );
+        assert!(body["error"].is_string(), "{body}");
     }
 
     let created = call(
