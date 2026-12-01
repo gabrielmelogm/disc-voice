@@ -88,6 +88,16 @@ describe("text chat", () => {
     expect(screen.getByText("Voltei").closest("article")).not.toHaveClass("grouped");
   });
 
+  it("marks messages from plugins with a Plugin badge", async () => {
+    const poll: ChatMessage = { ...chat("1", "Enquete: pizza ou sushi?"), author: { id: "plugin-1", name: "Enquetes", plugin: true } };
+    vi.spyOn(api, "messages").mockResolvedValue({ messages: [poll, { ...chat("2", "Pizza"), createdAt: "2026-11-17T10:01:00Z" }], hasMore: false });
+    render(<TextChannel channel={channel} realtime={realtime().client} revision={1} />);
+    await screen.findByText("Pizza");
+    const plugin = screen.getByText("Enquete: pizza ou sushi?").closest("article")!;
+    expect(within(plugin).getByText("Plugin")).toHaveAttribute("title", "Mensagem de um plugin instalado no servidor");
+    expect(within(screen.getByText("Pizza").closest("article")!).queryByText("Plugin")).not.toBeInTheDocument();
+  });
+
   it("opens at a focused message and catches up to the latest ones", async () => {
     const history = vi.spyOn(api, "messages")
       .mockResolvedValueOnce({ messages: [chat("4", "Antes"), chat("5", "Procurada")], hasMore: true })

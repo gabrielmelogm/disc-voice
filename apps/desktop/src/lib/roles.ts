@@ -2,7 +2,7 @@ import { PERMISSIONS, type Permission, type Role, type ServerMember } from "@nox
 
 /** The toggles of a role, in the order shown, with what each one allows. */
 export const PERMISSION_OPTIONS: { id: Permission; label: string; description: string }[] = [
-  { id: "manageServer", label: "Gerenciar servidor", description: "Permite que os membros mudem o nome e a descrição do servidor e revoguem convites de qualquer pessoa." },
+  { id: "manageServer", label: "Gerenciar servidor", description: "Permite que os membros mudem o nome e a descrição do servidor, revoguem convites de qualquer pessoa e instalem ou removam plugins." },
   { id: "manageChannels", label: "Gerenciar canais", description: "Permite que os membros criem, renomeiem e excluam canais de texto e salas de voz." },
   { id: "manageRoles", label: "Gerenciar cargos", description: "Permite que os membros criem, editem e excluam cargos abaixo do cargo mais alto deles, e os deem a outros membros." },
   { id: "createInvite", label: "Criar convite", description: "Permite que os membros criem e compartilhem convites do servidor e revoguem os próprios." },

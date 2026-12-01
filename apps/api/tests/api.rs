@@ -6484,3 +6484,550 @@ async fn calling_someone_into_a_voice_room() {
     );
     live.abort();
 }
+
+/// A fake plugin endpoint: keeps every delivery (signature headers and body)
+/// and answers `500` while `failing` is set.
+#[derive(Clone, Default)]
+struct FakePlugin {
+    deliveries: std::sync::Arc<std::sync::Mutex<Vec<(String, String, Value)>>>,
+    failing: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+async fn fake_plugin(fake: FakePlugin) -> u16 {
+    use axum::http::HeaderMap;
+    use std::sync::atomic::Ordering;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let handler = post(move |headers: HeaderMap, body: String| {
+        let fake = fake.clone();
+        async move {
+            if fake.failing.load(Ordering::SeqCst) {
+                return StatusCode::INTERNAL_SERVER_ERROR;
+            }
+            let header = |name: &str| {
+                headers
+                    .get(name)
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or_default()
+                    .to_owned()
+            };
+            fake.deliveries.lock().unwrap().push((
+                header("x-noxxie-timestamp"),
+                header("x-noxxie-signature"),
+                serde_json::from_str(&body).unwrap(),
+            ));
+            StatusCode::NO_CONTENT
+        }
+    });
+    tokio::spawn(async move {
+        axum::serve(listener, Router::new().route("/noxxie", handler))
+            .await
+            .unwrap();
+    });
+    port
+}
+
+/// How a plugin checks a delivery: HMAC-SHA256 of `{timestamp}.{body}`, keyed
+/// with the hex SHA-256 of its secret.
+fn signed_by(secret: &str, timestamp: &str, body: &Value, signature: &str) -> bool {
+    use hmac::{Hmac, Mac};
+    use sha2::{Digest, Sha256};
+    let key = format!("{:x}", Sha256::digest(secret.as_bytes()));
+    let mut mac = Hmac::<Sha256>::new_from_slice(key.as_bytes()).unwrap();
+    mac.update(format!("{timestamp}.{body}").as_bytes());
+    let expected: String = mac
+        .finalize()
+        .into_bytes()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    signature == format!("sha256={expected}")
+}
+
+fn plugin_manifest(slug: &str, port: u16, features: Value) -> Value {
+    json!({
+        "manifestVersion": 1,
+        "id": slug,
+        "name": "Enquetes",
+        "version": "1.0.0",
+        "description": "Crie enquetes nos canais do servidor.",
+        "author": { "name": "Dani", "url": "https://exemplo.dev" },
+        "endpoint": format!("https://enquetes.exemplo.dev:{port}/noxxie"),
+        "features": features,
+    })
+}
+
+#[tokio::test]
+#[ignore = "Requires TEST_DATABASE_URL pointing to a PostgreSQL test database"]
+async fn plugins_install_with_consent_and_send_messages() {
+    let db = Database::connect(std::env::var("TEST_DATABASE_URL").expect("Set TEST_DATABASE_URL"))
+        .await
+        .unwrap();
+    Migrator::up(&db, None).await.unwrap();
+    let app = router(
+        AppState::new(
+            db.clone(),
+            "https://noxxie.example".into(),
+            fake_google().await,
+        )
+        .with_local_plugin_endpoints()
+        .with_uploads(std::env::temp_dir().join(format!("noxxie-test-{}", Uuid::new_v4()))),
+        vec![],
+    );
+    let fake = FakePlugin::default();
+    let port = fake_plugin(fake.clone()).await;
+    let (dani, _) = register(&app, "Dani").await;
+    let (ana, _) = register(&app, "Ana").await;
+    let (bia, bia_id) = register(&app, "Bia").await;
+    let (caio, _) = register(&app, "Caio").await;
+    let (edu, _) = register(&app, "Edu").await;
+    let slug = format!("enquetes-{}", &Uuid::new_v4().simple().to_string()[..8]);
+    let basic = json!({
+        "messages.send": {},
+        "messages.read": { "reason": "Contar os votos das enquetes." },
+        "channels.read": {},
+    });
+
+    // The manifest is checked before anything is kept.
+    let unknown = plugin_manifest(&slug, port, json!({ "ui.panel": {} }));
+    let (status, body) = call(&app, "POST", "/plugins", Some(&dani), Some(unknown)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(
+        body["error"].as_str().unwrap().contains("desconhecida"),
+        "{body}"
+    );
+    let mut insecure = plugin_manifest(&slug, port, basic.clone());
+    insecure["endpoint"] = json!("http://enquetes.exemplo.dev/noxxie");
+    let (status, body) = call(&app, "POST", "/plugins", Some(&dani), Some(insecure)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(body["error"].as_str().unwrap().contains("https"), "{body}");
+
+    let manifest = plugin_manifest(&slug, port, basic.clone());
+    let (status, created) = call(
+        &app,
+        "POST",
+        "/plugins",
+        Some(&dani),
+        Some(manifest.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let plugin_id = created["id"].as_str().unwrap().to_owned();
+    let secret = created["secret"].as_str().unwrap().to_owned();
+    assert!(secret.starts_with("nxs_"));
+    assert_eq!(created["manifest"], manifest);
+    let (status, _) = call(&app, "POST", "/plugins", Some(&edu), Some(manifest.clone())).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    // The secret is shown only once.
+    let (_, mine) = call(&app, "GET", "/plugins", Some(&dani), None).await;
+    assert_eq!(mine.as_array().unwrap().len(), 1);
+    assert!(mine[0].get("secret").is_none());
+
+    // Only the developer changes the plugin.
+    let plugin_path = format!("/plugins/{plugin_id}");
+    for (method, path, body) in [
+        ("PUT", plugin_path.clone(), Some(manifest.clone())),
+        ("DELETE", plugin_path.clone(), None),
+        ("POST", format!("{plugin_path}/secret"), None),
+    ] {
+        let (status, body) = call(&app, method, &path, Some(&edu), body).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{method} {path}: {body}");
+    }
+
+    // The consent screen comes from the manifest, riskiest first.
+    let (status, info) = call(&app, "GET", &plugin_path, Some(&ana), None).await;
+    assert_eq!(status, StatusCode::OK, "{info}");
+    assert_eq!(info["name"], "Enquetes");
+    assert!(info.get("endpoint").is_none());
+    let features = info["features"].as_array().unwrap();
+    assert_eq!(features[0]["key"], "messages.read");
+    assert_eq!(features[0]["risk"], "medium");
+    assert_eq!(features[0]["reason"], "Contar os votos das enquetes.");
+    assert_eq!(features[0]["events"][0], "message.created");
+
+    // Ana's server, where Bia manages the server and Caio is a member.
+    let created = call(
+        &app,
+        "POST",
+        "/servers",
+        Some(&ana),
+        Some(json!({ "name": "Clube" })),
+    )
+    .await
+    .1;
+    let server_id = created["server"]["id"].as_str().unwrap().to_owned();
+    let code = created["code"].as_str().unwrap().to_owned();
+    for token in [&bia, &caio] {
+        let joined = call(
+            &app,
+            "POST",
+            &format!("/invites/{code}/join"),
+            Some(token),
+            None,
+        )
+        .await;
+        assert_eq!(joined.0, StatusCode::OK, "{}", joined.1);
+    }
+    let role = call(
+        &app,
+        "POST",
+        &format!("/servers/{server_id}/roles"),
+        Some(&ana),
+        Some(json!({ "name": "Administração", "permissions": 1 })),
+    )
+    .await
+    .1;
+    let assigned = call(
+        &app,
+        "PUT",
+        &format!(
+            "/servers/{server_id}/members/{bia_id}/roles/{}",
+            role["id"].as_str().unwrap()
+        ),
+        Some(&ana),
+        None,
+    )
+    .await;
+    assert_eq!(assigned.0, StatusCode::OK, "{}", assigned.1);
+    let channel = call(
+        &app,
+        "POST",
+        &format!("/servers/{server_id}/channels"),
+        Some(&ana),
+        Some(json!({ "name": "geral" })),
+    )
+    .await
+    .1;
+    let channel_id = channel["id"].as_str().unwrap().to_owned();
+    let other = call(
+        &app,
+        "POST",
+        "/servers",
+        Some(&edu),
+        Some(json!({ "name": "Outro" })),
+    )
+    .await
+    .1;
+    let other_server = other["server"]["id"].as_str().unwrap().to_owned();
+    let other_channel = call(
+        &app,
+        "POST",
+        &format!("/servers/{other_server}/channels"),
+        Some(&edu),
+        Some(json!({ "name": "geral" })),
+    )
+    .await
+    .1["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // Installing takes Gerenciar servidor and the exact list shown.
+    let install_path = format!("/servers/{server_id}/plugins/{plugin_id}");
+    let installed_path = format!("/servers/{server_id}/plugins");
+    let all = json!({ "features": ["messages.send", "messages.read", "channels.read"] });
+    for token in [&caio, &edu] {
+        let (status, body) =
+            call(&app, "POST", &install_path, Some(token), Some(all.clone())).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    }
+    assert_eq!(
+        call(&app, "GET", &installed_path, Some(&caio), None)
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    let partial = json!({ "features": ["messages.send"] });
+    let (status, _) = call(&app, "POST", &install_path, Some(&ana), Some(partial)).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (status, _) = call(
+        &app,
+        "POST",
+        &install_path,
+        Some(&ana),
+        Some(json!({ "features": ["messages.send", "ui.panel"] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // When the plugin doesn't confirm, nothing is installed.
+    fake.failing
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let (status, body) = call(&app, "POST", &install_path, Some(&ana), Some(all.clone())).await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY, "{body}");
+    assert!(!body["error"].as_str().unwrap().contains("500"), "{body}");
+    let (_, list) = call(&app, "GET", &installed_path, Some(&ana), None).await;
+    assert_eq!(list, json!([]));
+    fake.failing
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+
+    let (status, installation) =
+        call(&app, "POST", &install_path, Some(&bia), Some(all.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{installation}");
+    assert_eq!(
+        installation["granted"],
+        json!(["messages.send", "messages.read", "channels.read"])
+    );
+    assert_eq!(installation["pending"], json!([]));
+    assert_eq!(installation["installedBy"], bia_id);
+    // The token went to the endpoint, signed with the plugin's secret.
+    let (timestamp, signature, delivery) = fake.deliveries.lock().unwrap().last().unwrap().clone();
+    assert_eq!(delivery["type"], "installation.created");
+    assert_eq!(delivery["serverId"], server_id);
+    assert!(signed_by(&secret, &timestamp, &delivery, &signature));
+    assert!(!signed_by("nxs_outro", &timestamp, &delivery, &signature));
+    let token = delivery["token"].as_str().unwrap().to_owned();
+    assert!(token.starts_with("nxp_"));
+    assert!(!installation.to_string().contains(&token));
+
+    // The plugin API answers to the installation's token only.
+    let messages_path = format!("/plugin/v1/channels/{channel_id}/messages");
+    assert_eq!(
+        call(&app, "GET", "/plugin/v1/channels", None, None).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        call(&app, "GET", "/plugin/v1/channels", Some(&ana), None)
+            .await
+            .0,
+        StatusCode::UNAUTHORIZED
+    );
+    let (status, channels) = call(&app, "GET", "/plugin/v1/channels", Some(&token), None).await;
+    assert_eq!(status, StatusCode::OK, "{channels}");
+    assert!(channels
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|c| c["id"] == channel_id));
+
+    // Its messages carry its name and the Plugin badge.
+    let client_id = Uuid::new_v4();
+    let send = json!({ "clientId": client_id, "content": "Enquete: pizza ou sushi?" });
+    let (status, sent) = call(
+        &app,
+        "POST",
+        &messages_path,
+        Some(&token),
+        Some(send.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{sent}");
+    assert_eq!(sent["author"]["id"], plugin_id);
+    assert_eq!(sent["author"]["name"], "Enquetes");
+    assert_eq!(sent["author"]["plugin"], true);
+    let again = call(&app, "POST", &messages_path, Some(&token), Some(send))
+        .await
+        .1;
+    assert_eq!(again["id"], sent["id"]);
+    let (_, page) = call(
+        &app,
+        "GET",
+        &format!("/channels/{channel_id}/messages"),
+        Some(&caio),
+        None,
+    )
+    .await;
+    let shown = page["messages"].as_array().unwrap().last().unwrap().clone();
+    assert_eq!(shown["id"], sent["id"]);
+    assert_eq!(shown["author"]["plugin"], true);
+    // People's messages don't have the badge.
+    let ana_message = call(
+        &app,
+        "POST",
+        &format!("/channels/{channel_id}/messages"),
+        Some(&ana),
+        Some(json!({ "clientId": Uuid::new_v4(), "content": "Oi" })),
+    )
+    .await
+    .1;
+    assert!(ana_message["author"].get("plugin").is_none());
+    let ana_message_id = ana_message["id"].as_str().unwrap().to_owned();
+
+    let message_path = |id: &Value| format!("{messages_path}/{}", id.as_str().unwrap());
+    let (status, edited) = call(
+        &app,
+        "PATCH",
+        &message_path(&sent["id"]),
+        Some(&token),
+        Some(json!({ "content": "Enquete: pizza, sushi ou tacos?" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{edited}");
+    assert!(edited["editedAt"].is_string());
+    // People can't change it, and it can't change theirs.
+    assert_eq!(
+        call(
+            &app,
+            "PATCH",
+            &format!(
+                "/channels/{channel_id}/messages/{}",
+                sent["id"].as_str().unwrap()
+            ),
+            Some(&caio),
+            Some(json!({ "content": "x" })),
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+    let ana_message_path = format!("{messages_path}/{ana_message_id}");
+    for (method, body) in [("PATCH", Some(json!({ "content": "x" }))), ("DELETE", None)] {
+        let (status, body) = call(&app, method, &ana_message_path, Some(&token), body).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{method}: {body}");
+    }
+    let everyone = json!({ "clientId": Uuid::new_v4(), "content": "<@everyone> votem!" });
+    let (status, _) = call(&app, "POST", &messages_path, Some(&token), Some(everyone)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, history) = call(&app, "GET", &messages_path, Some(&token), None).await;
+    assert_eq!(status, StatusCode::OK, "{history}");
+    assert!(history["messages"].as_array().unwrap().len() >= 2);
+
+    // Only the installation's server.
+    let elsewhere = format!("/plugin/v1/channels/{other_channel}/messages");
+    let (status, body) = call(
+        &app,
+        "POST",
+        &elsewhere,
+        Some(&token),
+        Some(json!({ "clientId": Uuid::new_v4(), "content": "Oi" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(
+        call(&app, "GET", &elsewhere, Some(&token), None).await.0,
+        StatusCode::FORBIDDEN
+    );
+
+    // A new version asking for more waits for the server's approval; the
+    // high-risk feature only from the owner.
+    let mut more = basic.clone();
+    more["messages.manage"] = json!({ "reason": "Apagar enquetes antigas." });
+    let manifest = plugin_manifest(&slug, port, more);
+    let (status, body) = call(&app, "PUT", &plugin_path, Some(&dani), Some(manifest)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, list) = call(&app, "GET", &installed_path, Some(&bia), None).await;
+    assert_eq!(list[0]["pending"], json!(["messages.manage"]));
+    assert_eq!(list[0]["plugin"]["features"][0]["risk"], "high");
+    assert_eq!(
+        call(&app, "DELETE", &ana_message_path, Some(&token), None)
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    let everything = json!({
+        "features": ["messages.send", "messages.read", "messages.manage", "channels.read"]
+    });
+    let (status, body) = call(
+        &app,
+        "POST",
+        &install_path,
+        Some(&bia),
+        Some(everything.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert!(body["error"].as_str().unwrap().contains("dono"), "{body}");
+    let deliveries = fake.deliveries.lock().unwrap().len();
+    let (status, body) = call(&app, "POST", &install_path, Some(&ana), Some(everything)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["pending"], json!([]));
+    // Approving again keeps the token: nothing new is delivered.
+    assert_eq!(fake.deliveries.lock().unwrap().len(), deliveries);
+    assert_eq!(
+        call(&app, "DELETE", &ana_message_path, Some(&token), None)
+            .await
+            .0,
+        StatusCode::NO_CONTENT
+    );
+
+    // A feature removed stops at once, and declaring it again asks anew.
+    let mut fewer = basic.clone();
+    fewer.as_object_mut().unwrap().remove("channels.read");
+    let (status, _) = call(
+        &app,
+        "PUT",
+        &plugin_path,
+        Some(&dani),
+        Some(plugin_manifest(&slug, port, fewer)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        call(&app, "GET", "/plugin/v1/channels", Some(&token), None)
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    let (status, _) = call(
+        &app,
+        "PUT",
+        &plugin_path,
+        Some(&dani),
+        Some(plugin_manifest(&slug, port, basic.clone())),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        call(&app, "GET", "/plugin/v1/channels", Some(&token), None)
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    let (_, list) = call(&app, "GET", &installed_path, Some(&ana), None).await;
+    assert_eq!(list[0]["pending"], json!(["channels.read"]));
+    // The id can't change.
+    let renamed = plugin_manifest("outro-id", port, basic.clone());
+    let (status, _) = call(&app, "PUT", &plugin_path, Some(&dani), Some(renamed)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // Removing it revokes the token.
+    assert_eq!(
+        call(&app, "DELETE", &install_path, Some(&caio), None)
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        call(&app, "DELETE", &install_path, Some(&bia), None)
+            .await
+            .0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        call(&app, "GET", &messages_path, Some(&token), None)
+            .await
+            .0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        call(&app, "DELETE", &install_path, Some(&bia), None)
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+
+    // Deleting the plugin takes its messages with it.
+    assert_eq!(
+        call(&app, "DELETE", &plugin_path, Some(&dani), None)
+            .await
+            .0,
+        StatusCode::NO_CONTENT
+    );
+    let (_, page) = call(
+        &app,
+        "GET",
+        &format!("/channels/{channel_id}/messages"),
+        Some(&ana),
+        None,
+    )
+    .await;
+    assert!(page["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|m| m["id"] != sent["id"]));
+    assert_eq!(
+        call(&app, "GET", &plugin_path, Some(&ana), None).await.0,
+        StatusCode::NOT_FOUND
+    );
+}

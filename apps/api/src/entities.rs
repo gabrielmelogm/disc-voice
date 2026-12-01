@@ -244,6 +244,8 @@ pub mod message {
         /// `text` for what people write; `member_left` for the notice posted
         /// when the author leaves the server.
         pub kind: String,
+        /// The plugin that sent it; `author_id` is then empty.
+        pub plugin_id: Option<Uuid>,
     }
     #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
     pub enum Relation {}
@@ -361,6 +363,63 @@ pub mod discord_import {
         pub created_by: Uuid,
         pub created_at: DateTimeUtc,
         pub synced_at: Option<DateTimeUtc>,
+    }
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+    impl ActiveModelBehavior for ActiveModel {}
+}
+
+pub mod plugin {
+    use sea_orm::entity::prelude::*;
+
+    /// A plugin someone registered with its manifest (see [`crate::plugins`]).
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "plugins")]
+    pub struct Model {
+        #[sea_orm(primary_key, auto_increment = false)]
+        pub id: Uuid,
+        /// Who develops it: the only person who may change it.
+        pub owner_id: Uuid,
+        /// The manifest's `id`, unique across plugins.
+        #[sea_orm(unique)]
+        pub slug: String,
+        /// The manifest's name and icon, kept apart to show messages.
+        pub name: String,
+        pub icon_url: Option<String>,
+        /// The validated manifest.
+        pub manifest: Json,
+        pub manifest_version: i32,
+        /// SHA-256 of the secret; deliveries to the endpoint are signed with it.
+        pub secret_hash: String,
+        pub created_at: DateTimeUtc,
+        pub updated_at: DateTimeUtc,
+    }
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+    impl ActiveModelBehavior for ActiveModel {}
+}
+
+pub mod plugin_installation {
+    use sea_orm::entity::prelude::*;
+
+    /// A plugin installed on a server, with the features the server approved.
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "plugin_installations")]
+    pub struct Model {
+        #[sea_orm(primary_key, auto_increment = false)]
+        pub id: Uuid,
+        pub plugin_id: Uuid,
+        pub server_id: Uuid,
+        /// Null when that account no longer exists.
+        pub installed_by: Option<Uuid>,
+        /// Keys of the approved features, e.g. `["messages.send"]`.
+        pub granted_features: Json,
+        /// The plugin's version when the features were approved.
+        pub approved_version: String,
+        /// SHA-256 of the installation's token, which only the plugin has.
+        #[sea_orm(unique)]
+        pub token_hash: String,
+        pub created_at: DateTimeUtc,
     }
     #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
     pub enum Relation {}

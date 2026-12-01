@@ -1,6 +1,6 @@
 use super::*;
 use axum::extract::Query;
-use entities::{discord_account, dm_channel, message, reaction};
+use entities::{discord_account, dm_channel, message, plugin, reaction};
 use sea_orm::{ConnectionTrait, DbBackend, PaginatorTrait, QuerySelect, Statement};
 use std::collections::HashMap;
 
@@ -280,7 +280,7 @@ impl Views {
         let shown = || rows.iter().chain(replied.values());
         let authors = Authors::load(
             db,
-            shown().map(|m| (m.author_id, m.discord_author.as_ref())),
+            shown().map(|m| (m.author_id, m.discord_author.as_ref(), m.plugin_id)),
             shown().flat_map(|m| mentioned(&m.content)),
         )
         .await?;
@@ -298,7 +298,7 @@ impl Views {
             .replied
             .get(&id)
             .filter(|r| r.channel_id == channel)
-            .and_then(|r| Some((r, self.authors.get(r.author_id, r.discord_author.as_ref())?)));
+            .and_then(|r| Some((r, self.authors.of(r)?)));
         match original {
             Some((r, author)) => ReplyView {
                 id: id.to_string(),
@@ -321,7 +321,7 @@ impl Views {
 
     /// None when the author no longer exists.
     pub(crate) fn view(&mut self, m: message::Model) -> Option<MessageView> {
-        let author = self.authors.get(m.author_id, m.discord_author.as_ref())?;
+        let author = self.authors.of(&m)?;
         let mentions = self.authors.mentions(&m.content);
         let reactions = self.reactions.remove(&m.id).unwrap_or_default();
         let reply_to = m.reply_to.map(|id| self.reply(m.channel_id, id));
@@ -360,22 +360,49 @@ pub(crate) async fn view_one(db: &DatabaseConnection, m: message::Model) -> ApiR
 pub(crate) struct Authors {
     users: HashMap<Uuid, UserView>,
     linked: HashMap<String, UserView>,
+    plugins: HashMap<Uuid, UserView>,
+}
+
+/// How a plugin shows as the author of its messages.
+pub(crate) fn plugin_author(plugin: &plugin::Model) -> UserView {
+    UserView {
+        id: plugin.id,
+        name: plugin.name.clone(),
+        banner: profile::DEFAULT_BANNER.into(),
+        avatar: plugin.icon_url.clone(),
+        plugin: true,
+        ..Default::default()
+    }
 }
 
 impl Authors {
-    /// `rows` are the messages' authors; `mentioned`, people mentioned in them.
+    /// `rows` are the messages' authors (person, Discord author, plugin);
+    /// `mentioned`, people mentioned in them.
     pub(crate) async fn load<'a>(
         db: &DatabaseConnection,
-        rows: impl Iterator<Item = (Option<Uuid>, Option<&'a serde_json::Value>)>,
+        rows: impl Iterator<Item = (Option<Uuid>, Option<&'a serde_json::Value>, Option<Uuid>)>,
         mentioned: impl Iterator<Item = Uuid>,
     ) -> ApiResult<Self> {
         let (mut ids, mut discord): (Vec<_>, Vec<_>) = (mentioned.collect(), Vec::new());
-        for (user, author) in rows {
+        let mut plugin_ids = Vec::new();
+        for (user, author, plugin) in rows {
             ids.extend(user);
+            plugin_ids.extend(plugin);
             if let Some(id) = author.and_then(|a| a["id"].as_str()) {
                 discord.push(id.to_owned());
             }
         }
+        let plugins = if plugin_ids.is_empty() {
+            HashMap::new()
+        } else {
+            plugin::Entity::find()
+                .filter(plugin::Column::Id.is_in(plugin_ids))
+                .all(db)
+                .await?
+                .iter()
+                .map(|p| (p.id, plugin_author(p)))
+                .collect()
+        };
         let accounts = if discord.is_empty() {
             Vec::new()
         } else {
@@ -400,16 +427,28 @@ impl Authors {
             .into_iter()
             .filter_map(|a| Some((a.discord_id, users.get(&a.user_id)?.clone())))
             .collect();
-        Ok(Self { users, linked })
+        Ok(Self {
+            users,
+            linked,
+            plugins,
+        })
+    }
+
+    fn of(&self, m: &message::Model) -> Option<UserView> {
+        self.get(m.author_id, m.discord_author.as_ref(), m.plugin_id)
     }
 
     pub(crate) fn get(
         &self,
         user: Option<Uuid>,
         discord: Option<&serde_json::Value>,
+        plugin: Option<Uuid>,
     ) -> Option<UserView> {
         if let Some(id) = user {
             return self.users.get(&id).cloned();
+        }
+        if let Some(id) = plugin {
+            return self.plugins.get(&id).cloned();
         }
         let author: DiscordAuthor = serde_json::from_value(discord?.clone()).ok()?;
         Some(
@@ -450,6 +489,11 @@ pub(crate) async fn list(
     Query(input): Query<History>,
 ) -> ApiResult<Json<Page>> {
     require_channel(&state.db, id, user.id, MESSAGES).await?;
+    Ok(Json(history(&state, id, input).await?))
+}
+
+/// A page of a channel's messages, oldest first, for whoever may read it.
+pub(crate) async fn history(state: &AppState, id: Uuid, input: History) -> ApiResult<Page> {
     if input.before.is_some() && input.after.is_some() {
         return Err(ApiError::bad("Use apenas before ou after."));
     }
@@ -473,7 +517,7 @@ pub(crate) async fn list(
     }
     let mut views = Views::load(&state.db, &rows).await?;
     let messages = rows.into_iter().filter_map(|m| views.view(m)).collect();
-    Ok(Json(Page { messages, has_more }))
+    Ok(Page { messages, has_more })
 }
 
 #[derive(Deserialize)]
@@ -498,20 +542,7 @@ pub(crate) async fn send(
     Json(input): Json<SendMessage>,
 ) -> ApiResult<Json<MessageView>> {
     let channel = require_channel(&state.db, id, user.id, MESSAGES).await?;
-    // New messages would land among the history still being imported.
-    let importing = match channel.server_id {
-        Some(server) if channel.source == "discord" => crate::discord::importing(&state.db, server)
-            .await?
-            .contains(&id),
-        _ => false,
-    };
-    if importing {
-        return Err(ApiError(
-            StatusCode::FORBIDDEN,
-            "Este canal ainda está sendo importado do Discord. Você poderá enviar mensagens quando a importação terminar.".into(),
-        ));
-    }
-    let content = input.content.trim();
+    reject_importing(&state, &channel).await?;
     let mut attachments: Vec<Attachment> = crate::files::owned(&state, user.id, &input.files)
         .await?
         .into_iter()
@@ -520,20 +551,92 @@ pub(crate) async fn send(
     if let Some(gif) = input.gif {
         attachments.push(Attachment::gif(gif.validate()?));
     }
-    check_content(content, !attachments.is_empty())?;
-    check_mentions(&state.db, &channel, user.id, content).await?;
-    let reply_to = match input.reply_to.as_deref() {
+    let draft = Draft {
+        client_id: input.client_id,
+        content: input.content,
+        attachments,
+        reply_to: input.reply_to,
+    };
+    Ok(Json(
+        post(&state, &channel, Sender::User(user.id), draft).await?,
+    ))
+}
+
+/// Who writes a message: a person, or a plugin installed on the server.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Sender {
+    User(Uuid),
+    Plugin(Uuid),
+}
+
+impl Sender {
+    fn wrote(&self, message: &message::Model) -> bool {
+        match self {
+            Sender::User(id) => message.author_id == Some(*id),
+            Sender::Plugin(id) => message.plugin_id == Some(*id),
+        }
+    }
+}
+
+/// A new message, before the checks every sender goes through.
+pub(crate) struct Draft {
+    /// Chosen by the sender; sending again with it returns the same message.
+    pub client_id: Uuid,
+    pub content: String,
+    pub attachments: Vec<Attachment>,
+    /// Id of a message of the same channel that this one answers.
+    pub reply_to: Option<String>,
+}
+
+/// New messages would land among the history still being imported.
+pub(crate) async fn reject_importing(state: &AppState, channel: &channel::Model) -> ApiResult<()> {
+    let importing = match channel.server_id {
+        Some(server) if channel.source == "discord" => crate::discord::importing(&state.db, server)
+            .await?
+            .contains(&channel.id),
+        _ => false,
+    };
+    if importing {
+        return Err(ApiError(
+            StatusCode::FORBIDDEN,
+            "Este canal ainda está sendo importado do Discord. Você poderá enviar mensagens quando a importação terminar.".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Checks and stores a message, and tells whoever reads the channel. The
+/// caller already checked that the sender may write in `channel`.
+pub(crate) async fn post(
+    state: &AppState,
+    channel: &channel::Model,
+    sender: Sender,
+    draft: Draft,
+) -> ApiResult<MessageView> {
+    let id = channel.id;
+    let content = draft.content.trim();
+    check_content(content, !draft.attachments.is_empty())?;
+    check_mentions(&state.db, channel, sender, content).await?;
+    let reply_to = match draft.reply_to.as_deref() {
         Some(original) => Some(answered(&state.db, id, original).await?),
         None => None,
     };
-    let attachments = serde_json::to_value(&attachments).map_err(ApiError::internal)?;
+    let attachments = serde_json::to_value(&draft.attachments).map_err(ApiError::internal)?;
     let tx = state.db.begin().await?;
     lock_channel(&tx, id).await?;
+    let same_sender = match sender {
+        Sender::User(user) => message::Column::AuthorId.eq(user),
+        Sender::Plugin(plugin) => message::Column::PluginId.eq(plugin),
+    };
     let existing = message::Entity::find()
-        .filter(message::Column::AuthorId.eq(user.id))
-        .filter(message::Column::ClientId.eq(input.client_id))
+        .filter(same_sender)
+        .filter(message::Column::ClientId.eq(draft.client_id))
         .one(&tx)
         .await?;
+    let (author_id, plugin_id) = match sender {
+        Sender::User(user) => (Some(user), None),
+        Sender::Plugin(plugin) => (None, Some(plugin)),
+    };
     let row = if let Some(existing) = existing {
         if existing.channel_id != id
             || existing.content != content
@@ -549,8 +652,9 @@ pub(crate) async fn send(
     } else {
         message::ActiveModel {
             channel_id: Set(id),
-            author_id: Set(Some(user.id)),
-            client_id: Set(input.client_id),
+            author_id: Set(author_id),
+            plugin_id: Set(plugin_id),
+            client_id: Set(draft.client_id),
             content: Set(content.into()),
             created_at: Set(Utc::now()),
             attachments: Set(attachments),
@@ -565,17 +669,17 @@ pub(crate) async fn send(
     match channel.server_id {
         // Every online member hears about it, whatever server they have open,
         // with the names a notification needs.
-        Some(server) => publish_to_members(&state, server, &channel, &view).await?,
+        Some(server) => publish_to_members(state, server, channel, &view).await?,
         None => {
             dms::publish(
-                &state,
-                &channel,
+                state,
+                channel,
                 serde_json::json!({ "type": "message.created", "message": view }),
             )
             .await?
         }
     }
-    Ok(Json(view))
+    Ok(view)
 }
 
 /// The id of the message a reply answers, which must be in the same channel.
@@ -638,10 +742,16 @@ fn check_content(content: &str, attachments: bool) -> ApiResult<()> {
 async fn check_mentions(
     db: &DatabaseConnection,
     channel: &channel::Model,
-    author: Uuid,
+    sender: Sender,
     content: &str,
 ) -> ApiResult<()> {
     if content.contains(EVERYONE) {
+        let Sender::User(author) = sender else {
+            return Err(ApiError(
+                StatusCode::FORBIDDEN,
+                "Plugins não podem mencionar @everyone.".into(),
+            ));
+        };
         let Some(server) = channel.server_id else {
             return Err(ApiError::bad("@everyone só pode ser usado em servidores."));
         };
@@ -691,11 +801,7 @@ async fn find_message(
     id: i64,
 ) -> ApiResult<(channel::Model, message::Model)> {
     let channel = require_channel(&state.db, channel, user.id, MESSAGES).await?;
-    let message = message::Entity::find_by_id(id)
-        .filter(message::Column::ChannelId.eq(channel.id))
-        .one(&state.db)
-        .await?
-        .ok_or_else(|| ApiError(StatusCode::NOT_FOUND, "Mensagem não encontrada.".into()))?;
+    let message = in_channel(&state.db, channel.id, id).await?;
     Ok((channel, message))
 }
 
@@ -707,13 +813,30 @@ async fn own_message(
     id: i64,
 ) -> ApiResult<(channel::Model, message::Model)> {
     let (channel, message) = find_message(state, user, channel, id).await?;
-    if message.author_id != Some(user.id) {
-        return Err(ApiError(
-            StatusCode::FORBIDDEN,
-            "Você só pode alterar as suas próprias mensagens.".into(),
-        ));
+    if !Sender::User(user.id).wrote(&message) {
+        return Err(not_yours());
     }
     Ok((channel, message))
+}
+
+pub(crate) fn not_yours() -> ApiError {
+    ApiError(
+        StatusCode::FORBIDDEN,
+        "Você só pode alterar as suas próprias mensagens.".into(),
+    )
+}
+
+/// A message of `channel`, or `404`.
+pub(crate) async fn in_channel(
+    db: &DatabaseConnection,
+    channel: Uuid,
+    id: i64,
+) -> ApiResult<message::Model> {
+    message::Entity::find_by_id(id)
+        .filter(message::Column::ChannelId.eq(channel))
+        .one(db)
+        .await?
+        .ok_or_else(|| ApiError(StatusCode::NOT_FOUND, "Mensagem não encontrada.".into()))
 }
 
 #[derive(Deserialize)]
@@ -729,28 +852,47 @@ pub(crate) async fn edit(
     Json(input): Json<EditMessage>,
 ) -> ApiResult<Json<MessageView>> {
     let (channel, message) = own_message(&state, &user, channel, id).await?;
+    let view = change(
+        &state,
+        &channel,
+        message,
+        Sender::User(user.id),
+        &input.content,
+    )
+    .await?;
+    Ok(Json(view))
+}
+
+/// Changes the text of a message `sender` wrote; files and GIFs stay.
+pub(crate) async fn change(
+    state: &AppState,
+    channel: &channel::Model,
+    message: message::Model,
+    sender: Sender,
+    content: &str,
+) -> ApiResult<MessageView> {
     reject_system(&message)?;
-    let content = input.content.trim();
+    let content = content.trim();
     let attachments = message
         .attachments
         .as_array()
         .is_some_and(|a| !a.is_empty());
     check_content(content, attachments)?;
     if content == message.content {
-        return Ok(Json(view_one(&state.db, message).await?));
+        return view_one(&state.db, message).await;
     }
-    check_mentions(&state.db, &channel, user.id, content).await?;
+    check_mentions(&state.db, channel, sender, content).await?;
     let mut active: message::ActiveModel = message.into();
     active.content = Set(content.into());
     active.edited_at = Set(Some(Utc::now()));
     let view = view_one(&state.db, active.update(&state.db).await?).await?;
     dms::publish(
-        &state,
-        &channel,
+        state,
+        channel,
         serde_json::json!({ "type": "message.updated", "message": view }),
     )
     .await?;
-    Ok(Json(view))
+    Ok(view)
 }
 
 /// The author, or in a server whoever can manage messages, deletes the
@@ -761,7 +903,7 @@ pub(crate) async fn remove(
     Path((channel, id)): Path<(Uuid, i64)>,
 ) -> ApiResult<StatusCode> {
     let (channel, message) = find_message(&state, &user, channel, id).await?;
-    if message.author_id != Some(user.id) {
+    if !Sender::User(user.id).wrote(&message) {
         let moderates = match channel.server_id {
             Some(server) => {
                 let server = crate::roles::find_server(&state.db, server).await?;
@@ -778,18 +920,28 @@ pub(crate) async fn remove(
             ));
         }
     }
+    delete(&state, &channel, message).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Deletes a message, with its reactions, for everyone. The caller already
+/// checked who may.
+pub(crate) async fn delete(
+    state: &AppState,
+    channel: &channel::Model,
+    message: message::Model,
+) -> ApiResult<()> {
     message::Entity::delete_by_id(message.id)
         .exec(&state.db)
         .await?;
     dms::publish(
-        &state,
-        &channel,
+        state,
+        channel,
         serde_json::json!({
             "type": "message.deleted", "channelId": channel.id, "messageId": message.id.to_string()
         }),
     )
-    .await?;
-    Ok(StatusCode::NO_CONTENT)
+    .await
 }
 
 /// A single emoji, possibly made of several code points (skin tones, flags,
@@ -974,9 +1126,10 @@ mod tests {
         assert_eq!(view.name, "Nelly");
         let json = serde_json::to_value(&author).unwrap();
         let authors = Authors::default();
-        assert_eq!(authors.get(None, Some(&json)).unwrap().id, view.id);
-        // A local author that no longer exists is skipped.
-        assert!(authors.get(Some(Uuid::new_v4()), None).is_none());
+        assert_eq!(authors.get(None, Some(&json), None).unwrap().id, view.id);
+        // A local author or plugin that no longer exists is skipped.
+        assert!(authors.get(Some(Uuid::new_v4()), None, None).is_none());
+        assert!(authors.get(None, None, Some(Uuid::new_v4())).is_none());
     }
 
     #[test]

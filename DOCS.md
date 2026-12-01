@@ -294,6 +294,20 @@ O **+** do campo de mensagem (canais de texto, mensagens diretas e chat das sala
 
 Canais de texto e de voz podem ter o mesmo nome (ex.: `geral` de texto e `geral` de voz); dois canais do mesmo tipo, não.
 
+### Plugins (em construção, #158)
+
+Um plugin roda na infraestrutura de quem o desenvolve e conversa com a API. Não é um bot: não tem conta, não entra na lista de membros e não recebe cargo. O **manifesto** declara as features que ele usa, e a API recusa tudo o que não foi declarado e aprovado pelo servidor. O catálogo de features fica em `apps/api/src/plugins/features.rs` e em `PLUGIN_FEATURES` (`packages/shared`), e um teste confere que os dois batem.
+
+- **Registrar:** `POST /api/plugins` com o manifesto (formato em `PluginManifest`, `packages/shared`). Campos e features desconhecidos são recusados, o `endpoint` precisa ser `https` com um domínio público, e o `icon` é o id de uma imagem enviada com `POST /files`. A resposta traz o segredo (`nxs_…`) uma única vez; `POST /api/plugins/{id}/secret` gera outro.
+- **Nova versão:** `PUT /api/plugins/{id}` (só quem desenvolve; o `id` do manifesto não muda). Features removidas param na hora. Features novas ficam pendentes em cada servidor até alguém aprovar de novo.
+- **Consentimento:** `GET /api/plugins/{id}` traz as features com texto, risco (`low`, `medium`, `high`) e o `reason` do manifesto, das mais arriscadas para as menos.
+- **Instalar:** `POST /api/servers/{id}/plugins/{plugin}` com `{"features": [...]}`, exatamente a lista mostrada. Exige **Gerenciar servidor**, e features de risco alto (`messages.manage`) só o dono concede. A API entrega o token da instalação (`nxp_…`) ao `endpoint` com `{"type": "installation.created", "installationId", "serverId", "serverName", "features", "token"}`. Se o plugin não responder `2xx` em 10 s, nada é instalado. Chamar de novo numa instalação existente aprova as features pendentes, sem trocar o token. `DELETE` na mesma rota revoga o token e avisa o plugin com `installation.deleted`.
+- **Assinatura:** cada entrega leva `X-Noxxie-Timestamp` e `X-Noxxie-Signature: sha256=<hex>`, o HMAC-SHA256 de `{timestamp}.{corpo}` com a chave igual ao SHA-256 (hex) do segredo do plugin. A API resolve o domínio do `endpoint` e só chama endereços públicos, sem seguir redirecionamentos.
+- **API do plugin** (`Authorization: Bearer nxp_…`, limites por instalação): `GET /api/plugin/v1/channels` (`channels.read`), `GET /api/plugin/v1/channels/{id}/messages` (`messages.read`), `POST` no mesmo caminho com `{"clientId", "content", "replyTo"?}` (`messages.send`), `PATCH` e `DELETE` em `/api/plugin/v1/channels/{id}/messages/{message}` nas próprias mensagens (`messages.send`; apagar as de outras pessoas exige `messages.manage`). O plugin só alcança os canais do servidor da instalação e não menciona `@everyone`.
+- As mensagens do plugin aparecem com o nome e o ícone dele e o selo **Plugin**. Excluir o plugin apaga as mensagens dele.
+
+Ainda faltam o tempo real filtrado, comandos e ações de mensagem, a tela **Plugins** nas configurações do servidor, a loja e o SDK.
+
 ## Executar no Windows
 
 Instale:

@@ -27,7 +27,86 @@ impl MigratorTrait for Migrator {
             Box::new(EveryoneWithoutManageChannels),
             Box::new(InviteManagement),
             Box::new(MessageKind),
+            Box::new(Plugins),
         ]
+    }
+}
+
+struct Plugins;
+
+impl MigrationName for Plugins {
+    fn name(&self) -> &str {
+        "m20261210_000022_plugins"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for Plugins {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        // Plugins registered by developers, where each is installed (with its
+        // own token per server) and the messages they send.
+        manager
+            .get_connection()
+            .execute_unprepared(
+                r#"
+            CREATE TABLE plugins (
+                id uuid PRIMARY KEY,
+                owner_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                slug varchar(32) NOT NULL UNIQUE,
+                name varchar(64) NOT NULL,
+                icon_url text,
+                manifest jsonb NOT NULL,
+                manifest_version integer NOT NULL,
+                secret_hash varchar(64) NOT NULL,
+                created_at timestamptz NOT NULL,
+                updated_at timestamptz NOT NULL
+            );
+            CREATE INDEX plugins_owner ON plugins(owner_id);
+            CREATE TABLE plugin_installations (
+                id uuid PRIMARY KEY,
+                plugin_id uuid NOT NULL REFERENCES plugins(id) ON DELETE CASCADE,
+                server_id uuid NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+                installed_by uuid REFERENCES users(id) ON DELETE SET NULL,
+                granted_features jsonb NOT NULL DEFAULT '[]',
+                approved_version varchar(32) NOT NULL,
+                token_hash varchar(64) NOT NULL UNIQUE,
+                created_at timestamptz NOT NULL,
+                UNIQUE (plugin_id, server_id)
+            );
+            CREATE INDEX plugin_installations_server ON plugin_installations(server_id);
+            -- A message has a person (or a Discord author) or a plugin, never
+            -- both; the plugin's messages go with it.
+            ALTER TABLE messages
+                ADD COLUMN plugin_id uuid REFERENCES plugins(id) ON DELETE CASCADE,
+                DROP CONSTRAINT messages_author_check,
+                ADD CONSTRAINT messages_author_check CHECK (
+                    (author_id IS NOT NULL OR discord_author IS NOT NULL OR plugin_id IS NOT NULL)
+                    AND (plugin_id IS NULL OR author_id IS NULL));
+            CREATE UNIQUE INDEX messages_plugin_client ON messages(plugin_id, client_id)
+                WHERE plugin_id IS NOT NULL;
+            "#,
+            )
+            .await?;
+        Ok(())
+    }
+
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .get_connection()
+            .execute_unprepared(
+                r#"
+            DELETE FROM messages WHERE plugin_id IS NOT NULL;
+            DROP INDEX messages_plugin_client;
+            ALTER TABLE messages
+                DROP CONSTRAINT messages_author_check,
+                DROP COLUMN plugin_id,
+                ADD CONSTRAINT messages_author_check CHECK (
+                    author_id IS NOT NULL OR discord_author IS NOT NULL);
+            DROP TABLE plugin_installations, plugins;
+            "#,
+            )
+            .await?;
+        Ok(())
     }
 }
 

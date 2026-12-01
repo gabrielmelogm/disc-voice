@@ -17,7 +17,7 @@ pub(crate) struct ServerInput {
 
 /// The user's image that becomes the icon. It leaves their gallery and space,
 /// so deleting it there can't break the icon.
-async fn icon_file(
+pub(crate) async fn icon_file(
     tx: &sea_orm::DatabaseTransaction,
     owner: Uuid,
     id: Uuid,

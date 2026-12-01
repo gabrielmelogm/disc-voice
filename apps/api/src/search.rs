@@ -30,6 +30,7 @@ struct MessageRow {
     id: i64,
     channel_id: Uuid,
     author_id: Option<Uuid>,
+    plugin_id: Option<Uuid>,
     discord_author: Option<serde_json::Value>,
     content: String,
     created_at: chrono::DateTime<Utc>,
@@ -140,7 +141,7 @@ pub(crate) async fn search(
         Some(query) => {
             MessageRow::find_by_statement(Statement::from_sql_and_values(
                 DbBackend::Postgres,
-                r#"SELECT msg.id, msg.channel_id, msg.author_id, msg.discord_author, msg.content, msg.created_at,
+                r#"SELECT msg.id, msg.channel_id, msg.author_id, msg.plugin_id, msg.discord_author, msg.content, msg.created_at,
                           c.name AS channel_name, c.server_id, s.name AS server_name
                    FROM messages msg
                    JOIN channels c ON c.id = msg.channel_id
@@ -171,7 +172,7 @@ pub(crate) async fn search(
     let authors = messages::Authors::load(
         &state.db,
         rows.iter()
-            .map(|m| (m.author_id, m.discord_author.as_ref())),
+            .map(|m| (m.author_id, m.discord_author.as_ref(), m.plugin_id)),
         rows.iter().flat_map(|m| messages::mentioned(&m.content)),
     )
     .await?;
@@ -179,7 +180,7 @@ pub(crate) async fn search(
         .into_iter()
         .filter_map(|m| {
             Some(MessageHit {
-                author: authors.get(m.author_id, m.discord_author.as_ref())?,
+                author: authors.get(m.author_id, m.discord_author.as_ref(), m.plugin_id)?,
                 mentions: authors.mentions(&m.content),
                 id: m.id.to_string(),
                 channel_id: m.channel_id,

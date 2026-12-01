@@ -10,6 +10,7 @@ pub mod klipy;
 mod members;
 mod messages;
 pub mod migration;
+mod plugins;
 mod presence;
 mod profile;
 pub mod rate_limit;
@@ -66,6 +67,8 @@ pub struct AppState {
     release_token: Option<Arc<str>>,
     /// Present when request limits are on (see [`rate_limit`]).
     limits: Option<Arc<rate_limit::Limiter>>,
+    /// Tests only: plugin endpoints are reached on this machine over HTTP.
+    local_plugin_endpoints: bool,
 }
 
 impl AppState {
@@ -87,7 +90,15 @@ impl AppState {
             bucket: None,
             release_token: None,
             limits: None,
+            local_plugin_endpoints: false,
         }
+    }
+
+    /// Tests only: delivers to plugin endpoints at `127.0.0.1` over plain
+    /// HTTP, whatever their domain, instead of the public HTTPS address.
+    pub fn with_local_plugin_endpoints(mut self) -> Self {
+        self.local_plugin_endpoints = true;
+        self
     }
 
     /// Limits how often each client may call the costly routes.
@@ -264,9 +275,45 @@ pub fn router(state: AppState, origins: Vec<HeaderValue>) -> Router {
         .route(
             "/discord/imports/{channel}/finish",
             post(discord::routes::finish_import),
+        )
+        .route(
+            "/plugins",
+            get(plugins::mine)
+                .post(plugins::create)
+                .layer(DefaultBodyLimit::max(plugins::MAX_MANIFEST_BYTES)),
+        )
+        .route(
+            "/plugins/{id}",
+            get(plugins::show)
+                .put(plugins::update)
+                .delete(plugins::remove)
+                .layer(DefaultBodyLimit::max(plugins::MAX_MANIFEST_BYTES)),
+        )
+        .route("/plugins/{id}/secret", post(plugins::rotate_secret))
+        .route("/servers/{id}/plugins", get(plugins::installed))
+        .route(
+            "/servers/{id}/plugins/{plugin}",
+            post(plugins::install).delete(plugins::uninstall),
         );
     let protected =
         limited(protected).route_layer(middleware::from_fn_with_state(state.clone(), authenticate));
+    // Called by plugins with an installation token instead of a session.
+    let plugin_api = limited(
+        Router::new()
+            .route("/plugin/v1/channels", get(plugins::api::channels))
+            .route(
+                "/plugin/v1/channels/{id}/messages",
+                get(plugins::api::history).post(plugins::api::send),
+            )
+            .route(
+                "/plugin/v1/channels/{id}/messages/{message}",
+                axum::routing::patch(plugins::api::edit).delete(plugins::api::remove),
+            ),
+    )
+    .route_layer(middleware::from_fn_with_state(
+        state.clone(),
+        plugins::authenticate,
+    ));
     let sign_in = limited(
         Router::new()
             .route("/auth/google", post(google_login))
@@ -303,6 +350,7 @@ pub fn router(state: AppState, origins: Vec<HeaderValue>) -> Router {
                 .merge(public)
                 .route("/files/{id}/{name}", get(files::serve))
                 .merge(protected)
+                .merge(plugin_api)
                 .fallback(|| async {
                     ApiError(StatusCode::NOT_FOUND, "Rota não encontrada.".into())
                 })
@@ -425,6 +473,9 @@ pub struct UserView {
     /// Discord username of an author known only from imported messages.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub discord: Option<String>,
+    /// A plugin installed on the server, not a person: it has no profile.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub plugin: bool,
 }
 
 impl From<user::Model> for UserView {
@@ -442,6 +493,7 @@ impl From<user::Model> for UserView {
             banner_gif: user.banner_gif,
             banner_still: user.banner_still,
             discord: None,
+            plugin: false,
         }
     }
 }
