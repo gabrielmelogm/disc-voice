@@ -17,6 +17,8 @@ mod migrate;
 #[cfg(any(windows, target_os = "linux"))]
 mod notify;
 #[cfg(any(windows, target_os = "linux"))]
+mod overlay;
+#[cfg(any(windows, target_os = "linux"))]
 mod pip;
 #[cfg(any(windows, target_os = "linux"))]
 mod ptt;

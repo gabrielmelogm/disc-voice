@@ -1,15 +1,18 @@
-import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type DragEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import {
   ArrowRightLeft, Eye, EyeOff, Headphones, LoaderCircle, Maximize, MessageSquareText, Mic, MicOff, Minimize, MonitorUp, PanelRight, PhoneOff, PictureInPicture2, ShieldOff,
   Signal, SignalHigh, SignalLow, SignalMedium, SignalZero, Users, Video, Volume2, VolumeOff, VolumeX, type LucideIcon,
 } from "lucide-react";
-import type { Channel, User, VoiceParticipant } from "@noxxie/shared";
+import type { Channel, DrawColor, DrawTool, User, VoiceParticipant } from "@noxxie/shared";
+import { DEFAULT_POLICY, mayDraw } from "@/lib/annotations";
+import { desktopDrawing } from "@/lib/desktopOverlay";
 import { api, message } from "@/lib/api";
 import type { Realtime } from "@/lib/realtime";
 import {
   DEFAULT_SCREEN_VOLUME, DEFAULT_VOICE_VOLUME, effectiveVolume, MAX_VOICE_VOLUME, screenLabel, type ScreenFeed, type ScreenVolume, type VideoFeed, type Voice, type VoiceState,
 } from "@/lib/voice";
 import { NativeFramePreview } from "@/features/voice/NativeFramePreview";
+import { AnnotationLayer, DrawPermissions, DrawToolbar, PointersBadge, ToolButton, useAnnotations, type AnnotationTool } from "@/features/voice/ScreenAnnotations";
 import { ProfileButton, useUserMenu } from "@/features/profile/ProfileCard";
 import { canModerateVoice, useServerRoles } from "@/features/servers/ServerRoles";
 import { SEPARATOR, type MenuEntry } from "@/shared/ContextMenu";
@@ -186,6 +189,7 @@ function ScreenStage({ voice, state, participants, paused, strip, end }: {
     ? participants.filter(p => p.peerId !== state.peerId && !state.screenPausedBy[p.peerId]).length
     : participants.filter(p => p.peerId !== main.peerId).length - (main.paused ? 1 : 0);
   const user = main?.participant?.user;
+  const annotate = useScreenTools(voice, state, participants, main);
   const volume = main && !main.mine && main.participant?.screenAudio && user
     ? <ScreenVolumeControl name={user.name} setting={state.screenVolumes[user.id] ?? DEFAULT_SCREEN_VOLUME}
       onVolume={value => voice.setScreenVolume(user.id, value)} onMute={() => voice.toggleScreenMute(user.id)} />
@@ -200,6 +204,7 @@ function ScreenStage({ voice, state, participants, paused, strip, end }: {
         {main?.mine && state.screenShare && <small className={styles.screenQuality} aria-label={t("qualityLabel", { quality: screenLabel(state.screenShare) })}>{screenLabel(state.screenShare)}</small>}
         {main?.mine && state.screenAudio && <span className={styles.screenAudioBadge} role="img" aria-label={t("withComputerAudio")} title={t("withComputerAudio")}><Volume2 size={16} /></span>}
         {!main?.paused && volume}
+        {annotate.header}
         {main && !main.mine && <button type="button" className={styles.pill} aria-pressed={main.paused} onClick={() => voice.setScreenPaused(main.peerId, !main.paused)}>
           <ReceiveIcon receiving={!main.paused} size={16} />{main.paused ? t("resumeReceiving") : t("stopReceiving")}
         </button>}
@@ -220,9 +225,13 @@ function ScreenStage({ voice, state, participants, paused, strip, end }: {
         <button type="button" className="button primary" onClick={() => voice.setScreenPaused(main.peerId, false)}>{t("resumeReceiving")}</button>
       </div>}
       {main && !main.paused && (main.feed
-        ? <div className={styles.stageFrames} onDoubleClick={toggleFullscreen}><ShareFrames feed={main.feed} label={title} paused={paused && !main.mine} /></div>
+        ? <div ref={annotate.frame} className={styles.stageFrames} onDoubleClick={annotate.active ? undefined : toggleFullscreen}>
+          <ShareFrames feed={main.feed} label={title} paused={paused && !main.mine} />
+          {annotate.layer}
+        </div>
         : <p className={styles.stageNote} role="status">{t("receivingScreenOf", { name: main.participant?.user.name ?? t("someone") })}</p>)}
-      {main?.mine && !fullscreen && <div className={styles.mineBanner} role="status">
+      {annotate.toolbar}
+      {main?.mine && !fullscreen && !annotate.drawing && <div className={styles.mineBanner} role="status">
         <MonitorUp size={16} aria-hidden />{t("youAreSharing")}
         <button type="button" className="button danger small" onClick={voice.stopScreen}>{t("stop")}</button>
       </div>}
@@ -232,7 +241,105 @@ function ScreenStage({ voice, state, participants, paused, strip, end }: {
       {picking && main && <li className={`${styles.thumb} ${styles.thumbNote}`} role="status">{t("pickingAScreen")}</li>}
       {strip}
     </ul>
+    {annotate.panel}
   </>;
+}
+
+const TOOL_KEY = "noxxie.screenTool";
+
+/**
+ * Pointing and drawing on the screen in focus: the split button and the
+ * pointers in the header, the layer over the picture, the drawing toolbar and,
+ * on our own screen, who may draw.
+ */
+function useScreenTools(voice: Voice, state: VoiceState, participants: VoiceParticipant[], main: Share | undefined) {
+  const t = useT(messages);
+  const store = voice.annotations;
+  const annotations = useAnnotations(store);
+  // State, not a ref: the layer inside measures it once it is there.
+  const [frame, setFrame] = useState<HTMLDivElement | null>(null);
+  const [tool, setToolState] = useState<AnnotationTool>(() => {
+    try { return localStorage.getItem(TOOL_KEY) === "draw" ? "draw" : "point"; } catch { return "point"; }
+  });
+  const setTool = (next: AnnotationTool) => {
+    setToolState(next);
+    try { localStorage.setItem(TOOL_KEY, next); } catch { /* Kept for this session only. */ }
+  };
+  const [active, setActive] = useState(false);
+  const [pen, setPen] = useState<DrawTool>("pen");
+  const [color, setColor] = useState<DrawColor>("red");
+  const [panel, setPanel] = useState(false);
+  const [asked, setAsked] = useState<Record<string, true>>({});
+  const self = participants.find(p => p.peerId === state.peerId);
+  const screen = main && !main.paused && main.feed ? main.peerId : null;
+  const canDraw = !!main && !main.paused && mayDraw(main.participant, self?.user.id);
+  const policy = main?.participant?.draw ?? DEFAULT_POLICY;
+  const mustAsk = !!main && !main.mine && !main.paused && policy.mode === "chosen" && !canDraw;
+  const pointing = active && tool === "point" && !!screen;
+  const drawing = active && tool === "draw" && !!screen && canDraw;
+  // On our own screen, with the overlay up over it, we draw there instead of on the preview.
+  const desktop = useSyncExternalStore(desktopDrawing.subscribe, desktopDrawing.get);
+  const onDesktop = !!main?.mine && desktop.open;
+  const drawingHere = drawing && !onDesktop;
+  useEffect(() => { if (onDesktop) desktopDrawing.set({ drawing }); }, [onDesktop, drawing]);
+  // "Concluir" on the overlay puts the tool down here too.
+  const desktopWasDrawing = useRef(false);
+  useEffect(() => {
+    if (desktopWasDrawing.current && !desktop.drawing && onDesktop) setActive(false);
+    desktopWasDrawing.current = desktop.drawing;
+  }, [desktop.drawing, onDesktop]);
+
+  const stop = useCallback(() => { store.stopPointing(); store.endStroke(); setActive(false); }, [store]);
+  // Another screen in focus, or the pen taken away: put the tool down.
+  useEffect(() => { stop(); }, [screen, stop]);
+  useEffect(() => { if (active && tool === "draw" && !canDraw) { store.endStroke(); setActive(false); } }, [active, tool, canDraw, store]);
+  useEffect(() => { if (!main?.mine) setPanel(false); }, [main?.mine]);
+  useEffect(() => () => { store.stopPointing(); store.endStroke(); }, [store]);
+  useEffect(() => {
+    if (!annotations.error) return;
+    const timer = setTimeout(() => store.clearError(), 5000);
+    return () => clearTimeout(timer);
+  }, [annotations.error, store]);
+  useEffect(() => {
+    if (!pointing && !drawing) return;
+    const key = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") { stop(); return; }
+      if (drawing && screen && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
+        event.preventDefault();
+        store.undo(screen);
+      }
+    };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, [pointing, drawing, screen, store, stop]);
+
+  if (!main) return { frame: setFrame, active: false, drawing: false, header: null, layer: null, toolbar: null, panel: null };
+  const owner = main.mine ? t("you") : main.participant?.user.name.split(" ")[0] ?? t("someone");
+  const others = participants.filter(p => p.user.id !== self?.user.id && !participants.slice(0, participants.indexOf(p)).some(q => q.user.id === p.user.id));
+  const pointers = screen ? Object.values(annotations.pointers[screen] ?? {}) : [];
+
+  // Only once the picture arrived: there is nothing to point at before.
+  const header = screen && <>
+    <PointersBadge pointers={pointers} participants={participants} selfPointing={pointing} />
+    <ToolButton tool={tool} active={pointing || drawing} canDraw={canDraw} mustAsk={mustAsk} asked={!!asked[main.peerId]} owner={owner} mine={main.mine}
+      requests={main.mine ? annotations.asks.length : 0}
+      onToggle={() => pointing || drawing ? stop() : setActive(true)}
+      onPick={next => { if (next !== tool) { store.stopPointing(); store.endStroke(); } setTool(next); setActive(true); }}
+      onAsk={() => { store.ask(main.peerId); setAsked(previous => ({ ...previous, [main.peerId]: true })); }}
+      onPermissions={() => setPanel(true)} />
+  </>;
+  const layer = screen && <AnnotationLayer frame={frame} screen={screen} store={store} annotations={annotations} participants={participants}
+    selfId={self?.user.id} active={pointing || drawingHere} tool={tool} pen={pen} color={color} />;
+  const toolbar = drawingHere && screen && <DrawToolbar pen={pen} color={color} mine={main.mine} onPen={setPen} onColor={setColor}
+    onUndo={() => store.undo(screen)} onClear={() => main.mine ? store.clearAll(screen) : store.clearMine(screen)} onDone={stop} />;
+  const panelElement = <>
+    {annotations.error && <div className="floating-notice" role="alert">{annotations.error}</div>}
+    {panel && main.mine && <DrawPermissions policy={policy} people={others} selfName={self?.user.name ?? t("you")} selfAvatar={self?.user.avatar}
+      requests={annotations.asks} onPolicy={(mode, allowed) => store.setPolicy(mode, allowed)}
+      onAllow={userId => store.allow(policy, userId)} onDeny={userId => store.dismiss(userId)}
+      onClearMine={() => store.clearMine(main.peerId)} onClearAll={() => store.clearAll(main.peerId)} onClose={() => setPanel(false)} />}
+  </>;
+  return { frame: setFrame, active: pointing || drawingHere, drawing: drawingHere, header, layer, toolbar, panel: panelElement };
 }
 
 /** Dragging, dropping and Alt + arrows, the same for screens and tiles in the strip. */

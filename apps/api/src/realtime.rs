@@ -14,6 +14,9 @@ use tokio::{
     time::{interval, timeout, Duration as Timeout},
 };
 
+mod annotations;
+use annotations::{Board, Color, DrawMode, DrawPolicy, Point, Tool};
+
 #[derive(Clone)]
 struct Event {
     recipients: Vec<Uuid>,
@@ -62,6 +65,8 @@ struct Voice {
     camera: bool,
     /// The shared screen carries the computer's audio (only while `screen`).
     screen_audio: bool,
+    /// Who may draw on the shared screen (only while `screen`).
+    draw: DrawPolicy,
 }
 
 /// What a participant turned on or off in the call (`voice.state`).
@@ -128,6 +133,12 @@ pub(crate) struct Hub {
     rings: Mutex<HashMap<(Uuid, Uuid), Ring>>,
     /// When each caller last called each person, to throttle repeated calls.
     rung: Mutex<HashMap<(Uuid, Uuid), Instant>>,
+    /// Drawings on each shared screen, by the sharer's connection. Locked after `clients`.
+    boards: Mutex<HashMap<Uuid, Board>>,
+    /// Pointer and drawing events each connection sent this second, since when.
+    budgets: Mutex<HashMap<Uuid, (Instant, u32)>>,
+    /// When each account last asked to draw on each screen.
+    asks: Mutex<HashMap<(Uuid, Uuid), Instant>>,
 }
 
 impl Hub {
@@ -139,6 +150,9 @@ impl Hub {
             typing: Mutex::new(HashMap::new()),
             rings: Mutex::new(HashMap::new()),
             rung: Mutex::new(HashMap::new()),
+            boards: Mutex::new(HashMap::new()),
+            budgets: Mutex::new(HashMap::new()),
+            asks: Mutex::new(HashMap::new()),
             events: broadcast::channel(512).0,
             capacity: std::env::var("VOICE_CHANNEL_CAPACITY")
                 .ok()
@@ -173,16 +187,21 @@ impl Hub {
     fn participants(clients: &HashMap<Uuid, Client>, channel: Uuid) -> Vec<Value> {
         let mut members: Vec<_> = clients.iter().filter_map(|(id, c)| {
             let voice = c.voice.as_ref().filter(|v| v.channel == channel)?;
-            Some(json!({
+            let mut member = json!({
                 "peerId": id, "user": c.user, "muted": voice.muted || voice.server_muted, "serverMuted": voice.server_muted,
                 "deafened": voice.deafened, "screen": voice.screen, "camera": voice.camera, "screenAudio": voice.screen_audio
-            }))
+            });
+            if voice.screen {
+                member["draw"] = voice.draw.view();
+            }
+            Some(member)
         }).collect();
         members.sort_by_key(|m| m["peerId"].as_str().unwrap_or_default().to_owned());
         members
     }
 
     fn changed(&self, clients: &HashMap<Uuid, Client>, voice: &Voice) {
+        self.prune_boards(clients);
         self.emit(
             Self::audience(clients, voice.server),
             json!({
@@ -613,6 +632,7 @@ impl Hub {
     }
 
     fn disconnect(&self, id: Uuid) {
+        self.budgets.lock().unwrap().remove(&id);
         let mut clients = self.clients.lock().unwrap();
         if let Some(client) = clients.remove(&id) {
             if let Some(voice) = client.voice {
@@ -686,13 +706,15 @@ impl Hub {
             screen: false,
             camera: false,
             screen_audio: false,
+            draw: DrawPolicy::default(),
         };
         clients.get_mut(&id).unwrap().voice = Some(voice.clone());
         self.direct(
             id,
             json!({
                 "type": "voice.joined", "channelId": channel.id, "peerId": id,
-                "participants": Self::participants(&clients, channel.id)
+                "participants": Self::participants(&clients, channel.id),
+                "boards": self.boards_in(&clients, channel.id)
             }),
         );
         self.changed(&clients, &voice);
@@ -719,6 +741,10 @@ impl Hub {
             voice.camera = controls.camera;
             // Audio only travels with a shared screen.
             voice.screen_audio = controls.screen && controls.screen_audio;
+            // A new sharing starts with anyone allowed to draw again.
+            if !controls.screen {
+                voice.draw = DrawPolicy::default();
+            }
             let voice = voice.clone();
             self.changed(&clients, &voice);
         }
@@ -901,6 +927,41 @@ enum Command {
     /// Declines a call from `caller_id`.
     #[serde(rename = "voice.ring.decline", rename_all = "camelCase")]
     DeclineRing { caller_id: Uuid },
+    /// Moves (or hides, with no `at`) the user's pointer on a shared screen.
+    #[serde(rename = "screen.point", rename_all = "camelCase")]
+    Point {
+        screen_id: Uuid,
+        #[serde(default)]
+        at: Option<Point>,
+    },
+    /// Starts a stroke on a shared screen, or adds points to it.
+    #[serde(rename = "screen.draw", rename_all = "camelCase")]
+    Draw {
+        screen_id: Uuid,
+        stroke: u32,
+        tool: Tool,
+        color: Color,
+        points: Vec<Point>,
+    },
+    /// Erases one of the user's strokes, all of them, or (`all`) everyone's.
+    #[serde(rename = "screen.erase", rename_all = "camelCase")]
+    Erase {
+        screen_id: Uuid,
+        #[serde(default)]
+        stroke: Option<u32>,
+        #[serde(default)]
+        all: bool,
+    },
+    /// Who may draw on the screen the user shares.
+    #[serde(rename = "screen.policy", rename_all = "camelCase")]
+    Policy {
+        mode: DrawMode,
+        #[serde(default)]
+        allowed: Vec<Uuid>,
+    },
+    /// Asks the person sharing a screen to let the user draw on it.
+    #[serde(rename = "screen.ask", rename_all = "camelCase")]
+    Ask { screen_id: Uuid },
 }
 
 /// Calls `target` into the room connection `id` is in, if they are a member
@@ -1061,6 +1122,23 @@ async fn command(state: &AppState, id: Uuid, user: &UserView, command: Command) 
         }
         Command::Ring { user_id } => ring(state, id, user, user_id).await?,
         Command::DeclineRing { caller_id } => state.realtime.decline(id, caller_id),
+        Command::Point { screen_id, at } => state.realtime.point(id, screen_id, at)?,
+        Command::Draw {
+            screen_id,
+            stroke,
+            tool,
+            color,
+            points,
+        } => state
+            .realtime
+            .draw(id, screen_id, stroke, tool, color, points)?,
+        Command::Erase {
+            screen_id,
+            stroke,
+            all,
+        } => state.realtime.erase(id, screen_id, stroke, all)?,
+        Command::Policy { mode, allowed } => state.realtime.set_policy(id, mode, allowed)?,
+        Command::Ask { screen_id } => state.realtime.ask_to_draw(id, screen_id)?,
     }
     Ok(())
 }
@@ -1708,6 +1786,197 @@ mod tests {
         client(&hub, other);
         assert_eq!(
             hub.ring(caller, person(other), (call.id, "voz"), (server, "S"))
+                .unwrap_err()
+                .0,
+            StatusCode::TOO_MANY_REQUESTS
+        );
+    }
+
+    fn sharing(hub: &Hub, id: Uuid) {
+        hub.update(
+            id,
+            Controls {
+                screen: true,
+                ..Controls::default()
+            },
+        );
+    }
+
+    #[test]
+    fn pointing_and_drawing_reach_only_the_room_and_follow_the_sharers_policy() {
+        let hub = Hub::new();
+        let server = Uuid::new_v4();
+        let voice_room = room(server);
+        let (owner, guest, other) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let sharer = client(&hub, owner);
+        let viewer = client(&hub, guest);
+        let third = client(&hub, other);
+        let outsider = client(&hub, Uuid::new_v4());
+        for id in [sharer, viewer, third] {
+            hub.join(id, voice_room.clone(), false, false, false)
+                .unwrap();
+        }
+        hub.join(outsider, room(server), false, false, false)
+            .unwrap();
+
+        // Nothing to point at before the screen is shared.
+        assert!(hub.point(viewer, sharer, Some([10, 10])).is_err());
+        sharing(&hub, sharer);
+        let mut events = hub.events.subscribe();
+
+        hub.point(viewer, sharer, Some([5_000, 2_500])).unwrap();
+        let pointed = emitted(&mut events, "screen.point");
+        assert_eq!(pointed.len(), 1);
+        assert_eq!(pointed[0].0, sorted(vec![sharer, third]));
+        assert_eq!(pointed[0].1["at"], json!([5_000, 2_500]));
+        assert_eq!(pointed[0].1["userId"], json!(guest));
+        // Another room can't point or draw at it, nor anywhere off the screen.
+        assert!(hub.point(outsider, sharer, Some([1, 1])).is_err());
+        assert!(hub
+            .point(viewer, sharer, Some([annotations::SCALE + 1, 0]))
+            .is_err());
+        assert!(hub
+            .draw(outsider, sharer, 1, Tool::Pen, Color::Red, vec![[1, 1]])
+            .is_err());
+
+        // Anyone draws by default; strokes arrive in pieces.
+        hub.draw(
+            viewer,
+            sharer,
+            7,
+            Tool::Pen,
+            Color::Red,
+            vec![[1, 1], [2, 2]],
+        )
+        .unwrap();
+        hub.draw(viewer, sharer, 7, Tool::Pen, Color::Red, vec![[3, 3]])
+            .unwrap();
+        hub.draw(third, sharer, 7, Tool::Marker, Color::Lime, vec![[9, 9]])
+            .unwrap();
+        assert_eq!(hub.strokes_on(sharer), 2);
+        let drawn = emitted(&mut events, "screen.draw");
+        assert_eq!(drawn.len(), 3);
+        assert_eq!(drawn[0].0, sorted(vec![sharer, third]));
+        assert_eq!(drawn[0].1["stroke"]["userId"], json!(guest));
+        assert!(hub
+            .draw(viewer, sharer, 8, Tool::Pen, Color::Red, vec![])
+            .is_err());
+        assert!(hub
+            .draw(
+                viewer,
+                sharer,
+                8,
+                Tool::Pen,
+                Color::Red,
+                vec![[0, 0]; annotations::MAX_BATCH + 1]
+            )
+            .is_err());
+
+        // Whoever joins later sees the drawings.
+        let late = client(&hub, Uuid::new_v4());
+        hub.join(late, voice_room.clone(), false, false, false)
+            .unwrap();
+        let joined = emitted(&mut events, "voice.joined");
+        assert_eq!(
+            joined[0].1["boards"][sharer.to_string()]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+
+        // Only the sharer erases everyone's drawings; anyone erases their own.
+        assert_eq!(
+            hub.erase(viewer, sharer, None, true).unwrap_err().0,
+            StatusCode::FORBIDDEN
+        );
+        hub.erase(viewer, sharer, Some(7), false).unwrap();
+        assert_eq!(hub.strokes_on(sharer), 1);
+        hub.erase(sharer, sharer, None, true).unwrap();
+        assert_eq!(hub.strokes_on(sharer), 0);
+        let erased = emitted(&mut events, "screen.erase");
+        assert_eq!(erased.last().unwrap().1["userId"], Value::Null);
+
+        // "Only me": nobody else draws, and the room learns it.
+        hub.set_policy(sharer, DrawMode::OnlyMe, vec![]).unwrap();
+        let participants = emitted(&mut events, "voice.participants");
+        let me = participants[0].1["participants"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["peerId"] == json!(sharer))
+            .unwrap()
+            .clone();
+        assert_eq!(me["draw"]["mode"], "onlyMe");
+        assert_eq!(
+            hub.draw(viewer, sharer, 9, Tool::Pen, Color::Blue, vec![[1, 1]])
+                .unwrap_err()
+                .0,
+            StatusCode::FORBIDDEN
+        );
+        hub.draw(sharer, sharer, 1, Tool::Pen, Color::White, vec![[1, 1]])
+            .unwrap();
+        // Nothing to ask while drawing is closed to everyone.
+        assert!(hub.ask_to_draw(viewer, sharer).is_err());
+
+        // "Chosen": the picked people draw, the others may ask (now and then).
+        hub.set_policy(sharer, DrawMode::Chosen, vec![other])
+            .unwrap();
+        hub.draw(third, sharer, 2, Tool::Pen, Color::Yellow, vec![[1, 1]])
+            .unwrap();
+        assert!(hub
+            .draw(viewer, sharer, 3, Tool::Pen, Color::Yellow, vec![[1, 1]])
+            .is_err());
+        hub.ask_to_draw(viewer, sharer).unwrap();
+        let asked = emitted(&mut events, "screen.asked");
+        assert_eq!(asked[0].0, vec![sharer]);
+        assert_eq!(asked[0].1["user"]["id"], json!(guest));
+        assert_eq!(
+            hub.ask_to_draw(viewer, sharer).unwrap_err().0,
+            StatusCode::TOO_MANY_REQUESTS
+        );
+        // A policy is only set for one's own screen.
+        assert!(hub.set_policy(viewer, DrawMode::OnlyMe, vec![]).is_err());
+        assert!(hub
+            .set_policy(
+                sharer,
+                DrawMode::Chosen,
+                vec![Uuid::new_v4(); annotations::MAX_ALLOWED + 1]
+            )
+            .is_err());
+
+        // Stopping the sharing drops the drawings and reopens drawing next time.
+        hub.update(sharer, Controls::default());
+        assert_eq!(hub.strokes_on(sharer), 0);
+        sharing(&hub, sharer);
+        hub.draw(viewer, sharer, 4, Tool::Pen, Color::Red, vec![[1, 1]])
+            .unwrap();
+        hub.leave(sharer);
+        assert_eq!(hub.strokes_on(sharer), 0);
+    }
+
+    #[test]
+    fn pointer_moves_beyond_the_budget_are_dropped() {
+        let hub = Hub::new();
+        let voice_room = room(Uuid::new_v4());
+        let sharer = client(&hub, Uuid::new_v4());
+        let viewer = client(&hub, Uuid::new_v4());
+        for id in [sharer, viewer] {
+            hub.join(id, voice_room.clone(), false, false, false)
+                .unwrap();
+        }
+        sharing(&hub, sharer);
+        let mut events = hub.events.subscribe();
+        for _ in 0..40 {
+            hub.point(viewer, sharer, Some([1, 1])).unwrap();
+        }
+        // Hiding the pointer always goes through.
+        hub.point(viewer, sharer, None).unwrap();
+        let pointed = emitted(&mut events, "screen.point");
+        assert_eq!(pointed.len(), 26);
+        assert_eq!(pointed.last().unwrap().1["at"], Value::Null);
+        assert_eq!(
+            hub.draw(viewer, sharer, 1, Tool::Pen, Color::Red, vec![[1, 1]])
                 .unwrap_err()
                 .0,
             StatusCode::TOO_MANY_REQUESTS

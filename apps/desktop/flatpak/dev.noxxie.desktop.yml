@@ -8,8 +8,8 @@
 #     --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo
 #
 # The GNOME runtime ships everything the binary links (WebKitGTK 4.1,
-# GStreamer with the PipeWire plugin, PulseAudio); only the tray library is
-# built here.
+# GStreamer with the PipeWire plugin, PulseAudio); only the tray library and
+# gtk-layer-shell are built here.
 id: dev.noxxie.desktop
 runtime: org.gnome.Platform
 runtime-version: '51'
@@ -36,6 +36,21 @@ finish-args:
   # through the OpenURI portal: no permission needed.
 modules:
   - shared-modules/libayatana-appindicator/libayatana-appindicator-gtk3.json
+
+  # Keeps the pointers and drawings over the shared monitor on top on Wayland
+  # (src-tauri/src/overlay.rs loads it at run time); the runtime lacks it.
+  - name: gtk-layer-shell
+    buildsystem: meson
+    config-opts:
+      - -Dintrospection=false
+      - -Dvapi=false
+    sources:
+      - type: archive
+        url: https://github.com/wmww/gtk-layer-shell/archive/refs/tags/v0.10.1.tar.gz
+        sha256: 88c3a3e0a5300532f3d368d5df64838a87f1fb85273f22d41df0a6b8d0ec59c6
+    cleanup:
+      - /include
+      - /lib/pkgconfig
 
   - name: noxxie
     buildsystem: simple

@@ -32,6 +32,7 @@ import { ChannelSidebar, DeleteChannelDialog } from "@/features/workspace/Channe
 import { DirectMessages, DirectMessagesSidebar, DirectProfilePanel, NewMessageDialog } from "@/features/dms/DirectMessages";
 import { FilesDrawer } from "@/features/chat/FilesDrawer";
 import { PipView } from "@/features/voice/PipView";
+import { useDesktopOverlay } from "@/features/voice/ScreenAnnotations";
 import { FriendsPage, friendshipWith } from "@/features/dms/Friends";
 import { DiscordImportDialog } from "@/features/discord/DiscordImportDialog";
 import { DiscordOnboarding } from "@/features/discord/DiscordOnboarding";
@@ -99,6 +100,8 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
   const [discordOpen, setDiscordOpen] = useState(false);
   const { voice, state: voiceState } = useVoice(realtime.client);
   const pip = usePictureInPicture(voiceState);
+  // Pointers and drawings on the monitor we share, wherever we are in the app.
+  useDesktopOverlay(voice.annotations, voiceState.peerId, voiceState.screenInfo, voiceState.screen === "live" && !!voiceState.channel, voiceState.participants);
   const [participants, setParticipants] = useState<Record<string, VoiceParticipant[]>>({});
   // Latest profile of each user seen in a profile update, for the profile cards.
   const [profiles, setProfiles] = useState<Record<string, User>>({});

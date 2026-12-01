@@ -1,0 +1,77 @@
+/* Drawings and pointers, over the picture of the screen in focus. */
+.layer { position: absolute; z-index: 2; pointer-events: none; }
+.ink { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.tag { position: absolute; transform: translate(-50%, calc(-100% - 6px)); padding: 2px 8px; border-radius: var(--radius-full); font-size: 11px; line-height: 16px; font-weight: 700; white-space: nowrap; }
+.cursor { position: absolute; z-index: 3; display: flex; align-items: flex-start; transition: left .1s linear, top .1s linear; }
+.cursor svg { display: block; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .5)); }
+.cursor-tag { margin: 16px 0 0 -6px; padding: 2px 8px; border-radius: var(--radius-full); font-size: 11px; line-height: 16px; font-weight: 700; white-space: nowrap; }
+.surface { position: absolute; inset: 0; z-index: 4; border-radius: 4px; box-shadow: inset 0 0 0 2px var(--brand); pointer-events: auto; }
+.point-surface { cursor: none; }
+.draw-surface { cursor: crosshair; touch-action: none; }
+@media (prefers-reduced-motion: reduce) { .cursor { transition: none; } }
+
+/* Who points at the screen, in the header. */
+.pointers { display: inline-flex; align-items: center; gap: 6px; color: var(--on-video-muted); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.dots { display: flex; }
+.dots span { width: 10px; height: 10px; border-radius: var(--radius-full); box-shadow: 0 0 0 2px var(--video-bg); }
+.dots span + span { margin-left: -3px; }
+
+/* Split button: the tool, and the menu to pick it. */
+.tool-wrap { position: relative; display: inline-flex; }
+.split { display: inline-flex; border-radius: var(--radius-full); }
+.tool-main, .tool-arrow { position: relative; display: inline-flex; align-items: center; gap: 8px; height: 36px; border: 0; background: var(--video-surface); color: var(--on-video); font-size: 13px; font-weight: 700; white-space: nowrap; }
+.tool-main { padding: 0 12px 0 14px; border-radius: var(--radius-full) 0 0 var(--radius-full); }
+.tool-arrow { justify-content: center; width: 30px; padding: 0; border-radius: 0 var(--radius-full) var(--radius-full) 0; box-shadow: inset 1px 0 0 rgba(255, 255, 255, .12); }
+.tool-main:hover, .tool-arrow:hover { filter: brightness(1.2); }
+.tool-main[aria-pressed="true"], .tool-arrow[aria-pressed="true"] { background: var(--brand); color: var(--on-brand); filter: none; }
+.tool-arrow :global(.count-badge) { position: absolute; top: -6px; right: -6px; }
+.menu { position: absolute; top: calc(100% + 8px); right: 0; z-index: 30; display: flex; flex-direction: column; gap: 2px; width: 248px; padding: 6px; border-radius: var(--radius-lg); background: var(--surface-raised); color: var(--ink); box-shadow: var(--shadow-md), 0 0 0 1px var(--line); }
+.menu-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--ink); text-align: left; }
+.menu-item:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--fill); }
+.menu-item[aria-disabled="true"] { opacity: .55; cursor: default; }
+.menu-item:disabled { opacity: .6; cursor: default; }
+.menu-item b { display: block; font-size: 14px; line-height: 20px; }
+.menu-item small { display: block; color: var(--ink-subtle); font-size: 12px; line-height: 16px; }
+.menu-icon { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: var(--radius-sm); background: var(--fill); }
+.menu-check { flex: none; color: var(--brand-text); }
+.menu-ask { justify-content: center; color: var(--brand-text); font-size: 13px; font-weight: 700; }
+.menu-strong { font-size: 13px; font-weight: 700; }
+.menu-separator { height: 1px; margin: 4px 6px; background: var(--line); }
+.grow { flex: 1; min-width: 0; }
+
+/* Drawing tools, at the top of the screen. */
+.toolbar { position: absolute; top: 14px; left: 50%; z-index: 5; display: flex; align-items: center; gap: 4px; max-width: calc(100% - 24px); padding: 6px; transform: translateX(-50%); overflow-x: auto; border-radius: var(--radius-lg); background: var(--surface-raised); color: var(--ink); box-shadow: var(--shadow-md); }
+.toolbar :global(.button) { flex: none; margin-left: 4px; }
+.tool { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--ink); }
+.tool:hover { background: var(--fill); }
+.tool[aria-pressed="true"] { background: var(--brand); color: var(--on-brand); }
+.swatch { flex: none; width: 22px; height: 22px; margin: 0 2px; padding: 0; border: 2px solid transparent; border-radius: var(--radius-full); box-shadow: inset 0 0 0 2px var(--surface-raised), 0 0 0 1px var(--line); }
+.swatch[aria-pressed="true"] { border-color: var(--ink); }
+.toolbar-separator { flex: none; width: 1px; height: 24px; margin: 0 6px; background: var(--line); }
+
+/* Who can draw on our screen. */
+.panel { position: absolute; top: 16px; right: 16px; bottom: 96px; z-index: 6; display: flex; flex-direction: column; width: min(320px, calc(100% - 32px)); overflow: hidden; border-radius: var(--radius-lg); background: var(--surface-raised); color: var(--ink); box-shadow: var(--shadow-md), 0 0 0 1px var(--line); }
+.panel-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 14px 10px 10px 18px; }
+.panel-head h2 { flex: 1; margin: 0; font-size: 15px; line-height: 22px; }
+.panel-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 18px; padding: 0 18px 18px; overflow-y: auto; }
+.lede { margin: 0; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.hint { margin: -10px 0 0; color: var(--ink-subtle); font-size: 12px; line-height: 16px; }
+.segmented { display: flex; gap: 4px; padding: 4px; border-radius: var(--radius-md); background: var(--surface-sunken); }
+.segmented button { flex: 1; height: 32px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink-muted); font-size: 13px; font-weight: 700; }
+.segmented button[aria-checked="true"] { background: var(--surface-raised); color: var(--ink); box-shadow: var(--shadow-sm); }
+.section { display: flex; flex-direction: column; gap: 4px; }
+.section h3 { margin: 0 0 4px; color: var(--ink-subtle); font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.request { display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: var(--radius-md); background: var(--fill); }
+.request p { flex: 1; min-width: 0; margin: 0; font-size: 13px; line-height: 18px; }
+.person { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+.person p { flex: 1; min-width: 0; margin: 0; overflow: hidden; font-size: 14px; line-height: 20px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.person small { color: var(--ink-subtle); font-size: 12px; }
+.panel-foot { margin-top: auto; display: flex; flex-direction: column; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); }
+
+/* The window over the shared monitor: only the drawings, on nothing. */
+.desktop { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+:global(html.overlay-window), :global(html.overlay-window body), :global(html.overlay-window #root) { min-width: 0; background: transparent !important; }
+/* Drawing on our own screen: the overlay takes the mouse and shows the tools. */
+.desktop-surface { position: fixed; inset: 0; z-index: 1; cursor: crosshair; touch-action: none; }
+.desktop-tools { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
+.desktop-tools .toolbar { top: 24px; pointer-events: auto; }

@@ -169,6 +169,7 @@ impl ScreenBackend for WgcBackend {
             ScreenSource {
                 kind: SourceKind::Unknown,
                 size,
+                position: None,
             },
         )))
     }

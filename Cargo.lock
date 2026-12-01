@@ -3631,6 +3631,7 @@ dependencies = [
  "disc-call",
  "disc-video",
  "gio",
+ "gtk",
  "libloading 0.8.9",
  "libpulse-binding",
  "libpulse-simple-binding",

@@ -6949,3 +6949,158 @@ async fn voice_moderation() {
         }
     }
 }
+
+#[tokio::test]
+#[ignore = "Requires TEST_DATABASE_URL pointing to a PostgreSQL test database"]
+async fn drawing_on_a_shared_screen() {
+    let db = Database::connect(std::env::var("TEST_DATABASE_URL").expect("Set TEST_DATABASE_URL"))
+        .await
+        .unwrap();
+    Migrator::up(&db, None).await.unwrap();
+    let app = router(
+        AppState::new(
+            db.clone(),
+            "https://noxxie.example".into(),
+            fake_google().await,
+        ),
+        vec![],
+    );
+    let (owner, owner_id) = register(&app, "Dona").await;
+    let (guest, guest_id) = register(&app, "Convidada").await;
+    let created = call(
+        &app,
+        "POST",
+        "/servers",
+        Some(&owner),
+        Some(json!({ "name": "Desenhos" })),
+    )
+    .await
+    .1;
+    let server_id = created["server"]["id"].as_str().unwrap().to_owned();
+    let code = created["code"].as_str().unwrap();
+    call(
+        &app,
+        "POST",
+        &format!("/invites/{code}/join"),
+        Some(&guest),
+        None,
+    )
+    .await;
+    let voice = call(
+        &app,
+        "POST",
+        &format!("/servers/{server_id}/channels"),
+        Some(&owner),
+        Some(json!({ "name": "sala", "type": "voice" })),
+    )
+    .await
+    .1;
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("ws://{}/api/realtime", listener.local_addr().unwrap());
+    let live_app = app.clone();
+    let live = tokio::spawn(async move {
+        axum::serve(listener, live_app).await.unwrap();
+    });
+    let (mut owner_ws, sharer) = socket(&url, &owner).await;
+    let (mut guest_ws, _) = socket(&url, &guest).await;
+    let join = json!({ "type": "voice.join", "channelId": voice["id"], "muted": false, "deafened": false });
+    emit(&mut owner_ws, join.clone()).await;
+    event(&mut owner_ws, "voice.joined").await;
+    emit(&mut guest_ws, join).await;
+    event(&mut guest_ws, "voice.joined").await;
+    let draw = |stroke: u32| json!({ "type": "screen.draw", "screenId": sharer, "stroke": stroke, "tool": "pen", "color": "red", "points": [[100, 200], [300, 400]] });
+
+    // Nothing to draw on before the screen is shared.
+    emit(&mut guest_ws, draw(1)).await;
+    assert_eq!(
+        event(&mut guest_ws, "error").await["operation"],
+        "screen.draw"
+    );
+    emit(
+        &mut owner_ws,
+        json!({ "type": "voice.state", "muted": false, "deafened": false, "screen": true, "camera": false }),
+    )
+    .await;
+    let shared = participant_until(&mut guest_ws, &owner_id, |p| p["screen"] == true).await;
+    assert_eq!(shared["draw"]["mode"], "everyone");
+
+    // Anyone in the room draws by default, and the sharer sees it live.
+    emit(&mut guest_ws, draw(1)).await;
+    let drawn = event(&mut owner_ws, "screen.draw").await;
+    assert_eq!(drawn["stroke"]["userId"], guest_id);
+    assert_eq!(drawn["points"], json!([[100, 200], [300, 400]]));
+    // Only the sharer erases everyone's drawings.
+    emit(
+        &mut guest_ws,
+        json!({ "type": "screen.erase", "screenId": sharer, "all": true }),
+    )
+    .await;
+    let error = event(&mut guest_ws, "error").await;
+    assert_eq!(error["operation"], "screen.erase");
+    assert_eq!(
+        error["message"],
+        "Só quem compartilha a tela pode apagar os desenhos de todos."
+    );
+
+    // The sharer closes drawing to the others.
+    emit(
+        &mut owner_ws,
+        json!({ "type": "screen.policy", "mode": "onlyMe" }),
+    )
+    .await;
+    participant_until(&mut guest_ws, &owner_id, |p| p["draw"]["mode"] == "onlyMe").await;
+    emit(&mut guest_ws, draw(2)).await;
+    let error = event(&mut guest_ws, "error").await;
+    assert_eq!(error["operation"], "screen.draw");
+    assert_eq!(
+        error["message"],
+        "Quem compartilha não liberou o desenho para você."
+    );
+    // Unknown tools and colors are refused like any other bad event.
+    emit(
+        &mut owner_ws,
+        json!({ "type": "screen.draw", "screenId": sharer, "stroke": 3, "tool": "spray", "color": "red", "points": [[1, 1]] }),
+    )
+    .await;
+    assert_eq!(
+        event(&mut owner_ws, "error").await["message"],
+        "Evento inválido."
+    );
+
+    emit(
+        &mut owner_ws,
+        json!({ "type": "screen.erase", "screenId": sharer, "all": true }),
+    )
+    .await;
+    let erased = event(&mut guest_ws, "screen.erase").await;
+    assert_eq!(erased["userId"], Value::Null);
+
+    live.abort();
+    assert_eq!(
+        call(
+            &app,
+            "DELETE",
+            &format!("/servers/{server_id}"),
+            Some(&owner),
+            None
+        )
+        .await
+        .0,
+        StatusCode::NO_CONTENT
+    );
+    for id in [owner_id, guest_id] {
+        for sql in [
+            "DELETE FROM channels WHERE created_by = $1",
+            "DELETE FROM users WHERE id = $1",
+        ] {
+            db.execute(Statement::from_sql_and_values(
+                DbBackend::Postgres,
+                sql,
+                [Uuid::parse_str(&id).unwrap().into()],
+            ))
+            .await
+            .unwrap();
+        }
+    }
+}
