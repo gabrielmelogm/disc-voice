@@ -122,7 +122,9 @@ fn bind<R: Runtime>(
     if wayland() {
         let counter = state.generation.clone();
         let cancelled = move || counter.load(Ordering::SeqCst) != generation;
-        let (binding, trigger) = portal::bind(shortcut, Box::new(cancelled), Box::new(send))?;
+        let app_id = app.config().identifier.clone();
+        let (binding, trigger) =
+            portal::bind(shortcut, app_id, Box::new(cancelled), Box::new(send))?;
         let mut current = state.current();
         // Unbound (or bound again) meanwhile: this one is dropped.
         if state.generation.load(Ordering::SeqCst) != generation {
@@ -182,7 +184,6 @@ mod portal {
 
     const INTERFACE: &str = "org.freedesktop.portal.GlobalShortcuts";
     const REGISTRY: &str = "org.freedesktop.host.portal.Registry";
-    const APP_ID: &str = "dev.noxxie.desktop";
     const SHORTCUT_ID: &str = "push-to-talk";
     /// The system may show a dialog to confirm the shortcut.
     const BIND_TIMEOUT: Duration = Duration::from_secs(120);
@@ -275,7 +276,9 @@ mod portal {
 
     /// A connection of our own: the host registry must name the app before
     /// any other portal call on it, and the shared one may have made some.
-    fn connection() -> Result<gio::DBusConnection, String> {
+    /// `app_id` is the app's identifier, so a development build binds its
+    /// shortcut apart from the installed app's.
+    fn connection(app_id: &str) -> Result<gio::DBusConnection, String> {
         let address =
             gio::dbus_address_get_for_bus_sync(gio::BusType::Session, gio::Cancellable::NONE)
                 .map_err(|error| error.to_string())?;
@@ -295,7 +298,7 @@ mod portal {
             REGISTRY,
             "Register",
             Some(&glib::Variant::tuple_from_iter([
-                APP_ID.to_variant(),
+                app_id.to_variant(),
                 xdg::dict(&[]),
             ])),
             None,
@@ -313,6 +316,7 @@ mod portal {
     /// the binding drops. Returns what the system says to press.
     pub fn bind(
         accelerator: &str,
+        app_id: String,
         cancelled: Cancelled,
         on_event: OnEvent,
     ) -> Result<(Binding, Option<String>), String> {
@@ -322,7 +326,7 @@ mod portal {
         let (ready_tx, ready_rx) = mpsc::sync_channel(1);
         let thread = thread::Builder::new()
             .name("disc-ptt".into())
-            .spawn(move || run(preferred, cancelled, on_event, flag, ready_tx))
+            .spawn(move || run(preferred, app_id, cancelled, on_event, flag, ready_tx))
             .map_err(|error| error.to_string())?;
         let mut binding = Binding {
             stop,
@@ -340,6 +344,7 @@ mod portal {
 
     fn run(
         preferred: Option<String>,
+        app_id: String,
         cancelled: Cancelled,
         on_event: OnEvent,
         stop: Arc<AtomicBool>,
@@ -347,17 +352,18 @@ mod portal {
     ) {
         let context = glib::MainContext::new();
         let _ = context.with_thread_default(|| {
-            let (connection, session, trigger) = match open(preferred.as_deref(), &*cancelled) {
-                Ok(Some(opened)) => opened,
-                Ok(None) => {
-                    let _ = ready.send(Err("ptt_not_confirmed".into()));
-                    return;
-                }
-                Err(error) => {
-                    let _ = ready.send(Err(error));
-                    return;
-                }
-            };
+            let (connection, session, trigger) =
+                match open(preferred.as_deref(), &app_id, &*cancelled) {
+                    Ok(Some(opened)) => opened,
+                    Ok(None) => {
+                        let _ = ready.send(Err("ptt_not_confirmed".into()));
+                        return;
+                    }
+                    Err(error) => {
+                        let _ = ready.send(Err(error));
+                        return;
+                    }
+                };
             let on_event = std::rc::Rc::new(on_event);
             let subscriptions: Vec<_> = [("Activated", true), ("Deactivated", false)]
                 .into_iter()
@@ -401,9 +407,10 @@ mod portal {
     /// dismissed the system's dialog.
     fn open(
         preferred: Option<&str>,
+        app_id: &str,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<Option<(gio::DBusConnection, String, Option<String>)>, String> {
-        let connection = connection().map_err(|error| {
+        let connection = connection(app_id).map_err(|error| {
             eprintln!("noxxie: push-to-talk portal: {error}");
             UNAVAILABLE.to_string()
         })?;

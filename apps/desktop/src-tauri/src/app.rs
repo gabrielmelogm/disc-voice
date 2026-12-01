@@ -182,14 +182,18 @@ mod tests {
     }
 }
 
+/// The identifier of the published app; other builds do not update themselves.
+const RELEASE_IDENTIFIER: &str = "dev.noxxie.desktop";
+
 /// The update platform of this install (`windows-x86_64`, `linux-x86_64`,
 /// `linux-x86_64-flatpak`), as the update manifests name it, or `None` when it
 /// cannot update itself: a .deb or .rpm is updated by the package manager, and
-/// development builds never update. The Flatpak cannot replace its own files:
-/// it only tells of a new version, and the user installs the new .flatpak.
+/// development builds never update, nor builds under another identifier (a
+/// test AppImage beside the installed app). The Flatpak cannot replace its own
+/// files: it only tells of a new version, and the user installs the new .flatpak.
 #[tauri::command]
-fn updater_platform() -> Option<String> {
-    if cfg!(debug_assertions) {
+fn updater_platform<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Option<String> {
+    if cfg!(debug_assertions) || app.config().identifier != RELEASE_IDENTIFIER {
         return None;
     }
     #[cfg(target_os = "linux")]
