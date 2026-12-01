@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
-import { ChevronDown, ChevronUp, HeadphoneOff, History, MessageSquareText, MicOff, Pencil, Plus, RefreshCw, Settings, Trash2, UserPlus, Volume2 } from "lucide-react";
+import { ChevronDown, ChevronUp, HeadphoneOff, History, MessageSquareText, MicOff, Pencil, Plus, RefreshCw, Settings, ShieldOff, Trash2, UserPlus, Volume2, VolumeOff } from "lucide-react";
 import type { Channel, Server, VoiceParticipant } from "@noxxie/shared";
 import type { VoiceState } from "@/lib/voice";
 import { useUserMenu } from "@/features/profile/ProfileCard";
+import { silencedLabel } from "@/features/voice/VoiceChannel";
 import { SEPARATOR, useContextMenu } from "@/shared/ContextMenu";
 import { Avatar, Badge, LiveTag, unreadLabel } from "@/shared/ui";
 import styles from "./ChannelSidebar.module.css";
@@ -123,7 +124,8 @@ export function ChannelSidebar({ server, channels, channelId, unread = {}, parti
           </div>
           {open ? <>
             <ul id={listId} className={styles.roomPeople} aria-label={`Pessoas em ${item.name}`}>
-              {people.map(p => <RoomPerson key={p.peerId} person={p} room={item.name} self={p.user.id === selfId} speaking={voiceState.speaking.includes(p.peerId)} />)}
+              {people.map(p => <RoomPerson key={p.peerId} person={p} room={item.name} self={p.user.id === selfId} speaking={voiceState.speaking.includes(p.peerId)}
+                localMuted={p.user.id !== selfId && !!voiceState.voiceVolumes[p.user.id]?.muted} />)}
             </ul>
             {!here && <button type="button" className={`button small full ${styles.roomJoin}`} aria-label={`Entrar em ${item.name}`} onClick={() => onJoin(item)}>Entrar na sala</button>}
           </> : <div className={styles.roomMeta}>
@@ -142,10 +144,18 @@ export function ChannelSidebar({ server, channels, channelId, unread = {}, parti
 }
 
 /** Someone in a room: a click (or right-click) opens their menu, which can call them into the user's room. */
-function RoomPerson({ person, room, self, speaking }: { person: VoiceParticipant; room: string; self: boolean; speaking: boolean }) {
+function RoomPerson({ person, room, self, speaking, localMuted = false }: {
+  person: VoiceParticipant; room: string; self: boolean; speaking: boolean;
+  /** We silenced this person's voice for us. */
+  localMuted?: boolean;
+}) {
   const menu = useUserMenu();
   const { user } = person;
-  const state = [speaking && "falando", person.screen && "compartilhando a tela", person.deafened ? "áudio desligado" : person.muted && "microfone desligado"].filter(Boolean).join(", ");
+  const silenced = silencedLabel(person, localMuted);
+  const state = [
+    speaking && "falando", person.screen && "compartilhando a tela", person.deafened ? "áudio desligado" : !person.serverMuted && person.muted && "microfone desligado",
+    silenced?.toLowerCase(),
+  ].filter(Boolean).join(", ");
   const open = (event: ReactMouseEvent) => menu.open(event, user, { where: `Em ${room}` });
   return <li>
     <button type="button" className={styles.roomPerson} aria-haspopup="menu" aria-label={`${user.name}${self ? " (você)" : ""}${state ? `, ${state}` : ""}. Abrir opções`}
@@ -153,8 +163,11 @@ function RoomPerson({ person, room, self, speaking }: { person: VoiceParticipant
       <Avatar name={user.name} src={user.avatar} still={user.avatarStill} size="sm" speaking={speaking} />
       <span className={styles.personName}>{user.name}{self && " (você)"}</span>
       {person.screen && <LiveTag />}
-      {(person.muted || person.deafened) && <MicOff size={16} className={styles.personOff} aria-hidden="true" />}
+      {person.serverMuted
+        ? <ShieldOff size={16} className={styles.personOff} aria-hidden="true" />
+        : (person.muted || person.deafened) && <MicOff size={16} className={styles.personOff} aria-hidden="true" />}
       {person.deafened && <HeadphoneOff size={16} className={styles.personOff} aria-hidden="true" />}
+      {localMuted && <VolumeOff size={16} className={styles.personOff} aria-hidden="true" />}
     </button>
     {menu.element}
   </li>;

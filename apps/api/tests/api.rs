@@ -6595,3 +6595,298 @@ async fn calling_into_a_voice_room_needs_the_permission() {
     assert_eq!(rang["channelId"], voice["id"]);
     live.abort();
 }
+
+/// Waits for the room's participants where `user` matches `check`.
+async fn participant_until(
+    socket: &mut Socket,
+    user: &str,
+    check: impl Fn(&Value) -> bool,
+) -> Value {
+    loop {
+        let update = event(socket, "voice.participants").await;
+        if let Some(found) = update["participants"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["user"]["id"] == user && check(p))
+        {
+            return found.clone();
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "Requires TEST_DATABASE_URL pointing to a PostgreSQL test database"]
+async fn voice_moderation() {
+    let db = Database::connect(std::env::var("TEST_DATABASE_URL").expect("Set TEST_DATABASE_URL"))
+        .await
+        .unwrap();
+    Migrator::up(&db, None).await.unwrap();
+    let app = router(
+        AppState::new(
+            db.clone(),
+            "https://noxxie.example".into(),
+            fake_google().await,
+        ),
+        vec![],
+    );
+    let (ana, ana_id) = register(&app, "Ana").await;
+    let (bia, bia_id) = register(&app, "Bia").await;
+    let (caio, caio_id) = register(&app, "Caio").await;
+    let (dani, dani_id) = register(&app, "Dani").await;
+    let (outsider, outsider_id) = register(&app, "Edu").await;
+    let created = call(
+        &app,
+        "POST",
+        "/servers",
+        Some(&ana),
+        Some(json!({ "name": "Clube" })),
+    )
+    .await
+    .1;
+    let server_id = created["server"]["id"].as_str().unwrap().to_owned();
+    let code = created["code"].as_str().unwrap().to_owned();
+    for token in [&bia, &caio, &dani] {
+        let joined = call(
+            &app,
+            "POST",
+            &format!("/invites/{code}/join"),
+            Some(token),
+            None,
+        )
+        .await;
+        assert_eq!(joined.0, StatusCode::OK, "{}", joined.1);
+    }
+    let server_path = format!("/servers/{server_id}");
+    let other = call(
+        &app,
+        "POST",
+        "/servers",
+        Some(&ana),
+        Some(json!({ "name": "Outro" })),
+    )
+    .await
+    .1;
+    let other_id = other["server"]["id"].as_str().unwrap().to_owned();
+    let mut rooms = Vec::new();
+    for (server, name) in [
+        (&server_id, "sala"),
+        (&server_id, "palco"),
+        (&other_id, "fora"),
+    ] {
+        let (status, body) = call(
+            &app,
+            "POST",
+            &format!("/servers/{server}/channels"),
+            Some(&ana),
+            Some(json!({ "name": name, "type": "voice" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        rooms.push(body["id"].as_str().unwrap().to_owned());
+    }
+    let (sala, palco, elsewhere) = (rooms[0].clone(), rooms[1].clone(), rooms[2].clone());
+
+    // Bia and Dani moderate voice with the same role; Caio is a member.
+    let moderation = call(
+        &app,
+        "POST",
+        &format!("{server_path}/roles"),
+        Some(&ana),
+        Some(json!({ "name": "Voz", "permissions": 512 | 1024 })),
+    )
+    .await
+    .1;
+    let moderation_id = moderation["id"].as_str().unwrap().to_owned();
+    for user in [&bia_id, &dani_id] {
+        let assigned = call(
+            &app,
+            "PUT",
+            &format!("{server_path}/members/{user}/roles/{moderation_id}"),
+            Some(&ana),
+            None,
+        )
+        .await;
+        assert_eq!(assigned.0, StatusCode::OK, "{}", assigned.1);
+    }
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("ws://{}/api/realtime", listener.local_addr().unwrap());
+    let live_app = app.clone();
+    let live = tokio::spawn(async move {
+        axum::serve(listener, live_app).await.unwrap();
+    });
+    let join = |id: &str| json!({ "type": "voice.join", "channelId": id, "muted": false, "deafened": false });
+    let (mut bia_ws, _) = socket(&url, &bia).await;
+    let (mut caio_ws, _) = socket(&url, &caio).await;
+    let (mut dani_ws, _) = socket(&url, &dani).await;
+    for ws in [&mut bia_ws, &mut caio_ws, &mut dani_ws] {
+        emit(ws, join(&sala)).await;
+        event(ws, "voice.joined").await;
+    }
+    participant_until(&mut bia_ws, &dani_id, |_| true).await;
+
+    let status = |result: (StatusCode, Value)| result.0;
+    let mute = |user: &str| format!("/channels/{sala}/voice/{user}/mute");
+    // Without the permission, on the same rank, on the owner, on oneself or
+    // from outside the server: no.
+    for (token, user, expected) in [
+        (&caio, &dani_id, StatusCode::FORBIDDEN),
+        (&bia, &dani_id, StatusCode::FORBIDDEN),
+        (&bia, &ana_id, StatusCode::FORBIDDEN),
+        (&outsider, &caio_id, StatusCode::FORBIDDEN),
+        (&bia, &bia_id, StatusCode::BAD_REQUEST),
+    ] {
+        assert_eq!(
+            status(call(&app, "PUT", &mute(user), Some(token), None).await),
+            expected
+        );
+    }
+
+    // Bia silences Caio: everyone in the room sees it, and he can't undo it.
+    let (code, body) = call(&app, "PUT", &mute(&caio_id), Some(&bia), None).await;
+    assert_eq!(code, StatusCode::NO_CONTENT, "{body}");
+    let silenced = participant_until(&mut bia_ws, &caio_id, |p| p["serverMuted"] == true).await;
+    assert_eq!(silenced["muted"], true);
+    participant_until(&mut caio_ws, &caio_id, |p| p["serverMuted"] == true).await;
+    emit(
+        &mut caio_ws,
+        json!({ "type": "voice.state", "muted": false, "deafened": false, "screen": false, "camera": false }),
+    )
+    .await;
+    let after = participant_until(&mut caio_ws, &caio_id, |_| true).await;
+    assert_eq!(
+        (&after["muted"], &after["serverMuted"]),
+        (&json!(true), &json!(true))
+    );
+    // Leaving and coming back doesn't lift it.
+    emit(&mut caio_ws, json!({ "type": "voice.leave" })).await;
+    event(&mut caio_ws, "voice.left").await;
+    emit(&mut caio_ws, join(&sala)).await;
+    let back = event(&mut caio_ws, "voice.joined").await;
+    let entry = back["participants"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["user"]["id"] == caio_id.as_str())
+        .unwrap()
+        .clone();
+    assert_eq!(
+        (&entry["muted"], &entry["serverMuted"]),
+        (&json!(true), &json!(true))
+    );
+    // Bia lets him speak again; his own switch counts once more.
+    assert_eq!(
+        status(call(&app, "DELETE", &mute(&caio_id), Some(&bia), None).await),
+        StatusCode::NO_CONTENT
+    );
+    let freed = participant_until(&mut bia_ws, &caio_id, |p| p["serverMuted"] == false).await;
+    assert_eq!(freed["muted"], false);
+    // Silencing someone who isn't in the room is refused.
+    assert_eq!(
+        status(
+            call(
+                &app,
+                "PUT",
+                &format!("/channels/{palco}/voice/{caio_id}/mute"),
+                Some(&bia),
+                None
+            )
+            .await
+        ),
+        StatusCode::NOT_FOUND
+    );
+
+    // Moving: only to another voice room of the same server.
+    let move_path = |user: &str| format!("/channels/{sala}/voice/{user}/move");
+    let to = |id: &str| Some(json!({ "channelId": id }));
+    for (token, user, room, expected) in [
+        (&caio, &caio_id, &palco, StatusCode::FORBIDDEN),
+        (&bia, &dani_id, &palco, StatusCode::FORBIDDEN),
+        (&bia, &caio_id, &elsewhere, StatusCode::BAD_REQUEST),
+        (&bia, &caio_id, &sala, StatusCode::BAD_REQUEST),
+    ] {
+        assert_eq!(
+            status(call(&app, "POST", &move_path(user), Some(token), to(room)).await),
+            expected
+        );
+    }
+    let (code, body) = call(&app, "POST", &move_path(&caio_id), Some(&bia), to(&palco)).await;
+    assert_eq!(code, StatusCode::NO_CONTENT, "{body}");
+    let moved = event(&mut caio_ws, "voice.left").await;
+    assert_eq!(moved["reason"], "moved");
+    assert_eq!(moved["channelId"], sala.as_str());
+    assert_eq!(moved["to"]["id"], palco.as_str());
+    assert_eq!(moved["by"]["id"], bia_id.as_str());
+    // His app joins the new room.
+    emit(&mut caio_ws, join(&palco)).await;
+    event(&mut caio_ws, "voice.joined").await;
+
+    // Disconnecting: from the room the person is in.
+    let disconnect = |room: &str, user: &str| format!("/channels/{room}/voice/{user}");
+    for (token, room, user, expected) in [
+        (&caio, &palco, &caio_id, StatusCode::FORBIDDEN),
+        (&bia, &sala, &dani_id, StatusCode::FORBIDDEN),
+        (&bia, &sala, &caio_id, StatusCode::NOT_FOUND),
+        (&bia, &palco, &caio_id, StatusCode::NO_CONTENT),
+    ] {
+        assert_eq!(
+            status(call(&app, "DELETE", &disconnect(room, user), Some(token), None).await),
+            expected
+        );
+    }
+    let out = event(&mut caio_ws, "voice.left").await;
+    assert_eq!(
+        (&out["reason"], &out["by"]["id"]),
+        (&json!("disconnected"), &json!(bia_id))
+    );
+    // The owner moderates everyone.
+    assert_eq!(
+        status(
+            call(
+                &app,
+                "DELETE",
+                &disconnect(&sala, &dani_id),
+                Some(&ana),
+                None
+            )
+            .await
+        ),
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        event(&mut dani_ws, "voice.left").await["reason"],
+        "disconnected"
+    );
+
+    live.abort();
+    for server in [&server_id, &other_id] {
+        assert_eq!(
+            status(
+                call(
+                    &app,
+                    "DELETE",
+                    &format!("/servers/{server}"),
+                    Some(&ana),
+                    None
+                )
+                .await
+            ),
+            StatusCode::NO_CONTENT
+        );
+    }
+    for id in [ana_id, bia_id, caio_id, dani_id, outsider_id] {
+        for sql in [
+            "DELETE FROM channels WHERE created_by = $1",
+            "DELETE FROM users WHERE id = $1",
+        ] {
+            db.execute(Statement::from_sql_and_values(
+                DbBackend::Postgres,
+                sql,
+                [Uuid::parse_str(&id).unwrap().into()],
+            ))
+            .await
+            .unwrap();
+        }
+    }
+}

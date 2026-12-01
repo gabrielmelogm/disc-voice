@@ -25,10 +25,15 @@ pub(crate) enum Permission {
     PinMessages = 128,
     /// Call other members into the voice room one is in (`voice.ring`).
     CallMembers = 256,
+    /// Silence someone's microphone in the server's voice rooms, and lift it.
+    MuteMembers = 512,
+    /// Move someone to another voice room of the server, or take them out
+    /// of the call.
+    MoveMembers = 1024,
 }
 
 /// Every permission bit.
-pub(crate) const ALL: i64 = 511;
+pub(crate) const ALL: i64 = 2047;
 /// What @everyone allows in a new server: sharing the invite. Gerenciar canais
 /// also renames and deletes channels with their history, and calling into a
 /// voice room rings other people, so only the owner and the roles they choose
@@ -623,6 +628,13 @@ mod tests {
         assert!(role_color(Some(0x1000000)).is_err());
         assert_eq!(permissions(128).unwrap(), 128);
         assert_eq!(permissions(256).unwrap(), 256);
-        assert!(permissions(512).is_err());
+        assert_eq!(
+            permissions(Permission::MuteMembers as i64 | Permission::MoveMembers as i64).unwrap(),
+            1536
+        );
+        assert!(permissions(2048).is_err());
+        // Voice moderation affects other people: never given to @everyone.
+        assert_eq!(EVERYONE_DEFAULT & Permission::MuteMembers as i64, 0);
+        assert_eq!(EVERYONE_DEFAULT & Permission::MoveMembers as i64, 0);
     }
 }

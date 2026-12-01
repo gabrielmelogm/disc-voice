@@ -967,7 +967,7 @@ mod tests {
             let mut stereo =
                 opus::Encoder::new(48_000, opus::Channels::Stereo, opus::Application::Audio).unwrap();
             let music: Vec<f32> = tone.iter().flat_map(|&value| [value, value]).collect();
-            b.screen_mixer.set_gain("a", 0.0);
+            b.screen_mixer.set_gain("a", 0.0, 1.0);
             let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
             let mut ticker = tokio::time::interval(Duration::from_millis(20));
             loop {
@@ -984,10 +984,10 @@ mod tests {
                         if muted.iter().any(|&sample| sample != 0.0) {
                             panic!("a's screen played although b muted it");
                         }
-                        b.screen_mixer.set_gain("a", 1.0);
+                        b.screen_mixer.set_gain("a", 1.0, 1.0);
                         let mut out = [0.0_f32; 480];
                         b.screen_mixer.mix(&mut out);
-                        b.screen_mixer.set_gain("a", 0.0);
+                        b.screen_mixer.set_gain("a", 0.0, 1.0);
                         if out.iter().any(|&sample| sample.abs() > 0.01) {
                             break;
                         }

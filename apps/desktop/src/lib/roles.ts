@@ -11,6 +11,8 @@ export const PERMISSION_OPTIONS: { id: Permission; label: string; description: s
   { id: "mentionEveryone", label: "Mencionar @everyone", description: "Permite que os membros usem @everyone para avisar todo mundo do servidor." },
   { id: "banMembers", label: "Banir membros", description: "Permite que os membros banam e desbanam pessoas com cargos abaixo do deles." },
   { id: "callMembers", label: "Chamar para a sala de voz", description: "Permite que os membros chamem outras pessoas do servidor para a sala de voz em que estão." },
+  { id: "muteMembers", label: "Silenciar membros", description: "Permite que os membros desliguem o microfone de pessoas com cargos abaixo do deles nas salas de voz, sem que elas possam religá-lo, e retirem esse silêncio." },
+  { id: "moveMembers", label: "Mover membros", description: "Permite que os membros movam pessoas com cargos abaixo do deles para outra sala de voz ou as desconectem da chamada." },
 ];
 
 /** What someone may do in a server. */

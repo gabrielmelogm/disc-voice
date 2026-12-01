@@ -492,7 +492,15 @@ impl CallEngine {
     /// changes nothing for the others, nor the peer's voice.
     pub fn set_screen_volume(&self, peer_id: &str, volume: f32) {
         if let Some(session) = &*self.session() {
-            session.shared.screen_mixer.set_gain(peer_id, volume);
+            session.shared.screen_mixer.set_gain(peer_id, volume, 1.0);
+        }
+    }
+
+    /// The local volume of a peer's voice, from 0 (muted for us) to 2 (twice
+    /// as loud). It changes nothing for the others, nor the peer's screen audio.
+    pub fn set_voice_volume(&self, peer_id: &str, volume: f32) {
+        if let Some(session) = &*self.session() {
+            session.shared.mixer.set_gain(peer_id, volume, 2.0);
         }
     }
 

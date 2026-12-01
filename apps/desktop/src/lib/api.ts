@@ -228,6 +228,15 @@ export const api = {
   removeFriend: (userId: string) => request<void>(`/friends/${userId}`, { method: "DELETE" }),
   profile: (userId: string, signal?: AbortSignal) => request<UserProfile>(`/users/${userId}/profile`, { signal }),
   voiceConfig: () => request<{ iceServers: RTCIceServer[] }>("/voice/config"),
+  /** Silences someone in the server's voice rooms (needs "Silenciar membros"), or lifts it. */
+  voiceMute: (channelId: string, userId: string, muted: boolean) =>
+    request<void>(`/channels/${channelId}/voice/${userId}/mute`, { method: muted ? "PUT" : "DELETE" }),
+  /** Moves someone from this voice room to another one of the server (needs "Mover membros"). */
+  voiceMove: (channelId: string, userId: string, to: string) =>
+    request<void>(`/channels/${channelId}/voice/${userId}/move`, { method: "POST", body: { channelId: to } }),
+  /** Takes someone out of the call (needs "Mover membros"). */
+  voiceDisconnect: (channelId: string, userId: string) =>
+    request<void>(`/channels/${channelId}/voice/${userId}`, { method: "DELETE" }),
   activities: (signal?: AbortSignal) => request<Record<string, Activity>>("/activities", { signal }),
   discord: (signal?: AbortSignal) => request<DiscordStatus>("/discord", { signal }),
   linkDiscord: () => request<{ url: string }>("/discord/link", { method: "POST" }),

@@ -11,7 +11,7 @@ const channels: Channel[] = [
   { id: "text-1", serverId: server.id, name: "geral", type: "text" },
   { id: "voice-1", serverId: server.id, name: "sala", type: "voice" },
 ];
-const voiceState = { channel: null, status: "idle", participants: [], speaking: [] } as unknown as VoiceState;
+const voiceState = { channel: null, status: "idle", participants: [], speaking: [], voiceVolumes: {} } as unknown as VoiceState;
 
 function sidebar(props: Partial<Parameters<typeof ChannelSidebar>[0]> = {}) {
   render(<ChannelSidebar server={server} channels={channels} channelId={null} participants={{}} voiceState={voiceState}
@@ -64,6 +64,16 @@ describe("voice rooms", () => {
     expect(within(within(papo).getByRole("list")).getAllByRole("listitem")).toHaveLength(5);
     expect(within(papo).getByRole("button", { name: "Isa, áudio desligado. Abrir opções" })).toBeInTheDocument();
     expect(within(papo).getByRole("button", { name: "Entrar em papo" })).toHaveTextContent("Entrar na sala");
+  });
+
+  it("says who is silenced by the moderation or for us in the room's list", async () => {
+    const user = userEvent.setup();
+    const silenced = { "voice-1": [person("user-3", "Ana", { muted: true, serverMuted: true }), person("user-4", "Bruno")] };
+    const state = { ...voiceState, voiceVolumes: { "user-4": { volume: 1, muted: true } } } as unknown as VoiceState;
+    sidebar({ channels: rooms, participants: silenced, voiceState: state });
+    await user.click(screen.getByRole("button", { name: "Mostrar quem está em sala" }));
+    expect(screen.getByRole("button", { name: "Ana, silenciado pela moderação. Abrir opções" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Bruno, silenciado para você. Abrir opções" })).toBeInTheDocument();
   });
 
   it("keeps the live tag beside the name, or at the bottom in the user's own room", () => {
