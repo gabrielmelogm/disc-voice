@@ -226,7 +226,7 @@ describe("Discord connection settings", () => {
     account: account && { id: "10", username: "ana", displayName: "Ana", avatar: null, shareActivity: true, presenceSeen: true, ...account },
   });
   const settings = (live = realtime()) => render(<Settings user={{ id: "u1", email: "a@example.com", name: "Ana" }} page="connections" onPage={() => {}} onClose={() => {}}
-    onLogout={() => {}} leaving={false} error="" inCall={false} callDevices={null} onUserChange={() => {}} realtime={live.client} />);
+    onLogout={() => {}} onDeleteAccount={async () => {}} leaving={false} error="" inCall={false} callDevices={null} onUserChange={() => {}} realtime={live.client} />);
 
   it("explains when the activity can sync", () => {
     expect(presenceHelp(status({ shareActivity: false }))).toMatch(/não aparece para ninguém/);

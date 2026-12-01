@@ -4,6 +4,7 @@ import type pt from "../pt-BR/native";
 export default {
   discordInVoice: "En un canal de voz",
   errorThemeTemplateInvalid: "La plantilla de tema no es válida.",
+  errorDataExportInvalid: "No se pudieron preparar tus datos.",
   errorDownloadsFolderMissing: "No se encontró la carpeta Descargas.",
   errorWriteFailed: "No se pudo guardar el archivo.",
   errorFileInvalid: "Archivo no válido.",

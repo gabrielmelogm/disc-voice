@@ -79,6 +79,13 @@ export function App() {
     setJoined(server);
   }
 
+  function accountDeleted() {
+    sessionToken.clear();
+    setUser(null);
+    setJoined(null);
+    setNotice(auth.t("accountDeleted"));
+  }
+
   async function logout() {
     await api.logout();
     sessionToken.clear();
@@ -94,5 +101,5 @@ export function App() {
     // Keep the pending invite so it is offered again to the next account.
     void logout().catch(() => { sessionToken.clear(); setUser(null); });
   }} />;
-  return <ServerWorkspace key={user.id} user={user} joinedServer={joined} onLogout={logout} onUserChange={setUser} />;
+  return <ServerWorkspace key={user.id} user={user} joinedServer={joined} onLogout={logout} onAccountDeleted={accountDeleted} onUserChange={setUser} />;
 }

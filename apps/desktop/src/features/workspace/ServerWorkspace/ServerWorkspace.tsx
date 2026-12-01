@@ -66,8 +66,10 @@ function rememberChannel(serverId: string, channelId: string) {
   catch { /* storage unavailable */ }
 }
 
-export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: {
+export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted, onUserChange }: {
   user: User; joinedServer: Server | null; onLogout: () => Promise<void>; onUserChange: (user: User) => void;
+  /** The account is gone: back to the sign-in screen. */
+  onAccountDeleted: () => void;
 }) {
   const t = useT(workspace);
   const tc = useT(common);
@@ -453,6 +455,16 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
     finally { setLeaving(false); }
   }
 
+  /** Throws the API's reason (e.g. a server still to hand over) for the dialog to show. */
+  async function deleteAccount() {
+    // Stopped first, so the API ending this session isn't taken for an expired one.
+    realtime.client.stop();
+    try { await api.deleteAccount(); }
+    catch (cause) { realtime.client.start(); throw cause; }
+    voice.leave();
+    onAccountDeleted();
+  }
+
   async function deleteChannel(target: Channel) {
     setDeletingChannel({ channel: target, busy: true, error: "" });
     try {
@@ -616,7 +628,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
     {membersOpen && server && <MembersDialog server={server} self={user} selfStatus={myStatus.status} members={members.members}
       rooms={rooms} onClose={() => setMembersOpen(false)} />}
 
-    {settingsOpen && <Settings user={user} page={settingsPage} onPage={setSettingsPage} onClose={() => setSettingsOpen(false)} onLogout={() => void logout()}
+    {settingsOpen && <Settings user={user} page={settingsPage} onPage={setSettingsPage} onClose={() => setSettingsOpen(false)} onLogout={() => void logout()} onDeleteAccount={deleteAccount}
       leaving={leaving} error={logoutError} inCall={inCall} callDevices={callDevices} onUserChange={onUserChange} realtime={realtime.client}
       voice={voice} voiceState={voiceState} />}
     {search}
