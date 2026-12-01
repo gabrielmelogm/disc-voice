@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
-  Headphones, LoaderCircle, Maximize, MessageSquareText, MicOff, Minimize, MonitorUp, Signal, SignalHigh, SignalLow, SignalMedium,
+  Headphones, LoaderCircle, Maximize, MessageSquareText, MicOff, Minimize, MonitorUp, PanelRight, PictureInPicture2, Signal, SignalHigh, SignalLow, SignalMedium,
   SignalZero, Video, Volume2, VolumeX, ZoomIn, ZoomOut, type LucideIcon,
 } from "lucide-react";
 import type { Channel, User, VoiceParticipant } from "@noxxie/shared";
@@ -256,21 +256,6 @@ function Tile({ participant, speaking, self, camera, feed, ping, reorder }: {
 /** `realtime`, `revision`, `self` and `members` feed the room chat, as in a text channel. */
 const CHAT_MIN = 300;
 const CHAT_MAX = 640;
-const TEXT_SIZES = [{ zoom: 1, text: "Aa", label: "normal" }, { zoom: 1.15, text: "Aa+", label: "grande" }, { zoom: 1.3, text: "Aa++", label: "maior" }];
-
-/** Text size of the room chat, remembered across sessions. */
-function useChatTextSize() {
-  const [size, setSize] = useState(() => {
-    try { return Math.min(TEXT_SIZES.length - 1, Math.max(0, Number(localStorage.getItem("noxxie.roomChatTextSize")) || 0)); } catch { return 0; }
-  });
-  const next = () => {
-    const value = (size + 1) % TEXT_SIZES.length;
-    setSize(value);
-    try { localStorage.setItem("noxxie.roomChatTextSize", String(value)); } catch { /* Kept for this session only. */ }
-  };
-  return [TEXT_SIZES[size], next] as const;
-}
-
 export function VoiceChannel({ channel, voice, state, participants, online, realtime, revision, self, members, pip = false, onBack, onPanel }: {
   channel: Channel; voice: Voice; state: VoiceState; participants: VoiceParticipant[]; online: boolean;
   realtime: Realtime; revision: number; self?: User; members?: User[];
@@ -284,8 +269,16 @@ export function VoiceChannel({ channel, voice, state, participants, online, real
   const active = state.channel?.id === channel.id && state.status !== "error";
   const [chatOpen, setChatOpen] = useState(true);
   const [chatWidth, setChatWidth] = usePanelWidth("noxxie.roomChatWidth", 360, CHAT_MIN, CHAT_MAX);
-  const [textSize, nextTextSize] = useChatTextSize();
-  const panelWidth = chatOpen ? chatWidth : null;
+  // Detached, the chat floats over the video and shared screens instead of pushing them aside.
+  const [chatFloating, setChatFloating] = useState(() => {
+    try { return localStorage.getItem("noxxie.roomChatFloating") === "1"; } catch { return false; }
+  });
+  const toggleFloating = () => {
+    const next = !chatFloating;
+    setChatFloating(next);
+    try { localStorage.setItem("noxxie.roomChatFloating", next ? "1" : "0"); } catch { /* Kept for this session only. */ }
+  };
+  const panelWidth = chatOpen && !chatFloating ? chatWidth : null;
   useEffect(() => { onPanel?.(panelWidth); }, [onPanel, panelWidth]);
   useEffect(() => () => onPanel?.(null), [onPanel]);
   const since = active && state.since !== null ? new Date(state.since) : null;
@@ -365,9 +358,10 @@ export function VoiceChannel({ channel, voice, state, participants, online, real
     {/* Only the panel closes: the call goes on. */}
     {chatOpen && <FloatingPanel title="Chat da sala" label="Chat da chamada" closeLabel="Fechar chat da sala" width={chatWidth} min={CHAT_MIN} max={CHAT_MAX}
       onResize={setChatWidth} onClose={() => setChatOpen(false)}
-      actions={<button type="button" className={styles.textSize} onClick={nextTextSize}
-        aria-label={`Tamanho do texto: ${textSize.label}. Clique para mudar`} title={`Tamanho do texto: ${textSize.label}`}>{textSize.text}</button>}>
-      <div className={styles.roomChat} style={{ zoom: textSize.zoom }}>
+      actions={<button type="button" className={`icon-button small ${chatFloating ? "active" : ""}`} aria-pressed={chatFloating} onClick={toggleFloating}
+        aria-label={chatFloating ? "Fixar chat ao lado" : "Destacar chat"} title={chatFloating ? "Fixar chat ao lado" : "Destacar chat"}>
+        {chatFloating ? <PanelRight size={18} /> : <PictureInPicture2 size={18} />}</button>}>
+      <div className={styles.roomChat}>
         <TextChannel key={channel.id} channel={channel} realtime={realtime} revision={revision} self={self} members={members} room />
       </div>
     </FloatingPanel>}

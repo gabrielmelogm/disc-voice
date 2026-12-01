@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { LogIn, MessageSquareText, Plus, RefreshCw, WifiOff, X } from "lucide-react";
+import { LogIn, Maximize2, MessageSquareText, Minimize2, Plus, RefreshCw, WifiOff, X } from "lucide-react";
 import type { Channel, DiscordAccount, Server, User, VoiceParticipant } from "@noxxie/shared";
 import { api, message } from "@/lib/api";
 import { accessOf, can, rolesOf, type Access, type MemberBadge } from "@/lib/roles";
@@ -114,7 +114,12 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
   /** Width of the call chat panel while it is open. */
   const [roomPanel, setRoomPanel] = useState<number | null>(null);
   const dmDialog = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (view === "dms") dmDialog.current?.focus(); }, [view]);
+  // The window takes focus unless something inside it (the conversation's composer) already did.
+  useEffect(() => {
+    const dialog = dmDialog.current;
+    if (view === "dms" && dialog && !dialog.contains(document.activeElement)) dialog.focus();
+  }, [view]);
+  const [dmExpanded, setDmExpanded] = useState(false);
   const unread = useUnread(realtime.client, realtime.revision, { userId: user.id, serverId: selected });
   const server = servers.find(s => s.id === selected);
   const rolesValue = useMemo<ServerRoles | null>(() => {
@@ -496,7 +501,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
     </div>
     </div>
 
-    {dmsOpen && <ServerRolesProvider value={null}><div className={styles.dmBackdrop} onClick={event => { if (event.target === event.currentTarget) show("server"); }}>
+    {dmsOpen && <ServerRolesProvider value={null}><div className={`${styles.dmBackdrop} ${dmExpanded ? styles.expanded : ""}`} onClick={event => { if (event.target === event.currentTarget) show("server"); }}>
       <div className={styles.dmDialog} role="dialog" aria-modal="true" aria-label="Mensagens diretas" ref={dmDialog} tabIndex={-1}
         onKeyDown={event => { if (event.key === "Escape" && !event.defaultPrevented) { event.stopPropagation(); show("server"); } }}>
         <DirectMessagesSidebar conversations={dms.conversations} selectedId={dmId} selfId={user.id} unread={unread.counts} presence={presence}
@@ -510,9 +515,12 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
               onRead={unread.markRead} onNew={() => setNewDm(true)} profileOpen={profileOpen} onProfile={() => setProfileOpen(open => !open)} />
             : <FriendsPage friends={friends} selfId={user.id} onMessage={messagePerson} />}
           <button type="button" className={`icon-button ${styles.dmClose}`} aria-label="Fechar mensagens" title="Fechar mensagens" onClick={() => show("server")}><X size={18} /></button>
+          <button type="button" className={`icon-button ${styles.dmExpand}`} aria-pressed={dmExpanded}
+            aria-label={dmExpanded ? "Restaurar janela" : "Expandir janela"} title={dmExpanded ? "Restaurar janela" : "Expandir janela"}
+            onClick={() => setDmExpanded(expanded => !expanded)}>{dmExpanded ? <Minimize2 size={18} /> : <Maximize2 size={18} />}</button>
         </div>
         {showProfile && conversation && <DirectProfilePanel key={conversation.user.id} user={visibleProfiles[conversation.user.id] || conversation.user}
-          friendship={friendshipWith(friends, conversation.user.id)} status={presence[conversation.user.id]} onClose={() => setProfileOpen(false)}
+          friendship={friendshipWith(friends, conversation.user.id)} status={presence[conversation.user.id]}
           onAddFriend={() => friendshipWith(friends, conversation.user.id) === "incoming" ? friends.accept(conversation.user.id) : friends.add(conversation.user.id)} />}
       </div>
     </div></ServerRolesProvider>}
