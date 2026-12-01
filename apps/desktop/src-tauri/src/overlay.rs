@@ -9,34 +9,37 @@
 //! wlroots desktops; GNOME has no layer-shell). Without it, the window is
 //! only kept above others where the desktop allows it (X11).
 //!
-//! The overlay is part of the shared picture, so who watches sees it too.
+//! There the overlay is part of the shared picture, so who watches sees it
+//! too. On Windows it is kept out of every capture (`WDA_EXCLUDEFROMCAPTURE`):
+//! who watches draws the same things over the video in the app.
 
 use serde::Deserialize;
 
 pub const LABEL: &str = "overlay";
 
-/// Where the shared monitor sits on the desktop and its size, in logical
-/// pixels (from the ScreenCast portal).
+/// The shared source: where it sits on the desktop, when the system says
+/// (the ScreenCast portal on Linux, in logical pixels), and its size (on
+/// Windows, in physical pixels: the picker says nothing else).
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 pub struct Target {
-    pub x: i32,
-    pub y: i32,
+    pub x: Option<i32>,
+    pub y: Option<i32>,
     pub width: u32,
     pub height: u32,
 }
 
-/// Index of the monitor whose geometry (`x`, `y`, `width`, `height`, logical)
-/// is the target's: same position, or the same size when the position is
-/// unknown to the desktop.
+/// Index of the monitor whose geometry (`x`, `y`, `width`, `height`) is the
+/// target's: the same position, else the same size.
 pub fn pick_monitor(monitors: &[(i32, i32, i32, i32)], target: Target) -> Option<usize> {
-    monitors
-        .iter()
-        .position(|&(x, y, _, _)| x == target.x && y == target.y)
-        .or_else(|| {
-            monitors.iter().position(|&(_, _, width, height)| {
-                width == target.width as i32 && height == target.height as i32
-            })
+    let at = match (target.x, target.y) {
+        (Some(tx), Some(ty)) => monitors.iter().position(|&(x, y, _, _)| x == tx && y == ty),
+        _ => None,
+    };
+    at.or_else(|| {
+        monitors.iter().position(|&(_, _, width, height)| {
+            width == target.width as i32 && height == target.height as i32
         })
+    })
 }
 
 #[cfg(target_os = "linux")]
@@ -230,18 +233,99 @@ pub mod native {
     }
 }
 
-/// Not on Windows yet: the shared monitor isn't known there.
+/// On Windows the window is simply kept above the others, over the monitor,
+/// and out of the capture. The commands are async: building a window in a
+/// synchronous command deadlocks there.
 #[cfg(windows)]
 pub mod native {
-    use super::Target;
+    use super::{pick_monitor, Target, LABEL};
+    use std::ffi::c_void;
+    use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder};
 
-    #[tauri::command]
-    pub fn overlay_show(_target: Option<Target>) -> Result<bool, String> {
-        Err("A sobreposição na tela ainda não está disponível no Windows.".into())
+    /// Leaves a window out of screen captures (Windows 10 2004 and later;
+    /// older versions show it black in the capture).
+    const WDA_EXCLUDEFROMCAPTURE: u32 = 0x11;
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn SetWindowDisplayAffinity(hwnd: *mut c_void, affinity: u32) -> i32;
     }
 
+    /// Shows the overlay over the shared monitor; returns false, without
+    /// opening it, when the capture isn't a whole monitor. The system picker
+    /// doesn't say what was picked: a capture exactly as large as a monitor
+    /// is taken as that monitor (the first of that size), anything else as a
+    /// window, which moves.
     #[tauri::command]
-    pub fn overlay_hide() {}
+    pub async fn overlay_show<R: Runtime>(
+        app: AppHandle<R>,
+        target: Option<Target>,
+    ) -> Result<bool, String> {
+        if app.get_webview_window(LABEL).is_some() {
+            return Ok(true);
+        }
+        let Some(target) = target else {
+            return Ok(false);
+        };
+        let monitors = app
+            .available_monitors()
+            .map_err(|error| error.to_string())?;
+        let geometry: Vec<_> = monitors
+            .iter()
+            .map(|monitor| {
+                let (position, size) = (monitor.position(), monitor.size());
+                (
+                    position.x,
+                    position.y,
+                    size.width as i32,
+                    size.height as i32,
+                )
+            })
+            .collect();
+        let Some(monitor) = pick_monitor(&geometry, target).and_then(|index| monitors.get(index))
+        else {
+            return Ok(false);
+        };
+        let window =
+            WebviewWindowBuilder::new(&app, LABEL, WebviewUrl::App("index.html#overlay".into()))
+                .title("noxxie")
+                .transparent(true)
+                .decorations(false)
+                .shadow(false)
+                .resizable(false)
+                .skip_taskbar(true)
+                .always_on_top(true)
+                .focused(false)
+                .focusable(false)
+                .visible(false)
+                .build()
+                .map_err(|error| error.to_string())?;
+        let shown = (|| -> tauri::Result<()> {
+            window.set_position(*monitor.position())?;
+            window.set_size(*monitor.size())?;
+            let hwnd = window.hwnd()?;
+            // SAFETY: `hwnd` is a live window of this process. A failure only
+            // leaves the drawings in the capture, as on Linux.
+            unsafe { SetWindowDisplayAffinity(hwnd.0, WDA_EXCLUDEFROMCAPTURE) };
+            window.show()?;
+            // Clicks go to whatever is under the drawings.
+            window.set_ignore_cursor_events(true)
+        })();
+        if let Err(error) = shown {
+            let _ = window.destroy();
+            return Err(error.to_string());
+        }
+        Ok(true)
+    }
+
+    /// Closes the overlay, if open.
+    #[tauri::command]
+    pub async fn overlay_hide<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
+        if let Some(window) = app.get_webview_window(LABEL) {
+            window.destroy().map_err(|error| error.to_string())?;
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -253,8 +337,8 @@ mod tests {
     #[test]
     fn picks_the_monitor_at_the_shared_position() {
         let target = Target {
-            x: 2560,
-            y: 0,
+            x: Some(2560),
+            y: Some(0),
             width: 1920,
             height: 1080,
         };
@@ -264,18 +348,27 @@ mod tests {
     #[test]
     fn falls_back_to_the_size_and_then_to_nothing() {
         let by_size = Target {
-            x: 99,
-            y: 99,
+            x: Some(99),
+            y: Some(99),
             width: 2560,
             height: 1440,
         };
         assert_eq!(pick_monitor(&MONITORS, by_size), Some(0));
-        let unknown = Target {
-            x: 99,
-            y: 99,
+        // Windows: no position, only the size of what was picked.
+        let windows = Target {
+            x: None,
+            y: None,
+            width: 1920,
+            height: 1080,
+        };
+        assert_eq!(pick_monitor(&MONITORS, windows), Some(1));
+        // A window: as large as no monitor.
+        let window = Target {
+            x: None,
+            y: None,
             width: 800,
             height: 600,
         };
-        assert_eq!(pick_monitor(&MONITORS, unknown), None);
+        assert_eq!(pick_monitor(&MONITORS, window), None);
     }
 }

@@ -16,10 +16,13 @@ export interface OverlayState {
   names: Record<string, string>;
 }
 
-/** Where the shared monitor sits, in logical pixels. */
+/**
+ * The shared source: where it sits, when the system says (Linux, logical
+ * pixels), and its size (Windows matches the monitor by it).
+ */
 export interface OverlayTarget {
-  x: number;
-  y: number;
+  x: number | null;
+  y: number | null;
   width: number;
   height: number;
 }
@@ -32,22 +35,22 @@ const LABEL = "overlay";
 export const isOverlayWindow = () => typeof location !== "undefined" && location.hash === "#overlay";
 
 /**
- * Where to draw for a capture: `undefined` for none (a window moves, so
- * nothing is drawn over it), `null` for a monitor the system didn't place
- * (the desktop then picks one), else the monitor shared.
+ * Where to draw for a capture: `undefined` for nothing (a window moves, so
+ * nothing is drawn over it), else the source, for the app to find its monitor.
  */
-export function overlayTarget(info: ScreenInfo | null): OverlayTarget | null | undefined {
+export function overlayTarget(info: ScreenInfo | null): OverlayTarget | undefined {
   if (!info || info.source === "window" || info.source === "virtual") return undefined;
-  if (!info.position) return null;
-  const [x, y] = info.position;
-  return { x, y, width: info.width, height: info.height };
+  return { x: info.position?.[0] ?? null, y: info.position?.[1] ?? null, width: info.width, height: info.height };
 }
 
 export const desktopOverlay = {
-  /** Whether the app can draw over the screen (the Linux app, for now). */
-  supported: () => isTauri() && navigator.userAgent.includes("Linux"),
-  /** Opens the overlay over `target`; resolves whether it stays above other windows. */
-  show: (target: OverlayTarget | null) => invoke<boolean>("overlay_show", { target }),
+  /** Whether the app can draw over the screen (the Linux and Windows apps). */
+  supported: () => isTauri() && /Linux|Windows/.test(navigator.userAgent),
+  /**
+   * Opens the overlay over `target`'s monitor; resolves whether it is shown
+   * above other windows (false on Windows for a window, not a monitor).
+   */
+  show: (target: OverlayTarget) => invoke<boolean>("overlay_show", { target }),
   hide: () => invoke<void>("overlay_hide"),
   send: (state: OverlayState) => emitTo(LABEL, STATE, state),
   /** Called when a new overlay page asks for what to draw. */

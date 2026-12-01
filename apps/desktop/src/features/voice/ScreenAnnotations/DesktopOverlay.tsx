@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ScreenInfo, VoiceParticipant } from "@noxxie/shared";
 import { pointerColor, type ScreenAnnotations } from "@/lib/annotations";
-import { desktopOverlay, overlayTarget, type OverlayState } from "@/lib/desktopOverlay";
+import { desktopOverlay, overlayTarget, type OverlayState, type OverlayTarget } from "@/lib/desktopOverlay";
 import { Cursor, Drawings } from "./ScreenAnnotations";
 import styles from "./ScreenAnnotations.module.css";
 
@@ -47,14 +47,13 @@ export function overlayState(store: ScreenAnnotations, peerId: string, participa
  */
 export function useDesktopOverlay(store: ScreenAnnotations, peerId: string, screenInfo: ScreenInfo | null, sharing: boolean, participants: VoiceParticipant[]) {
   const target = sharing ? overlayTarget(screenInfo) : undefined;
-  const key = target === undefined ? null : target ? `${target.x},${target.y},${target.width},${target.height}` : "any";
+  const key = target ? JSON.stringify(target) : null;
   const latest = useRef({ peerId, participants });
   latest.current = { peerId, participants };
 
   useEffect(() => {
     if (!key || !desktopOverlay.supported()) return;
-    const [x, y, width, height] = key.split(",").map(Number);
-    const target = key === "any" ? null : { x, y, width, height };
+    const target = JSON.parse(key) as OverlayTarget;
     let frame = 0;
     const send = () => {
       frame = 0;

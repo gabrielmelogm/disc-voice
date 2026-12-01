@@ -10,9 +10,9 @@ const info = (overrides: Partial<ScreenInfo>): ScreenInfo =>
 describe("drawing over the shared screen", () => {
   it("draws over a monitor, where the system placed it, and never over a window", () => {
     expect(overlayTarget(info({ position: [2560, 0] }))).toEqual({ x: 2560, y: 0, width: 1920, height: 1080 });
-    // A monitor the system didn't place: the desktop picks one.
-    expect(overlayTarget(info({}))).toBeNull();
-    expect(overlayTarget(info({ source: "unknown" }))).toBeNull();
+    // Not placed by the system (Windows' picker says only the size): the app matches it to a monitor.
+    expect(overlayTarget(info({}))).toEqual({ x: null, y: null, width: 1920, height: 1080 });
+    expect(overlayTarget(info({ source: "unknown" }))).toEqual({ x: null, y: null, width: 1920, height: 1080 });
     expect(overlayTarget(info({ source: "window", position: [0, 0] }))).toBeUndefined();
     expect(overlayTarget(null)).toBeUndefined();
   });
