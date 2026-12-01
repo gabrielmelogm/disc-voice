@@ -8,3 +8,7 @@
 .context-menu [role="menuitem"].danger svg { color: currentColor; }
 .context-menu [role="menuitem"].danger:focus { background: var(--danger-soft); }
 .context-menu-separator { height: 1px; margin: 4px 6px; background: var(--line); }
+.context-menu-header { display: flex; align-items: center; gap: 10px; padding: 6px 8px 4px; --avatar-cutout: var(--surface-raised); }
+.context-menu-header > span:last-child { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.context-menu-header strong { font-size: 15px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.context-menu-header small { color: var(--ink-subtle); font-size: 12px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

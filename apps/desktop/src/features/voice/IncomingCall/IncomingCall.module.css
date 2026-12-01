@@ -1,0 +1,13 @@
+.stack { position: fixed; top: 20px; left: 50%; z-index: 1002; display: flex; flex-direction: column; gap: 8px; width: min(440px, calc(100vw - 32px)); transform: translateX(-50%); }
+.card { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: var(--shadow-md), 0 0 0 1px var(--line); color: var(--ink); --avatar-cutout: var(--surface-raised); }
+.avatar { flex: none; display: flex; }
+.text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.text strong { font-size: 14px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.text span { display: flex; align-items: center; gap: 4px; color: var(--ink-muted); font-size: 12px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.text span svg { flex: none; }
+.actions { display: flex; flex: none; gap: 6px; }
+@media (max-width: 420px) { .card { flex-wrap: wrap; } .actions { width: 100%; justify-content: flex-end; } }
+
+.notice { position: fixed; top: 20px; left: 50%; z-index: 1001; display: flex; align-items: center; gap: 8px; max-width: min(480px, calc(100vw - 32px)); margin: 0; padding: 10px 16px; transform: translateX(-50%); border-radius: 9999px; background: var(--surface-raised); box-shadow: var(--shadow-md), 0 0 0 1px var(--line); color: var(--ink); font-size: 14px; font-weight: 600; }
+.notice.error { border-radius: var(--radius-md); background: var(--danger-soft); color: var(--danger-text); }
+.dot { flex: none; width: 8px; height: 8px; border-radius: 9999px; background: var(--speaking); }
