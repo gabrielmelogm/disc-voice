@@ -478,7 +478,8 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
             onJump={messageId => { setFocusMessage({ channelId: channel.id, messageId, nonce: Date.now() }); setPinsOpen(null); }} />
           : <TextChannel key={`${channel.id}:${focusMessage?.channelId === channel.id ? focusMessage.nonce : ""}`} channel={channel} realtime={realtime.client} revision={realtime.revision} self={user}
           members={people} focusId={focusMessage?.channelId === channel.id ? focusMessage.messageId : undefined} readState={unread.loaded ? unread.reads[channel.id] ?? null : undefined}
-          covered={dmsOpen} onRead={(messageId, remaining) => unread.markRead(channel.id, messageId, remaining)} />}
+          covered={dmsOpen} servers={servers} onJoined={acceptServer} onInviteOpen={code => setDialog({ kind: "join", code })}
+          onRead={(messageId, remaining) => unread.markRead(channel.id, messageId, remaining)} />}
           {showDetails && <ChannelDetails user={user} selfStatus={myStatus.status} members={members} voiceChannels={voiceChannels} participants={participants}
             voiceState={voiceState} onShowMembers={() => setMembersOpen(true)} width={detailsWidth} onResize={setDetailsWidth} onClose={() => setDetailsOpen(false)} />}
         </main>
@@ -511,6 +512,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
         <div className={styles.dmStage}>
           {dmId
             ? <DirectMessages conversation={conversation} realtime={realtime.client} revision={realtime.revision} self={user}
+              servers={servers} onJoined={acceptServer} onInviteOpen={code => setDialog({ kind: "join", code })}
               readState={conversation && unread.loaded ? unread.reads[conversation.channel.id] ?? null : undefined}
               onRead={unread.markRead} onNew={() => setNewDm(true)} profileOpen={profileOpen} onProfile={() => setProfileOpen(open => !open)} />
             : <FriendsPage friends={friends} selfId={user.id} onMessage={messagePerson} />}
@@ -553,6 +555,11 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
     {onboarding && <DiscordOnboarding account={onboarding} user={user} realtime={realtime.client} onServer={acceptServer} onUserChange={onUserChange}
       onOpen={id => { setSelected(id); show("server"); }} onDone={() => setOnboarding(null)} />}
     {dialog && !loading && <ServerDialog mode={dialog} realtime={realtime.client} onClose={() => setDialog(null)} onServer={acceptServer}
+      friends={friends.friends} memberIds={dialog.kind === "invite" && dialog.server.id === selected ? members.members.map(member => member.user.id) : []}
+      onInviteFriend={async (person, url) => {
+        const conversation = dms.conversations.find(dm => dm.user.id === person.id) ?? await dms.open(person.id);
+        await api.sendMessage(conversation.channel.id, crypto.randomUUID(), url);
+      }}
       onOpenServer={id => { setSelected(id); show("server"); }} onChannel={next => {
       if (next.serverId !== selected) return;
       setChannels(current => current.some(c => c.id === next.id) ? current.map(c => c.id === next.id ? { ...c, ...next } : c) : [...current, next]);

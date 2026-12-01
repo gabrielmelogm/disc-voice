@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Clock, MessageCircle, Plus, RefreshCw, Search, UserCheck, UserPlus, Users, X } from "lucide-react";
-import type { DirectConversation, Friendship, PresenceStatus, ReadState, User, UserProfile } from "@noxxie/shared";
+import type { DirectConversation, Friendship, PresenceStatus, ReadState, Server, User, UserProfile } from "@noxxie/shared";
 import { api, message } from "@/lib/api";
 import { mentionText } from "@/lib/mentions";
 import type { Realtime } from "@/lib/realtime";
@@ -70,7 +70,7 @@ export function DirectMessagesSidebar({ conversations, selectedId, selfId, unrea
 }
 
 /** The open conversation, or an invitation to start one. */
-export function DirectMessages({ conversation, realtime, revision, self, readState, onRead, onNew, profileOpen, onProfile }: {
+export function DirectMessages({ conversation, realtime, revision, self, readState, onRead, onNew, profileOpen, onProfile, servers = [], onJoined, onInviteOpen }: {
   conversation: DirectConversation | undefined;
   realtime: Realtime;
   revision: number;
@@ -79,6 +79,7 @@ export function DirectMessages({ conversation, realtime, revision, self, readSta
   readState?: ReadState | null;
   onRead: (channelId: string, messageId: string, remaining: number) => void;
   onNew: () => void;
+  servers?: Server[]; onJoined?: (server: Server) => void; onInviteOpen?: (code: string) => void;
   /** The profile panel beside the conversation, and the button that shows or hides it. */
   profileOpen?: boolean;
   onProfile?: () => void;
@@ -102,6 +103,7 @@ export function DirectMessages({ conversation, realtime, revision, self, readSta
         aria-label={profileOpen ? "Esconder perfil" : "Mostrar perfil"} title={profileOpen ? "Esconder perfil" : "Mostrar perfil"} onClick={onProfile}><Users size={20} /></button>}
     </header>
     <TextChannel key={channel.id} channel={channel} peer={user} autoFocus realtime={realtime} revision={revision} self={self}
+      servers={servers} onJoined={onJoined} onInviteOpen={onInviteOpen}
       readState={readState} onRead={(messageId, remaining) => onRead(channel.id, messageId, remaining)} />
   </main>;
 }

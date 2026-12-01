@@ -1,7 +1,23 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
-import { imageLinks, mediaKind, MessageText, parseMessage } from "./MessageContent";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api, ApiError, sessionToken } from "@/lib/api";
+import { imageLinks, inviteLinks, InviteCard, mediaKind, MessageText, parseMessage } from "./MessageContent";
+
+beforeEach(() => {
+  const storage = () => {
+    const items = new Map<string, string>();
+    return { getItem: (key: string) => items.get(key) ?? null, setItem: (key: string, value: string) => { items.set(key, value); },
+      removeItem: (key: string) => { items.delete(key); } };
+  };
+  vi.stubGlobal("localStorage", storage());
+  vi.stubGlobal("sessionStorage", storage());
+});
+afterEach(() => { vi.restoreAllMocks(); sessionToken.clear(); });
+const code = "123e4567-e89b-12d3-a456-426614174000";
+const url = `${window.location.origin}/?invite=${code}`;
+const server = { id: "server-1", name: "Clube do Livro", ownerId: "owner" };
+const invite = { code, url, server };
 
 describe("message text", () => {
   it("finds links without the punctuation around them", () => {
@@ -79,5 +95,62 @@ describe("message text", () => {
     expect(mediaKind({ ...file, filename: "a.mp4", contentType: null })).toBe("video");
     expect(mediaKind({ ...file, filename: "a.mp3", contentType: "audio/mpeg" })).toBe("audio");
     expect(mediaKind({ ...file, filename: "a.png", contentType: "image/png", unavailable: true })).toBe("file");
+  });
+
+  it("only extracts this app's invite links (at most three, without code or duplicates)", () => {
+    const codes = [0, 1, 2, 3].map(n => `123e4567-e89b-12d3-a456-42661417400${n}`);
+    expect(inviteLinks([
+      `\`${url}\` https://other.example/?invite=${codes[0]}`,
+      ...codes.map(value => `${window.location.origin}/?invite=${value}`),
+      `${window.location.origin}/?invite=${codes[0]}`,
+    ].join(" "))).toEqual(codes.slice(0, 3));
+    expect(inviteLinks(`https://other.example/?invite=${code} https://other.example/photo.jpg`)).toEqual([]);
+  });
+
+  it("opens the internal flow for invite links, leaving external links alone", async () => {
+    const onInviteOpen = vi.fn();
+    const popup = vi.spyOn(window, "open").mockReturnValue(null);
+    render(<MessageText text={`${url} https://other.example/?invite=${code}`} onInviteOpen={onInviteOpen} />);
+    await userEvent.setup().click(screen.getByRole("link", { name: url }));
+    expect(onInviteOpen).toHaveBeenCalledWith(code);
+    expect(popup).not.toHaveBeenCalled();
+    await userEvent.setup().click(screen.getByRole("link", { name: `https://other.example/?invite=${code}` }));
+    expect(popup).toHaveBeenCalledOnce();
+  });
+});
+
+describe("invite cards", () => {
+  it("loads once per code, joins and lets existing members open their server", async () => {
+    const preview = vi.spyOn(api, "previewInvite").mockResolvedValue(invite);
+    const join = vi.spyOn(api, "join").mockResolvedValue(server);
+    const onJoined = vi.fn();
+    const user = userEvent.setup();
+    const { rerender } = render(<><InviteCard code={code} servers={[]} onJoined={onJoined} /><InviteCard code={code} servers={[]} onJoined={onJoined} /></>);
+    expect((await screen.findAllByText("Clube do Livro")).length).toBe(2);
+    expect(preview).toHaveBeenCalledTimes(1);
+    await user.click(screen.getAllByRole("button", { name: "Entrar" })[0]);
+    expect(join).toHaveBeenCalledWith(code);
+    expect(onJoined).toHaveBeenCalledWith(server);
+    rerender(<InviteCard code={code} servers={[server]} onJoined={onJoined} />);
+    await user.click(screen.getByRole("button", { name: "Abrir" }));
+    expect(join).toHaveBeenCalledTimes(1);
+    expect(onJoined).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows invalid invites without an action", async () => {
+    vi.spyOn(api, "previewInvite").mockRejectedValue(new ApiError("Convite não encontrado.", 404));
+    render(<InviteCard code={code} servers={[]} onJoined={vi.fn()} />);
+    expect(await screen.findByText("Convite inválido")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Entrar" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the card and shows the join error when banned", async () => {
+    vi.spyOn(api, "previewInvite").mockResolvedValue(invite);
+    vi.spyOn(api, "join").mockRejectedValue(new ApiError("Você foi banido deste servidor.", 403));
+    const user = userEvent.setup();
+    render(<InviteCard code={code} servers={[]} onJoined={vi.fn()} />);
+    await user.click(await screen.findByRole("button", { name: "Entrar" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Você foi banido deste servidor."));
+    expect(screen.getByRole("button", { name: "Entrar" })).toBeEnabled();
   });
 });

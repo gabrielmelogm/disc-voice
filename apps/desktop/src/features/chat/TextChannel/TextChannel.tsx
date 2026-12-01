@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
-import type { Channel, ChatMessage, CloudFile, GifChoice, MessagePage, Reaction, ReadState, User } from "@noxxie/shared";
+import type { Channel, ChatMessage, CloudFile, GifChoice, MessagePage, Reaction, ReadState, Server, User } from "@noxxie/shared";
 import { FileText, History, ImagePlay, MessageSquareText, Pencil, Pin, PinOff, Plus, Reply, SendHorizontal, Smile, SmilePlus, Trash2, Upload, X } from "lucide-react";
 import { TYPING_INTERVAL, typingLabel, useTyping } from "@/hooks/useTyping";
 import { api, message } from "@/lib/api";
@@ -12,7 +12,7 @@ import { EmojiPicker } from "@/features/chat/EmojiPicker";
 import { GifImage, GifPicker } from "@/features/chat/GifPicker";
 import { SEPARATOR, useContextMenu } from "@/shared/ContextMenu";
 import { applyReaction, DeleteMessageDialog, MentionSuggestions, MessageToolbar, previewOf, Reactions, ReplyQuote } from "@/features/chat/MessageActions";
-import { Attachments, fileSize, ImageThumb, imageLinks, MediaViewer, MessageText, type Media } from "@/features/chat/MessageContent";
+import { Attachments, fileSize, ImageThumb, imageLinks, inviteLinks, InviteCard, MediaViewer, MessageText, type Media } from "@/features/chat/MessageContent";
 import { ProfileButton } from "@/features/profile/ProfileCard";
 import { TopRoleBadge, useCan, useServerRoles } from "@/features/servers/ServerRoles";
 import { Avatar } from "@/shared/ui";
@@ -113,7 +113,7 @@ function unreadCountLabel(count: number) {
  * `room`: the chat of a voice room, in the narrow panel next to the call.
  * `covered`: something covers the chat (the direct messages window), so nothing counts as read.
  */
-export function TextChannel({ channel, realtime, revision, self, focusId, readState, onRead, peer, members = [], room = false, covered = false, autoFocus = false }: {
+export function TextChannel({ channel, realtime, revision, self, focusId, readState, onRead, peer, members = [], room = false, covered = false, autoFocus = false, servers = [], onJoined, onInviteOpen }: {
   channel: Channel; realtime: Realtime; revision: number; self?: User; focusId?: string;
   readState?: ReadState | null;
   onRead?: (messageId: string, remaining: number) => void; peer?: User;
@@ -121,6 +121,7 @@ export function TextChannel({ channel, realtime, revision, self, focusId, readSt
   members?: User[]; room?: boolean; covered?: boolean;
   /** Focus the composer when the conversation opens. */
   autoFocus?: boolean;
+  servers?: Server[]; onJoined?: (server: Server) => void; onInviteOpen?: (code: string) => void;
 }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [pending, setPending] = useState<Pending[]>([]);
@@ -861,10 +862,12 @@ export function TextChannel({ channel, realtime, revision, self, focusId, readSt
                 {editing.error && <p className={styles.messageError} role="alert">{editing.error}</p>}
                 <p className={styles.messageEditHint}>Esc para <button type="button" className="link-button" onClick={() => setEditing(null)}>cancelar</button> · Enter para <button type="submit" className="link-button" disabled={editing.saving}>{editing.saving ? "salvando…" : "salvar"}</button></p>
               </form>
-              : item.content ? <MessageText text={item.content} mentions={item.mentions} selfId={self?.id}
+               : item.content ? <MessageText text={item.content} mentions={item.mentions} selfId={self?.id} onInviteOpen={onInviteOpen}
                 suffix={item.editedAt && <> <span className={styles.editedTag} title={`Editada em ${new Date(item.editedAt).toLocaleString("pt-BR")}`}>(editado)</span></>} />
               : !item.attachments?.length && <p className="muted"><em>Mensagem sem texto</em></p>}
-              {item.content && imageLinks(item.content).map(url => <ImageThumb key={url} url={url} name={url.split("/").pop() || "imagem"} onView={setViewing} />)}
+               {item.content && imageLinks(item.content).map(url => <ImageThumb key={url} url={url} name={url.split("/").pop() || "imagem"} onView={setViewing} />)}
+               {item.content && onJoined && inviteLinks(item.content).map(code =>
+                 <InviteCard key={code} code={code} servers={servers} onJoined={onJoined} />)}
               {!!item.attachments?.length && <Attachments files={item.attachments} onView={setViewing} />}
               {!!item.reactions?.length && <Reactions reactions={item.reactions} names={names} selfId={self?.id}
                 onToggle={(emoji, add) => void toggleReaction(item, emoji, add)} onAdd={() => openReactions(item.id)} />}

@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DiscordStatus, RealtimeEvent } from "@noxxie/shared";
@@ -95,5 +95,27 @@ describe("editing a channel", () => {
     expect(rename).toHaveBeenCalledWith("channel-1", "conversa");
     expect(onChannel).toHaveBeenCalledWith({ ...channel, name: "conversa" });
     expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe("inviting friends", () => {
+  it("filters friends, excludes members, and sends the server link by DM", async () => {
+    const user = userEvent.setup();
+    const first = { id: "friend-1", name: "Ana", email: "ana@example.com" };
+    const other = { id: "friend-2", name: "Bruno", email: "bruno@example.com" };
+    const member = { id: "member-1", name: "Ana Maria", email: "maria@example.com" };
+    const link = "https://noxxie.io/?invite=123e4567-e89b-12d3-a456-426614174000";
+    const getInvite = vi.spyOn(api, "invite").mockResolvedValue({ code: "123e4567-e89b-12d3-a456-426614174000", url: link, server });
+    const onInviteFriend = vi.fn().mockResolvedValue(undefined);
+    render(<ServerDialog mode={{ kind: "invite", server }} friends={[first, other, member].map(person => ({ user: person, status: "online" as const, since: "2026-11-30T00:00:00Z" }))}
+      memberIds={[member.id]} onInviteFriend={onInviteFriend} onClose={() => {}} onServer={() => {}} onChannel={() => {}} />);
+    await user.type(screen.getByLabelText("Buscar amigos"), "ana");
+    expect(screen.getByText("Ana")).toBeVisible();
+    expect(screen.queryByText("Ana Maria")).not.toBeInTheDocument();
+    expect(screen.queryByText("Bruno")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Convidar" }));
+    await waitFor(() => expect(onInviteFriend).toHaveBeenCalledWith(first, link));
+    expect(getInvite).toHaveBeenCalledWith(server.id);
+    expect(screen.getByRole("button", { name: "Enviado" })).toBeDisabled();
   });
 });
