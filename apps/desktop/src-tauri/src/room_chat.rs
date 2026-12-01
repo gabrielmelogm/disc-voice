@@ -51,7 +51,11 @@ pub async fn room_chat_open<R: Runtime>(
         channel_id.to_ascii_lowercase()
     );
     let builder = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App(url.into()))
-        .title(if title.trim().is_empty() { "noxxie".into() } else { title })
+        .title(if title.trim().is_empty() {
+            "noxxie".into()
+        } else {
+            title
+        })
         .inner_size(420.0, 680.0)
         // The page's own minimum width (`body` in base.css).
         .min_inner_size(360.0, 420.0)
