@@ -149,6 +149,50 @@ describe("voice lifecycle", () => {
     voice.dispose();
   });
 
+  it("remembers mute and deafen across calls, instances and restarts", async () => {
+    const first = setup();
+    expect(first.voice.getSnapshot()).toMatchObject({ muted: false, deafened: false });
+    first.voice.toggleMute();
+    first.voice.toggleDeafen();
+    expect(localStorage.getItem("noxxie.voice.muted")).toBe("on");
+    expect(localStorage.getItem("noxxie.voice.deafened")).toBe("on");
+    first.voice.dispose();
+
+    // A new instance (app restarted, account or instance switched) starts as it was left.
+    const media = stream();
+    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: {
+      getUserMedia: vi.fn().mockResolvedValue(media.media),
+      enumerateDevices: vi.fn().mockResolvedValue([]), addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    } });
+    const { voice, send, event } = setup();
+    expect(voice.getSnapshot()).toMatchObject({ muted: true, deafened: true });
+    await voice.join(channel);
+    // The mic is off before anyone could hear it, and the others see the icons from the start.
+    expect(media.track.enabled).toBe(false);
+    expect(send).toHaveBeenCalledWith({ type: "voice.join", channelId: channel.id, muted: true, deafened: true });
+    event({ type: "voice.joined", channelId: channel.id, peerId: "self", participants: [participant] });
+
+    // Turning deafen off goes back to the mic as it was: still muted.
+    voice.toggleDeafen();
+    expect(localStorage.getItem("noxxie.voice.deafened")).toBe("off");
+    expect(voice.getSnapshot()).toMatchObject({ muted: true, deafened: false });
+    expect(media.track.enabled).toBe(false);
+    voice.toggleMute();
+    expect(localStorage.getItem("noxxie.voice.muted")).toBe("off");
+    expect(media.track.enabled).toBe(true);
+    voice.dispose();
+    const next = setup();
+    expect(next.voice.getSnapshot()).toMatchObject({ muted: false, deafened: false });
+    next.voice.dispose();
+  });
+
+  it("ignores an unknown saved mute value", () => {
+    localStorage.setItem("noxxie.voice.muted", "true");
+    const { voice } = setup();
+    expect(voice.getSnapshot().muted).toBe(false);
+    voice.dispose();
+  });
+
   it("plays the connect cue when the user joins, not when reconnecting or deafened", async () => {
     const media = stream();
     Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: {
@@ -749,6 +793,17 @@ describe("native calls (Linux: WebKitGTK has no WebRTC)", () => {
     } });
   });
   afterEach(() => { vi.restoreAllMocks(); });
+
+  it("starts the native call muted and deafened from the saved preference", async () => {
+    localStorage.setItem("noxxie.voice.muted", "on");
+    localStorage.setItem("noxxie.voice.deafened", "on");
+    const engine = nativeEngine();
+    const { voice, send } = setup();
+    await voice.join(channel);
+    expect(engine.join).toHaveBeenCalledWith(expect.objectContaining({ muted: true, deafened: true }), expect.any(Function));
+    expect(send).toHaveBeenCalledWith({ type: "voice.join", channelId: channel.id, muted: true, deafened: true });
+    voice.dispose();
+  });
 
   async function inNativeCall() {
     const engine = nativeEngine();

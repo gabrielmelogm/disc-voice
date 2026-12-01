@@ -169,7 +169,7 @@ describe("commands", () => {
     const { input, user } = open();
     await user.type(input, "/");
     expect(optionNames().length).toBeGreaterThan(5);
-    expect(screen.getByRole("option", { name: /^\/mute: Você não está em uma chamada/ })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("option", { name: /^\/sair: Você não está em uma chamada/ })).toHaveAttribute("aria-disabled", "true");
     await user.type(input, "inv");
     expect(optionNames()).toEqual(["/invite [servidor]: Copia o link de convite do servidor aberto ou do servidor informado."]);
     expect(api.search).not.toHaveBeenCalled();
@@ -200,8 +200,8 @@ describe("commands", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Você não tem a permissão “Criar convite” neste servidor.");
 
     await user.clear(input);
-    await user.type(input, "/mute{Enter}");
-    expect(commands.toggleMute).not.toHaveBeenCalled();
+    await user.type(input, "/sair{Enter}");
+    expect(commands.leaveCall).not.toHaveBeenCalled();
     expect(screen.getByRole("alert")).toHaveTextContent("Você não está em uma chamada.");
   });
 
