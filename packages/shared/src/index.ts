@@ -590,6 +590,35 @@ export interface VoiceParticipant {
   camera?: boolean;
   /** The shared screen carries the computer's audio. Absent from older servers. */
   screenAudio?: boolean;
+  /** Who may draw on the shared screen (only while `screen`). Absent from older servers. */
+  draw?: DrawPolicy;
+}
+
+/**
+ * Who may draw on a shared screen, as the person sharing it chose: anyone in
+ * the room, the people in `allowed` (the others may ask), or nobody else.
+ */
+export type DrawMode = "everyone" | "chosen" | "onlyMe";
+export interface DrawPolicy {
+  mode: DrawMode;
+  /** Accounts picked in `chosen`. */
+  allowed: string[];
+}
+
+export type DrawTool = "pen" | "marker";
+export type DrawColor = "red" | "lime" | "blue" | "yellow" | "white";
+/**
+ * A spot on a shared screen: x and y from 0 to 10 000, left to right and top
+ * to bottom, whatever its size.
+ */
+export type ScreenPoint = [number, number];
+export interface ScreenStroke {
+  /** Chosen by the app drawing it; unique among the strokes of its account. */
+  id: number;
+  userId: string;
+  tool: DrawTool;
+  color: DrawColor;
+  points: ScreenPoint[];
 }
 
 /**
@@ -634,7 +663,19 @@ export type RealtimeEvent =
   | { type: "user.updated"; user: User }
   | { type: "server.snapshot"; serverId: string | null; channels: Record<string, VoiceParticipant[]> }
   | { type: "voice.participants"; serverId: string; channelId: string; participants: VoiceParticipant[] }
-  | { type: "voice.joined"; channelId: string; peerId: string; participants: VoiceParticipant[] }
+  /** `boards`: the drawings on each screen shared in the room, by the sharer's peer. Absent from older servers. */
+  | { type: "voice.joined"; channelId: string; peerId: string; participants: VoiceParticipant[]; boards?: Record<string, ScreenStroke[]> }
+  /** Someone in the room moved their pointer on the screen `screenId` shares, or hid it (`at` null). */
+  | { type: "screen.point"; channelId: string; screenId: string; peerId: string; userId: string; at: ScreenPoint | null }
+  /** Someone started a stroke on a shared screen or drew more of it: `points` go at its end. */
+  | { type: "screen.draw"; channelId: string; screenId: string; stroke: Omit<ScreenStroke, "points">; points: ScreenPoint[] }
+  /**
+   * Drawings were erased: stroke `stroke` of `userId`, every stroke of
+   * `userId` (no `stroke`), or everyone's (`userId` null, by the sharer).
+   */
+  | { type: "screen.erase"; channelId: string; screenId: string; userId: string | null; stroke: number | null }
+  /** Someone asks to draw on the screen the user shares. */
+  | { type: "screen.asked"; channelId: string; screenId: string; user: User }
   /**
    * `removed`: the user left or was banned, or the server was deleted.
    * `moved`: `by` moved the user to the room `to`, which the app joins next.
@@ -697,4 +738,14 @@ export type RealtimeCommand =
   | { type: "presence.set"; status: ChosenStatus }
   /** Calls a member of the server into the voice room the user is in. */
   | { type: "voice.ring"; userId: string }
-  | { type: "voice.ring.decline"; callerId: string };
+  | { type: "voice.ring.decline"; callerId: string }
+  /** Moves (or hides, with `at` null) the user's pointer on the screen `screenId` (a peer) shares. */
+  | { type: "screen.point"; screenId: string; at: ScreenPoint | null }
+  /** Starts stroke `stroke` on a shared screen, or adds points to it (at most 64 at once). */
+  | { type: "screen.draw"; screenId: string; stroke: number; tool: DrawTool; color: DrawColor; points: ScreenPoint[] }
+  /** Erases one of the user's strokes, all of them, or (`all`, the sharer only) everyone's. */
+  | { type: "screen.erase"; screenId: string; stroke?: number; all?: boolean }
+  /** Who may draw on the screen the user shares. */
+  | { type: "screen.policy"; mode: DrawMode; allowed: string[] }
+  /** Asks the person sharing a screen to let the user draw on it. */
+  | { type: "screen.ask"; screenId: string };

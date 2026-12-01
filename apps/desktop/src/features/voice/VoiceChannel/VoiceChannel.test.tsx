@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ChatMessage, RealtimeEvent, VoiceParticipant } from "@noxxie/shared";
+import type { ChatMessage, RealtimeEvent, User, VoiceParticipant } from "@noxxie/shared";
+import { ScreenAnnotations } from "@/lib/annotations";
 import { api } from "@/lib/api";
 import type { Realtime } from "@/lib/realtime";
 import type { Voice, VoiceState } from "@/lib/voice";
@@ -52,6 +53,7 @@ function voice() {
     startScreen: vi.fn().mockResolvedValue(undefined), stopScreen: vi.fn(), focusScreen: vi.fn(), setScreenPaused: vi.fn(), join: vi.fn(), leave: vi.fn(), hangUp: vi.fn(), toggleMute: vi.fn(), toggleDeafen: vi.fn(),
     startCamera: vi.fn().mockResolvedValue(undefined), stopCamera: vi.fn(), setCamera: vi.fn(), setCameraQuality: vi.fn(), refreshCameras: vi.fn().mockResolvedValue(undefined),
     setInput: vi.fn().mockResolvedValue(undefined), setOutput: vi.fn().mockResolvedValue(undefined), refreshDevices: vi.fn().mockResolvedValue(undefined),
+    annotations: new ScreenAnnotations({ send: vi.fn() }, () => ({ channelId: null, peerId: "", participants: [] }), () => undefined),
   };
 }
 
@@ -319,6 +321,105 @@ describe("VoiceChannel screen sharing", () => {
       participants={[self, friend]} online />);
     expect(screen.queryByRole("slider")).toBeNull();
     expect(screen.getByRole("img", { name: "Com áudio do computador" })).toBeVisible();
+  });
+});
+
+describe("VoiceChannel pointing and drawing on a screen", () => {
+  beforeEach(() => {
+    localStorage.removeItem("noxxie.screenTool");
+    // jsdom lays nothing out: give the screen a size so the drawing layer covers it.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 1600, height: 900, right: 1600, bottom: 900, x: 0, y: 0, toJSON: () => ({}) });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  /** A call whose drawings go through a real store, with what it sends. */
+  function annotated(participants: VoiceParticipant[]) {
+    const send = vi.fn();
+    const store = new ScreenAnnotations({ send }, () => ({ channelId: channel.id, peerId: "self", participants }), () => user.id);
+    return { controls: { ...voice(), annotations: store } as unknown as Voice, send, store };
+  }
+
+  it("points at the screen in focus, and draws on it from the tool's menu", async () => {
+    const participants = [self, sharer];
+    const { controls, send } = annotated(participants);
+    render(<VoiceChannel {...chat()} channel={channel} voice={controls} state={state({ remoteScreens: { friend: {} as MediaStream } })} participants={participants} online />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Apontar" }));
+    expect(screen.getByRole("button", { name: "Apontando" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.pointerMove(screen.getByRole("application", { name: /Apontar na tela compartilhada/ }), { clientX: 800, clientY: 225 });
+    await vi.waitFor(() => expect(send).toHaveBeenCalledWith({ type: "screen.point", screenId: "friend", at: [5_000, 2_500] }));
+    expect(screen.getByText("você apontando")).toBeVisible();
+    // Escape puts the tool down and hides our pointer.
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(send).toHaveBeenLastCalledWith({ type: "screen.point", screenId: "friend", at: null });
+    expect(screen.queryByRole("application")).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "Escolher entre apontar e desenhar" }));
+    await userEvent.click(screen.getByRole("menuitemradio", { name: /Desenhar/ }));
+    const toolbar = screen.getByRole("toolbar", { name: "Ferramentas de desenho" });
+    await userEvent.click(within(toolbar).getByRole("button", { name: "Marca-texto" }));
+    await userEvent.click(within(toolbar).getByRole("button", { name: "Azul" }));
+    const area = screen.getByRole("application", { name: "Área de desenho sobre a tela compartilhada" });
+    fireEvent.pointerDown(area, { button: 0, clientX: 0, clientY: 0, pointerId: 1 });
+    fireEvent.pointerMove(area, { clientX: 1600, clientY: 900, pointerId: 1 });
+    fireEvent.pointerUp(area, { pointerId: 1 });
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "screen.draw", screenId: "friend", tool: "marker", color: "blue", points: [[0, 0], [10_000, 10_000]] }));
+    // Someone else's pointer shows with their name.
+    act(() => (controls.annotations as ScreenAnnotations).handle({ type: "screen.point", channelId: channel.id, screenId: "friend", peerId: "caio", userId: "user-2", at: [10, 10] }));
+    expect(screen.getByText("Bia apontando")).toBeVisible();
+
+    await userEvent.click(within(toolbar).getByRole("button", { name: "Apagar meus desenhos" }));
+    expect(send).toHaveBeenLastCalledWith({ type: "screen.erase", screenId: "friend" });
+    await userEvent.click(within(toolbar).getByRole("button", { name: "Concluir" }));
+    expect(screen.queryByRole("toolbar")).toBeNull();
+  });
+
+  it("asks to draw when the person sharing picks who draws", async () => {
+    const participants = [self, { ...sharer, draw: { mode: "chosen" as const, allowed: [] } }];
+    const { controls, send } = annotated(participants);
+    render(<VoiceChannel {...chat()} channel={channel} voice={controls} state={state({ remoteScreens: { friend: {} as MediaStream } })} participants={participants} online />);
+    await userEvent.click(screen.getByRole("button", { name: "Escolher entre apontar e desenhar" }));
+    const draw = screen.getByRole("menuitemradio", { name: /Desenhar/ });
+    expect(draw).toHaveAttribute("aria-disabled", "true");
+    expect(draw).toHaveTextContent("Bia não liberou o desenho");
+    await userEvent.click(screen.getByRole("button", { name: "Pedir para desenhar" }));
+    expect(send).toHaveBeenCalledWith({ type: "screen.ask", screenId: "friend" });
+    await userEvent.click(screen.getByRole("button", { name: "Escolher entre apontar e desenhar" }));
+    expect(screen.getByRole("button", { name: "Pedido enviado" })).toBeDisabled();
+  });
+
+  it("chooses who draws on our screen, answers requests and erases the drawings", async () => {
+    const mine = { ...self, screen: true, draw: { mode: "everyone" as const, allowed: [] } };
+    const props = { ...chat(), channel, participants: [mine, friend], online: true };
+    const { controls, send, store } = annotated(props.participants);
+    const view = render(<VoiceChannel {...props} voice={controls} state={state({ screen: "live", localScreen: {} as MediaStream })} />);
+    act(() => store.handle({ type: "screen.asked", channelId: channel.id, screenId: "self", user: friend.user as User }));
+    expect(screen.getAllByLabelText("1 pedido para desenhar")[0]).toBeVisible();
+
+    await userEvent.click(screen.getByRole("button", { name: "Escolher entre apontar e desenhar" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: /Quem pode desenhar/ }));
+    const panel = screen.getByRole("complementary", { name: "Quem pode desenhar" });
+    // Everyone draws: nobody's switch can be changed until people are picked.
+    expect(within(panel).getByRole("switch", { name: "Permitir que Bia desenhe" })).toBeDisabled();
+    // Picking people right after "everyone" keeps whoever is in the room.
+    await userEvent.click(within(panel).getByRole("radio", { name: "Escolher" }));
+    expect(send).toHaveBeenLastCalledWith({ type: "screen.policy", mode: "chosen", allowed: ["user-2"] });
+
+    const chosen = [{ ...mine, draw: { mode: "chosen" as const, allowed: [] } }, friend];
+    view.rerender(<VoiceChannel {...props} participants={chosen} voice={controls} state={state({ screen: "live", localScreen: {} as MediaStream })} />);
+    expect(within(panel).getByRole("switch", { name: "Permitir que Bia desenhe" })).not.toBeChecked();
+    expect(within(panel).getByText("Bia quer desenhar")).toBeVisible();
+    await userEvent.click(within(panel).getByRole("button", { name: "Permitir" }));
+    expect(send).toHaveBeenLastCalledWith({ type: "screen.policy", mode: "chosen", allowed: ["user-2"] });
+    await userEvent.click(within(panel).getByRole("radio", { name: "Só eu" }));
+    expect(send).toHaveBeenLastCalledWith({ type: "screen.policy", mode: "onlyMe", allowed: [] });
+
+    await userEvent.click(within(panel).getByRole("button", { name: "Apagar meus desenhos" }));
+    expect(send).toHaveBeenLastCalledWith({ type: "screen.erase", screenId: "self" });
+    await userEvent.click(within(panel).getByRole("button", { name: "Apagar todos os desenhos" }));
+    expect(send).toHaveBeenLastCalledWith({ type: "screen.erase", screenId: "self", all: true });
+    await userEvent.click(within(panel).getByRole("button", { name: "Fechar" }));
+    expect(screen.queryByRole("complementary", { name: "Quem pode desenhar" })).toBeNull();
   });
 });
 

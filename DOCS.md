@@ -428,4 +428,16 @@ Na chamada, o botão de tela (ao lado do microfone) abre o seletor do sistema e 
 - Entrar no canal com a tela já sendo compartilhada: o novo participante deve recebê-la.
 - Sair do canal compartilhando: o indicador/borda do sistema deve sumir.
 
+#### Apontar e desenhar na tela
+
+Acima da tela em destaque, o botão **Apontar** mostra o seu cursor para todos na sala; a seta ao lado troca para **Desenhar** (caneta ou marca-texto, cinco cores, desfazer com Ctrl+Z, apagar). Esc solta a ferramenta. Quem compartilha escolhe em **Quem pode desenhar** entre *Todos* (padrão), *Escolher* (as outras pessoas podem pedir) e *Só eu*, e pode apagar só os próprios desenhos ou os de todos.
+
+Tudo passa pelo `/api/realtime` (`screen.point`, `screen.draw`, `screen.erase`, `screen.policy` e `screen.ask`), não pelo WebRTC, então funciona igual no navegador, no Windows e no motor nativo do Linux. A API confere se quem desenha está na mesma sala e tem a permissão de quem compartilha, guarda os traços na memória enquanto a tela é compartilhada (quem entra depois recebe tudo em `voice.joined`) e os descarta quando o compartilhamento termina. As coordenadas vão de 0 a 10 000 na largura e na altura da tela. Limites: 64 pontos por mensagem, 2 000 por traço, 300 traços e 40 000 pontos por tela, 32 pessoas escolhidas e 25 eventos por segundo por conexão (movimentos de cursor além disso são descartados).
+
+- Com duas contas na mesma sala, apontar e desenhar na tela da outra pessoa; o traço aparece ao vivo para quem compartilha e para quem assiste.
+- Mudar para *Só eu*: o outro lado vê “Desenhar” bloqueado; em *Escolher*, “Pedir para desenhar” chega como pedido no painel de quem compartilha.
+- Entrar na sala com desenhos já feitos: eles aparecem; parar de compartilhar: eles somem.
+
+Os desenhos aparecem sobre a tela dentro do app, não sobre a área de trabalho de quem compartilha.
+
 Os testes automatizados não substituem essa verificação com drivers e hardware reais.

@@ -1,5 +1,6 @@
 import type { Channel, RealtimeEvent, ScreenInfo, ScreenRequest, SignalPayload, VoiceParticipant } from "@noxxie/shared";
 import { voice } from "@/locales/voice";
+import { ScreenAnnotations } from "./annotations";
 import { api, message } from "./api";
 import { nativeAudio } from "./audio";
 import { cameraError, stopStream } from "./camera";
@@ -375,7 +376,16 @@ export class Voice {
   private latencyTimer?: ReturnType<typeof setInterval>;
   private offLatency?: () => void;
 
-  constructor(private realtime: Realtime) {}
+  /** Pointers and drawings on the call's shared screens, kept apart so they don't re-render the call. */
+  readonly annotations: ScreenAnnotations;
+
+  constructor(private realtime: Realtime) {
+    this.annotations = new ScreenAnnotations(
+      realtime,
+      () => ({ channelId: this.state.channel?.id ?? null, peerId: this.state.peerId, participants: this.state.participants }),
+      () => this.state.participants.find(p => p.peerId === this.state.peerId)?.user.id,
+    );
+  }
 
   private isNative() {
     this.nativeSupport ??= nativeCall.supported().catch(() => false);
@@ -398,7 +408,7 @@ export class Voice {
   }
 
   start() {
-    this.offEvent = this.realtime.onEvent(event => this.event(event));
+    this.offEvent = this.realtime.onEvent(event => { this.event(event); this.annotations.handle(event); });
     this.offStatus = this.realtime.subscribe(() => {
       const connected = this.realtime.getSnapshot().status === "connected";
       if (!connected && this.wasConnected && this.state.channel && this.state.status !== "error") {
@@ -425,6 +435,7 @@ export class Voice {
 
   dispose() {
     this.offEvent?.();
+    this.annotations.reset();
     this.offStatus?.();
     this.offLatency?.();
     navigator.mediaDevices?.removeEventListener("devicechange", this.deviceChange);
@@ -1551,6 +1562,7 @@ export class Voice {
     this.remoteVideo("camera", id);
   }
   private cleanup() {
+    this.annotations.reset();
     // Sharing ends with the call; the voice.leave (or the lost socket)
     // already tells the others.
     const claim = this.screenClaim;

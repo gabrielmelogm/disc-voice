@@ -59,7 +59,7 @@
 .pill-icon[aria-pressed="true"] { background: var(--video-surface); color: var(--on-video); }
 .stage { position: relative; display: flex; flex: 1; min-height: 0; overflow: hidden; border-radius: var(--radius-lg); background: var(--video-surface); }
 .stage:fullscreen { border-radius: 0; background: #000; }
-.stage-frames { display: flex; flex: 1; min-width: 0; background: #000; }
+.stage-frames { position: relative; display: flex; flex: 1; min-width: 0; background: #000; }
 .stage-frames video, .stage-frames canvas { display: block; width: 100%; height: 100%; object-fit: contain; }
 .stage-note { margin: auto; padding: 16px; color: var(--on-video-muted); text-align: center; }
 .stopped { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; flex: 1; padding: 24px; text-align: center; }
