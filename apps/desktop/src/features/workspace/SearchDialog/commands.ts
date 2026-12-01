@@ -107,15 +107,15 @@ export const COMMANDS: Command[] = [
   {
     name: "mute",
     aliases: ["mutar"],
-    description: "Liga ou desliga o microfone na chamada.",
-    unavailable: ctx => ctx.inCall ? null : "Você não está em uma chamada.",
+    description: "Liga ou desliga o microfone. Fora de uma chamada, vale para a próxima.",
+    unavailable: () => null,
     run: ctx => ctx.toggleMute(),
   },
   {
     name: "deafen",
     aliases: ["ensurdecer"],
-    description: "Liga ou desliga o áudio da chamada.",
-    unavailable: ctx => ctx.inCall ? null : "Você não está em uma chamada.",
+    description: "Liga ou desliga o áudio das chamadas. Fora de uma chamada, vale para a próxima.",
+    unavailable: () => null,
     run: ctx => ctx.toggleDeafen(),
   },
   {

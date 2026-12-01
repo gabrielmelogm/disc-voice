@@ -180,6 +180,15 @@ function savePreference(key: string, value: string) {
   try { localStorage.setItem(`noxxie.voice.${key}`, value); } catch { /* Optional preference. */ }
 }
 
+/** Mute and deafen are preferences: they last across calls, instances and restarts. */
+function savedFlag(key: string) {
+  return preference(key) === "on";
+}
+
+function saveFlag(key: string, value: boolean) {
+  savePreference(key, value ? "on" : "off");
+}
+
 function savedQuality(): CameraQuality {
   const saved = preference("cameraQuality");
   return saved in CAMERA_QUALITIES ? saved as CameraQuality : "360p";
@@ -283,7 +292,7 @@ export function voiceError(error: unknown): string {
 
 export class Voice {
   private state: VoiceState = {
-    status: "idle", channel: null, since: null, participants: [], muted: false, deafened: false, error: "",
+    status: "idle", channel: null, since: null, participants: [], muted: savedFlag("muted"), deafened: savedFlag("deafened"), error: "",
     speaking: [], devices: [], inputId: preference("input"), outputId: preference("output"), playbackBlocked: false, deviceBusy: false,
     peerId: "", screenSupported: false, native: false, screen: "idle", screenInfo: null, localScreen: null, remoteScreens: {}, focusedScreen: null,
     shareAudio: preference("screenAudio") !== "off", screenAudio: false, screenVolumes: savedScreenVolumes(),
@@ -497,12 +506,14 @@ export class Voice {
 
   toggleMute = () => {
     this.update({ muted: !this.state.muted });
+    saveFlag("muted", this.state.muted);
     this.syncControls();
     // Feedback only in a call; before joining, the button just sets how we will enter.
     if (this.state.channel) playMicSound();
   };
   toggleDeafen = () => {
     this.update({ deafened: !this.state.deafened });
+    saveFlag("deafened", this.state.deafened);
     this.syncControls();
   };
   private syncControls() {

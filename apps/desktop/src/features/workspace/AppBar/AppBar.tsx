@@ -161,7 +161,8 @@ function CallMark({ children, on }: { children: ReactNode; on: boolean }) {
 /**
  * Floating app bar: server switcher, call controls and global shortcuts.
  * In a call it shows the full controls on the call screen (`call`) and
- * shrinks them into a green chip anywhere else (`away`).
+ * shrinks them into a green chip anywhere else (`away`). Outside a call
+ * (`app`) the mic and headphones stay, so the user can mute before joining.
  */
 export function AppBar({ user, status = "online", chosenStatus = status, onStatus = () => {}, servers, server, view, voice, voiceState, viewingCall = false, onOpenCall, dmUnread = 0, onSelectServer, onCreateServer, onJoinServer, onManageServers, onLeaveServer, onDms, onVoice, onSettings, onVoiceSettings, onSearch, onFiles }: {
   user: User;
@@ -247,6 +248,14 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
     {mode === "away" && <>
       <span className={styles.barDivider} />
       <CallChip voice={voice} state={voiceState} serverName={callServerName} onOpen={onOpenCall ?? onVoice} />
+    </>}
+
+    {mode === "app" && <>
+      <span className={styles.barDivider} />
+      <div role="toolbar" aria-label="Microfone e áudio" className={styles.barGroup}>
+        <MicButton voice={voice} state={voiceState} menuOpen={menu === "mic"} onMenu={() => setMenu(menu === "mic" ? null : "mic")} onPicked={() => setMenu(null)} onVoiceSettings={onVoiceSettings} />
+        <DeafenButton voice={voice} state={voiceState} />
+      </div>
     </>}
 
     {mode === "call" && <>
