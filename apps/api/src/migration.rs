@@ -36,7 +36,7 @@ struct UserLanguage;
 
 impl MigrationName for UserLanguage {
     fn name(&self) -> &str {
-        "m20261209_000022_user_language"
+        "m20261210_000023_user_language"
     }
 }
 
