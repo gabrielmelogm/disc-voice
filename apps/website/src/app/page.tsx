@@ -103,7 +103,7 @@ export default function Home() {
 
       <main>
         {/* Hero */}
-        <section className="relative mx-auto grid max-w-6xl grid-cols-1 items-center gap-16 px-4 pb-24 pt-14 sm:px-6 lg:min-h-[calc(100svh-4rem)] lg:grid-cols-[1fr_1.1fr] lg:gap-10 lg:pb-16">
+        <section className="relative mx-auto grid max-w-6xl grid-cols-1 items-center gap-16 overflow-x-clip px-4 pb-24 pt-14 sm:px-6 lg:min-h-[calc(100svh-4rem)] lg:grid-cols-[1fr_1.1fr] lg:gap-10 lg:overflow-visible lg:pb-16">
           <div className="flex flex-col items-center text-center lg:items-start lg:text-left">
             <Reveal>
               <span className="inline-flex items-center gap-2 rounded-full border border-line bg-surface/80 py-1 pl-1 pr-3.5 text-xs font-bold text-ink-muted">
