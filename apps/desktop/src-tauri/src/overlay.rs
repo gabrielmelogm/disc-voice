@@ -202,12 +202,16 @@ pub mod native {
         let layered = is_wayland(&display)
             && LayerShell::get()
                 .is_some_and(|shell| shell.attach(gtk_window.upcast_ref(), monitor.as_ref()));
+        // Clicks go to whatever is under the drawings. On the widget, not
+        // only its GdkWindow (what `set_ignore_cursor_events` does): GTK
+        // restores the window's input region from the widget's on every
+        // resize, like the one the layer surface gets to cover the monitor.
+        gtk_window.input_shape_combine_region(Some(&gtk::cairo::Region::create()));
         let shown = (|| -> tauri::Result<()> {
             if !layered {
                 cover(&window, monitor.as_ref())?;
             }
             window.show()?;
-            // Clicks go to whatever is under the drawings.
             window.set_ignore_cursor_events(true)
         })();
         if let Err(error) = shown {
