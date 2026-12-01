@@ -23,6 +23,8 @@ mod pip;
 #[cfg(any(windows, target_os = "linux"))]
 mod ptt;
 #[cfg(any(windows, target_os = "linux"))]
+mod room_chat;
+#[cfg(any(windows, target_os = "linux"))]
 mod screen;
 #[cfg(any(windows, target_os = "linux"))]
 mod sounds;

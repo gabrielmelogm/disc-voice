@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "room-chat",
+  "description": "O chat de uma sala de voz aberto em janela própria: só os controles da barra de título",
+  "windows": ["room-chat-*"],
+  "platforms": ["windows", "linux"],
+  "permissions": ["core:default", "core:window:allow-minimize", "core:window:allow-toggle-maximize", "core:window:allow-close", "core:window:allow-start-dragging", "core:window:allow-internal-toggle-maximize"]
+}

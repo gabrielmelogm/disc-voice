@@ -134,6 +134,12 @@ export default {
   closeRoomChat: "Fechar chat da sala",
   dockChat: "Fixar chat ao lado",
   undockChat: "Destacar chat",
+  showChatWindow: "Mostrar chat",
+  showChatWindowLabel: "Mostrar a janela do chat da sala",
+  popOutFailed: "Não foi possível abrir o chat em outra janela.",
+  roomChatLoading: "Carregando o chat…",
+  roomChatSignedOut: "Entre no noxxie pela janela principal para ver este chat.",
+  roomChatUnavailable: "Este chat não está mais disponível.",
 
   // Call devices
   voiceSection: "Voz",

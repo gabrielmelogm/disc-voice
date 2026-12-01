@@ -132,3 +132,4 @@
 
 .call-left h2 { margin: 0; font-size: 22px; line-height: 28px; }
 .call-left :global(.button-row) { justify-content: center; gap: 8px; padding-top: 4px; }
+.pop-out-error { margin: 8px 16px 0; color: var(--danger-text); font-size: 13px; }

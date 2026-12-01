@@ -15,10 +15,14 @@ import { TitleBar } from "./shared/TitleBar";
 import { DesktopOverlay } from "./features/voice/ScreenAnnotations";
 import { preventDefaultContextMenu } from "./lib/contextMenu";
 import { isOverlayWindow } from "./lib/desktopOverlay";
+import { roomChatTarget } from "./lib/roomChatWindow";
+import { RoomChatWindow } from "./features/voice/RoomChatWindow";
 import { preventFileNavigation } from "./lib/files";
 import { applyAppearance } from "./lib/theme";
 
 const root = ReactDOM.createRoot(document.getElementById("root")!);
+// A voice room's chat popped out into a window of its own.
+const roomChat = roomChatTarget();
 if (isOverlayWindow()) {
   // The transparent window over the shared monitor: only the drawings. Clear
   // before the first paint, or the whole monitor would flash the app's background.
@@ -35,7 +39,7 @@ if (isOverlayWindow()) {
       <div className="window-frame">
         <TitleBar />
         <div className="window-content">
-          <App />
+          {roomChat ? <RoomChatWindow {...roomChat} /> : <App />}
         </div>
       </div>
     </React.StrictMode>,

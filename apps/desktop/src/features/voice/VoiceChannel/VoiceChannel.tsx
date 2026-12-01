@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type DragEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import {
-  ArrowRightLeft, Eye, EyeOff, Headphones, LoaderCircle, Maximize, MessageSquareText, Mic, MicOff, Minimize, MonitorUp, PanelRight, PhoneOff, PictureInPicture2, ShieldOff,
+  ArrowRightLeft, ExternalLink, Eye, EyeOff, Headphones, LoaderCircle, Maximize, MessageSquareText, Mic, MicOff, Minimize, MonitorUp, PhoneOff, ShieldOff,
   Signal, SignalHigh, SignalLow, SignalMedium, SignalZero, Users, Video, Volume2, VolumeOff, VolumeX, type LucideIcon,
 } from "lucide-react";
 import type { Channel, DrawColor, DrawTool, User, VoiceParticipant } from "@noxxie/shared";
 import { DEFAULT_POLICY, mayDraw } from "@/lib/annotations";
 import { desktopDrawing } from "@/lib/desktopOverlay";
+import { roomChatWindow, useRoomChatWindow } from "@/lib/roomChatWindow";
 import { api, message } from "@/lib/api";
 import type { Realtime } from "@/lib/realtime";
 import {
@@ -600,16 +601,17 @@ export function VoiceChannel({ channel, voice, state, participants, online, real
     try { localStorage.setItem("noxxie.roomChatOpen", next ? "1" : "0"); } catch { /* Kept for this session only. */ }
   };
   const [chatWidth, setChatWidth] = usePanelWidth("noxxie.roomChatWidth", 360, CHAT_MIN, CHAT_MAX);
-  // Detached, the chat floats over the video and shared screens instead of pushing them aside.
-  const [chatFloating, setChatFloating] = useState(() => {
-    try { return localStorage.getItem("noxxie.roomChatFloating") === "1"; } catch { return false; }
-  });
-  const toggleFloating = () => {
-    const next = !chatFloating;
-    setChatFloating(next);
-    try { localStorage.setItem("noxxie.roomChatFloating", next ? "1" : "0"); } catch { /* Kept for this session only. */ }
+  // Popped out, the chat lives in a window of its own; closing that window docks it back here.
+  const poppedOut = useRoomChatWindow(channel.id);
+  const [popOutError, setPopOutError] = useState(false);
+  useEffect(() => { setPopOutError(false); }, [channel.id]);
+  const popOut = () => {
+    if (!channel.serverId) return;
+    setPopOutError(false);
+    void roomChatWindow.open({ serverId: channel.serverId, channelId: channel.id }, channel.name).then(() => setChatOpen(true), () => setPopOutError(true));
   };
-  const panelWidth = chatOpen && !chatFloating ? chatWidth : null;
+  const showPanel = chatOpen && !poppedOut;
+  const panelWidth = showPanel ? chatWidth : null;
   useEffect(() => { onPanel?.(panelWidth); }, [onPanel, panelWidth]);
   useEffect(() => () => onPanel?.(null), [onPanel]);
   const since = active && state.since !== null ? new Date(state.since) : null;
@@ -656,7 +658,9 @@ export function VoiceChannel({ channel, voice, state, participants, online, real
   const voiceActions = useVoiceActions(voice, state, rooms);
   const actionsFor = (p: VoiceParticipant, isSelf: boolean) => voiceActions.actionsFor(p, channel, isSelf);
 
-  const openChat = !chatOpen && <button className={`button small ${styles.openChat}`} aria-label={t("openRoomChat")} onClick={() => setChatOpen(true)}><MessageSquareText size={16} />{t("openChat")}</button>;
+  const openChat = poppedOut
+    ? <button className={`button small ${styles.openChat}`} aria-label={t("showChatWindowLabel")} onClick={popOut}><MessageSquareText size={16} />{t("showChatWindow")}</button>
+    : !chatOpen && <button className={`button small ${styles.openChat}`} aria-label={t("openRoomChat")} onClick={() => setChatOpen(true)}><MessageSquareText size={16} />{t("openChat")}</button>;
   const stripElements = items.map((item, index) => {
     if ("share" in item) return <ShareThumb key={item.key} share={item.share} voice={voice} paused={pip} reorder={reorderFor(item.key, index)} />;
     const p = item.participant;
@@ -708,11 +712,11 @@ export function VoiceChannel({ channel, voice, state, participants, online, real
     </section>
 
     {/* Only the panel closes: the call goes on. */}
-    {chatOpen && <FloatingPanel title={t("roomChat")} label={t("callChat")} closeLabel={t("closeRoomChat")} width={chatWidth} min={CHAT_MIN} max={CHAT_MAX}
+    {showPanel && <FloatingPanel title={t("roomChat")} label={t("callChat")} closeLabel={t("closeRoomChat")} width={chatWidth} min={CHAT_MIN} max={CHAT_MAX}
       onResize={setChatWidth} onClose={() => setChatOpen(false)}
-      actions={<button type="button" className={`icon-button small ${chatFloating ? "active" : ""}`} aria-pressed={chatFloating} onClick={toggleFloating}
-        aria-label={chatFloating ? t("dockChat") : t("undockChat")} title={chatFloating ? t("dockChat") : t("undockChat")}>
-        {chatFloating ? <PanelRight size={18} /> : <PictureInPicture2 size={18} />}</button>}>
+      actions={channel.serverId && <button type="button" className="icon-button small" onClick={popOut} aria-label={t("undockChat")} title={t("undockChat")}>
+        <ExternalLink size={18} /></button>}>
+      {popOutError && <p className={styles.popOutError} role="alert">{t("popOutFailed")}</p>}
       <div className={styles.roomChat}>
         <TextChannel key={channel.id} channel={channel} realtime={realtime} revision={revision} self={self} members={members} room />
       </div>
