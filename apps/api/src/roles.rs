@@ -23,13 +23,16 @@ pub(crate) enum Permission {
     BanMembers = 64,
     /// Pin and unpin messages in the server's channels.
     PinMessages = 128,
+    /// Call other members into the voice room one is in (`voice.ring`).
+    CallMembers = 256,
 }
 
 /// Every permission bit.
-pub(crate) const ALL: i64 = 255;
+pub(crate) const ALL: i64 = 511;
 /// What @everyone allows in a new server: sharing the invite. Gerenciar canais
-/// also renames and deletes channels with their history, so only the owner
-/// and the roles they choose get it.
+/// also renames and deletes channels with their history, and calling into a
+/// voice room rings other people, so only the owner and the roles they choose
+/// get them.
 pub(crate) const EVERYONE_DEFAULT: i64 = Permission::CreateInvite as i64;
 
 /// What a member may do in a server.
@@ -603,6 +606,8 @@ mod tests {
         assert!(moderator.has(Permission::BanMembers));
         assert!(!moderator.has(Permission::ManageMessages));
         assert!(member.has(Permission::CreateInvite));
+        assert!(!member.has(Permission::CallMembers));
+        assert!(owner.has(Permission::CallMembers));
         assert!(moderator.outranks(2) && !moderator.outranks(3));
         assert!(moderator.outranks_member(&member));
         assert!(!moderator.outranks_member(&owner));
@@ -617,6 +622,7 @@ mod tests {
         assert_eq!(role_name("  Mod   Chefe ").unwrap(), "Mod Chefe");
         assert!(role_color(Some(0x1000000)).is_err());
         assert_eq!(permissions(128).unwrap(), 128);
-        assert!(permissions(256).is_err());
+        assert_eq!(permissions(256).unwrap(), 256);
+        assert!(permissions(512).is_err());
     }
 }

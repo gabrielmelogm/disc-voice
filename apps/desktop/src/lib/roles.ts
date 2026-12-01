@@ -10,6 +10,7 @@ export const PERMISSION_OPTIONS: { id: Permission; label: string; description: s
   { id: "pinMessages", label: "Fixar mensagens", description: "Permite que os membros fixem e desafixem mensagens nos canais do servidor." },
   { id: "mentionEveryone", label: "Mencionar @everyone", description: "Permite que os membros usem @everyone para avisar todo mundo do servidor." },
   { id: "banMembers", label: "Banir membros", description: "Permite que os membros banam e desbanam pessoas com cargos abaixo do deles." },
+  { id: "callMembers", label: "Chamar para a sala de voz", description: "Permite que os membros chamem outras pessoas do servidor para a sala de voz em que estão." },
 ];
 
 /** What someone may do in a server. */

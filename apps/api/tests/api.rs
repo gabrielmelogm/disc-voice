@@ -6484,3 +6484,114 @@ async fn calling_someone_into_a_voice_room() {
     );
     live.abort();
 }
+
+#[tokio::test]
+#[ignore = "Requires TEST_DATABASE_URL pointing to a PostgreSQL test database"]
+async fn calling_into_a_voice_room_needs_the_permission() {
+    let db = Database::connect(std::env::var("TEST_DATABASE_URL").expect("Set TEST_DATABASE_URL"))
+        .await
+        .unwrap();
+    Migrator::up(&db, None).await.unwrap();
+    let app = router(
+        AppState::new(
+            db.clone(),
+            "https://noxxie.example".into(),
+            fake_google().await,
+        ),
+        vec![],
+    );
+    let (owner, owner_id) = register(&app, "Dona").await;
+    let (guest, guest_id) = register(&app, "Convidada").await;
+    let (friend, friend_id) = register(&app, "Amiga").await;
+    let created = call(
+        &app,
+        "POST",
+        "/servers",
+        Some(&owner),
+        Some(json!({ "name": "Cargos na sala" })),
+    )
+    .await
+    .1;
+    let server_id = created["server"]["id"].as_str().unwrap().to_owned();
+    let code = created["code"].as_str().unwrap();
+    for token in [&guest, &friend] {
+        call(
+            &app,
+            "POST",
+            &format!("/invites/{code}/join"),
+            Some(token),
+            None,
+        )
+        .await;
+    }
+    let voice = call(
+        &app,
+        "POST",
+        &format!("/servers/{server_id}/channels"),
+        Some(&owner),
+        Some(json!({ "name": "sala", "type": "voice" })),
+    )
+    .await
+    .1;
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("ws://{}/api/realtime", listener.local_addr().unwrap());
+    let live_app = app.clone();
+    let live = tokio::spawn(async move {
+        axum::serve(listener, live_app).await.unwrap();
+    });
+    let (mut owner_ws, _) = socket(&url, &owner).await;
+    let (mut guest_ws, _) = socket(&url, &guest).await;
+    let (mut friend_ws, _) = socket(&url, &friend).await;
+    let ring = |user: &str| json!({ "type": "voice.ring", "userId": user });
+    let join = json!({ "type": "voice.join", "channelId": voice["id"], "muted": false, "deafened": false });
+
+    // @everyone doesn't call people into rooms by default.
+    let roles_path = format!("/servers/{server_id}/roles");
+    let everyone = call(&app, "GET", &roles_path, Some(&guest), None).await.1;
+    assert_eq!(everyone[0]["permissions"].as_i64().unwrap() & 256, 0);
+    emit(&mut guest_ws, join.clone()).await;
+    event(&mut guest_ws, "voice.joined").await;
+    emit(&mut guest_ws, ring(&friend_id)).await;
+    let error = event(&mut guest_ws, "error").await;
+    assert_eq!(error["operation"], "voice.ring");
+    assert_eq!(
+        error["message"],
+        "Você não tem permissão para fazer isso neste servidor."
+    );
+
+    // The owner calls without any role.
+    emit(&mut owner_ws, join).await;
+    event(&mut owner_ws, "voice.joined").await;
+    emit(&mut owner_ws, ring(&friend_id)).await;
+    assert_eq!(
+        event(&mut friend_ws, "voice.ring").await["caller"]["id"],
+        owner_id
+    );
+
+    // A role with the permission lets the member call.
+    let (status, callers) = call(
+        &app,
+        "POST",
+        &roles_path,
+        Some(&owner),
+        Some(json!({ "name": "Recepção", "permissions": 256 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{callers}");
+    let callers_id = callers["id"].as_str().unwrap();
+    let (status, _) = call(
+        &app,
+        "PUT",
+        &format!("/servers/{server_id}/members/{guest_id}/roles/{callers_id}"),
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert!(status.is_success(), "{status}");
+    emit(&mut guest_ws, ring(&friend_id)).await;
+    let rang = event(&mut friend_ws, "voice.ring").await;
+    assert_eq!(rang["caller"]["id"], guest_id);
+    assert_eq!(rang["channelId"], voice["id"]);
+    live.abort();
+}

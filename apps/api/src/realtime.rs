@@ -834,6 +834,14 @@ async fn ring(state: &AppState, id: Uuid, caller: &UserView, target: Uuid) -> Ap
         .ok_or_else(|| ApiError::bad("Entre numa sala de voz para chamar alguém."))?;
     // Cheap checks first: the database is only asked for calls that may ring.
     state.realtime.may_ring(caller.id, target)?;
+    // The permission is checked in the server of the room the caller is in.
+    let (server, _) = crate::roles::require(
+        &state.db,
+        server_id,
+        caller.id,
+        crate::roles::Permission::CallMembers,
+    )
+    .await?;
     if member::Entity::find_by_id((server_id, target))
         .one(&state.db)
         .await?
@@ -853,10 +861,6 @@ async fn ring(state: &AppState, id: Uuid, caller: &UserView, target: Uuid) -> Ap
         .one(&state.db)
         .await?
         .ok_or_else(|| ApiError(StatusCode::NOT_FOUND, "Canal não encontrado.".into()))?;
-    let server = server::Entity::find_by_id(server_id)
-        .one(&state.db)
-        .await?
-        .ok_or_else(|| ApiError(StatusCode::NOT_FOUND, "Servidor não encontrado.".into()))?;
     let started = state.realtime.ring(
         id,
         person,
