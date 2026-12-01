@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Ban, Gamepad2, MessageCircle, PhoneCall, UserCheck, UserPlus, UserRound, UserX } from "lucide-react";
-import type { Activity, BannerColor, User } from "@noxxie/shared";
+import { Ban, Gamepad2, MessageCircle, MonitorUp, PhoneCall, UserCheck, UserPlus, UserRound, UserX, Volume2 } from "lucide-react";
+import type { Activity, BannerColor, Channel, User } from "@noxxie/shared";
 import type { FriendsState } from "@/hooks/useFriends";
 import { activityDetail, activityLabel } from "@/lib/activity";
 import { mediaUrl, message } from "@/lib/api";
@@ -17,6 +17,25 @@ const ActivityContext = createContext<Record<string, Activity>>({});
 
 /** What a user is doing right now, if they share it. */
 export const useActivity = (userId: string): Activity | undefined => useContext(ActivityContext)[userId];
+
+/**
+ * Where each person is in a voice room of the server, by user id. Only rooms
+ * the signed-in user can see are listed, so a private room never shows up.
+ */
+export type RoomPresence = Record<string, { channel: Channel; screen: boolean }>;
+
+const RoomContext = createContext<RoomPresence>({});
+
+/** The voice room a user is in (among those we can see), if any. */
+export const useRoom = (userId: string): RoomPresence[string] | undefined => useContext(RoomContext)[userId];
+
+/** The voice room someone is in, and whether they share their screen there. */
+export function RoomLine({ room }: { room: RoomPresence[string] }) {
+  return <div className={styles.activityLine}>
+    {room.screen ? <MonitorUp size={16} aria-hidden="true" /> : <Volume2 size={16} aria-hidden="true" />}
+    <div><strong>{room.channel.name}</strong><small>{room.screen ? "Compartilhando a tela" : "Na sala de voz"}</small></div>
+  </div>;
+}
 
 export function ActivityLine({ activity }: { activity: Activity }) {
   const detail = activityDetail(activity);
@@ -55,6 +74,7 @@ export function ProfileBanner({ user }: { user: Pick<User, "banner" | "bannerGif
 /** Banner, avatar, name, pronouns and "Sobre mim". */
 export function ProfileSummary({ user, subtitle, onAvatarClick }: { user: User; subtitle?: string; onAvatarClick?: () => void }) {
   const activity = useActivity(user.id);
+  const room = useRoom(user.id);
   const avatar = (status?: "online") => {
     const image = <Avatar name={user.name} src={user.avatar} still={user.avatarStill} size="xl" status={status} className="profile-avatar" />;
     return onAvatarClick && user.avatar
@@ -76,7 +96,10 @@ export function ProfileSummary({ user, subtitle, onAvatarClick }: { user: User; 
     {avatar("online")}
     <strong>{user.name}</strong>
     {(subtitle ?? user.pronouns) && <span>{subtitle ?? user.pronouns}</span>}
-    {activity && <div className="detail-card"><h3 className="eyebrow">Agora</h3><ActivityLine activity={activity} /></div>}
+    {(activity || room) && <div className="detail-card"><h3 className="eyebrow">Agora</h3>
+      {activity && <ActivityLine activity={activity} />}
+      {room && <RoomLine room={room} />}
+    </div>}
     <div className="detail-card"><h3 className="eyebrow">Sobre mim</h3><p className="profile-bio">{user.bio || "Ainda não escreveu nada por aqui."}</p></div>
   </>;
 }
@@ -109,10 +132,12 @@ const UserActionsContext = createContext<UserActions>({});
  * Hosts the profile card. `profiles` holds the latest known version of each
  * user, so a card opened from an old message still shows the current profile.
  */
-export function ProfileCardProvider({ profiles, activities = {}, selfId, onMessage, friends, call, children }: {
+export function ProfileCardProvider({ profiles, activities = {}, rooms = {}, selfId, onMessage, friends, call, children }: {
   profiles: Record<string, User>;
   /** Current activity of each user, by id. */
   activities?: Record<string, Activity>;
+  /** The voice room each user is in, among the rooms the signed-in user can see. */
+  rooms?: RoomPresence;
   /** The signed-in user, who cannot message themselves. */
   selfId?: string;
   /** Opens a direct conversation with someone. */
@@ -131,7 +156,7 @@ export function ProfileCardProvider({ profiles, activities = {}, selfId, onMessa
   const canMessage = !!onMessage && !!user && user.id !== selfId && !user.discord;
   const canCall = !!call && !!user && user.id !== selfId && !user.discord && call.canCall(user);
   const show = useCallback<Open>((user, anchor) => setOpen({ user, anchor }), []);
-  return <ActivityContext.Provider value={activities}><ProfileContext.Provider value={show}><UserActionsContext.Provider value={{ selfId, friends, onMessage, call }}>
+  return <ActivityContext.Provider value={activities}><RoomContext.Provider value={rooms}><ProfileContext.Provider value={show}><UserActionsContext.Provider value={{ selfId, friends, onMessage, call }}>
     {children}
     {open && user && <ProfilePopover user={user} anchor={open.anchor} onClose={close}
       onAvatarClick={() => {
@@ -142,7 +167,7 @@ export function ProfileCardProvider({ profiles, activities = {}, selfId, onMessa
       onMessage={canMessage ? () => { close(); onMessage(user); } : undefined}
       call={canCall ? { label: `Chamar para ${call.roomName}`, onCall: () => { close(); call.onCall(user); } } : undefined} />}
     {viewing && <MediaViewer media={viewing} onClose={() => setViewing(null)} />}
-  </UserActionsContext.Provider></ProfileContext.Provider></ActivityContext.Provider>;
+  </UserActionsContext.Provider></ProfileContext.Provider></RoomContext.Provider></ActivityContext.Provider>;
 }
 
 /**

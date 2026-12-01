@@ -1,17 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Ban, Search, Tags, X } from "lucide-react";
-import type { Activity, Channel, ChosenStatus, PresenceStatus, Server, ServerMember, User } from "@noxxie/shared";
+import type { Activity, ChosenStatus, PresenceStatus, Server, ServerMember, User } from "@noxxie/shared";
 import { activityLabel } from "@/lib/activity";
 import { api, message } from "@/lib/api";
 import { isOnline, STATUS_LABELS } from "@/lib/presence";
 import { can, outranksRole, type MemberBadge } from "@/lib/roles";
-import { ProfileButton, useActivity, useUserMenu } from "@/features/profile/ProfileCard";
+import { ProfileButton, useActivity, useUserMenu, type RoomPresence } from "@/features/profile/ProfileCard";
 import { BanDialog, TopRoleBadge, useCanBan, useServerRoles } from "@/features/servers/ServerRoles";
 import { Avatar } from "@/shared/ui";
 import styles from "./Members.module.css";
 
-/** Where each person is in a voice room of the server, by user id. */
-export type RoomPresence = Record<string, { channel: Channel; screen: boolean }>;
+export type { RoomPresence };
 
 /** At most this many offline people show as avatars in the offline row. */
 const OFFLINE_PREVIEW = 6;
@@ -21,11 +20,11 @@ export function normalize(text: string) {
   return text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().trim();
 }
 
-/** What a member is doing, most specific first. */
+/** What a member is doing: their activity first, then the voice room, then their status. */
 export function activityText(status: PresenceStatus, room: RoomPresence[string] | undefined, activity: Activity | undefined, fallback?: string) {
+  if (activity && isOnline(status)) return activityLabel(activity);
   if (room?.screen) return "Compartilhando a tela";
   if (room) return `Na ${room.channel.name}`;
-  if (activity && isOnline(status)) return activityLabel(activity);
   if (status === "idle" || status === "dnd") return STATUS_LABELS[status];
   return fallback ?? (status === "offline" ? STATUS_LABELS.offline : "");
 }
