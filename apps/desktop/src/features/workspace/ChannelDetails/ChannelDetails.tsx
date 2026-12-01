@@ -1,21 +1,30 @@
-import { MoreHorizontal, MessageSquareText } from "lucide-react";
+import { MoreHorizontal, MessageSquareText, Users } from "lucide-react";
 import type { Channel, ChosenStatus, ServerMember, User, VoiceParticipant } from "@noxxie/shared";
 import type { VoiceState } from "@/lib/voice";
 import { peopleCount } from "@/lib/presence";
 import { PeoplePanel, type RoomPresence } from "@/features/servers/Members";
+import { FloatingPanel } from "@/shared/FloatingPanel";
 
 export type ChannelTab = "chat" | "pins";
 
-/** `tab`/`onTab`: the section shown; `pinCount`: how many messages are pinned. */
-export function ChannelHeader({ channel, memberCount, tab = "chat", onTab, pinCount = 0 }: {
+export const DETAILS_MIN = 280;
+export const DETAILS_MAX = 480;
+
+/** `tab`/`onTab`: the section shown; `pinCount`: how many messages are pinned; `detailsOpen`/`onDetails`: the details panel. */
+export function ChannelHeader({ channel, memberCount, tab = "chat", onTab, pinCount = 0, detailsOpen, onDetails }: {
   channel: Channel; memberCount?: number; tab?: ChannelTab; onTab?: (tab: ChannelTab) => void; pinCount?: number;
+  detailsOpen?: boolean; onDetails?: () => void;
 }) {
   const kind = channel.readOnly ? "Importando do Discord…" : channel.source === "discord" ? "Canal de texto · importado do Discord" : "Canal de texto";
   return <header className="channel-header">
     <span className="channel-icon"><MessageSquareText size={20} /></span>
     <div><h1>{channel.name}</h1><p>{kind}{!!memberCount && ` · ${peopleCount(memberCount)}`}</p></div>
+    <div className="channel-header-actions">
+    {onDetails && <button className={`icon-button ${detailsOpen ? "active" : ""}`} aria-pressed={detailsOpen} aria-label={detailsOpen ? "Esconder detalhes" : "Mostrar detalhes"}
+      title={detailsOpen ? "Esconder detalhes" : "Mostrar detalhes"} onClick={onDetails}><Users size={20} /></button>}
     {/* Channel options are designed but not implemented yet. */}
     <button className="icon-button" disabled aria-label="Opções do canal (em breve)" title="Opções do canal em breve"><MoreHorizontal size={20} /></button>
+    </div>
     <nav className="channel-tabs" aria-label="Seções da conversa">
       <button className={`tab ${tab === "chat" ? "selected" : ""}`} aria-current={tab === "chat" ? "page" : undefined} onClick={() => onTab?.("chat")}>Conversa</button>
       <button className={`tab ${tab === "pins" ? "selected" : ""}`} aria-current={tab === "pins" ? "page" : undefined} onClick={() => onTab?.("pins")}
@@ -45,8 +54,8 @@ export function roomPresence(voiceChannels: Channel[], occupants: (channel: Chan
   return rooms;
 }
 
-/** Right-hand panel of a text channel. */
-export function ChannelDetails({ user, selfStatus, members, voiceChannels, participants, voiceState, onShowMembers }: {
+/** Panel floating on the right of a text channel. */
+export function ChannelDetails({ user, selfStatus, members, voiceChannels, participants, voiceState, onShowMembers, width, onResize, onClose }: {
   user: User;
   selfStatus: ChosenStatus;
   members: { members: ServerMember[]; loading: boolean; error: string; retry: () => void };
@@ -54,11 +63,17 @@ export function ChannelDetails({ user, selfStatus, members, voiceChannels, parti
   participants: Record<string, VoiceParticipant[]>;
   voiceState: VoiceState;
   onShowMembers: () => void;
+  width: number;
+  onResize: (width: number) => void;
+  onClose: () => void;
 }) {
   const occupants = voiceOccupants(participants, voiceState);
 
-  return <aside className="details-panel" aria-label="Detalhes da conversa">
-    <PeoplePanel self={user} selfStatus={selfStatus} members={members.members} loading={members.loading} error={members.error}
-      rooms={roomPresence(voiceChannels, occupants)} onRetry={members.retry} onShowAll={onShowMembers} />
-  </aside>;
+  return <FloatingPanel title="Detalhes" label="Detalhes da conversa" closeLabel="Fechar detalhes" width={width} min={DETAILS_MIN} max={DETAILS_MAX}
+    onResize={onResize} onClose={onClose}>
+    <div className="details-panel">
+      <PeoplePanel self={user} selfStatus={selfStatus} members={members.members} loading={members.loading} error={members.error}
+        rooms={roomPresence(voiceChannels, occupants)} onRetry={members.retry} onShowAll={onShowMembers} />
+    </div>
+  </FloatingPanel>;
 }

@@ -1,0 +1,9 @@
+/* Side panel floating over the content: channel details and the call chat. */
+.floating-panel { position: absolute; top: 16px; right: 16px; bottom: 96px; z-index: 6; display: flex; flex-direction: column; width: min(var(--panel-width), calc(100% - 32px)); min-height: 0; border-radius: var(--radius-lg); background: var(--surface-raised); color: var(--ink); box-shadow: var(--shadow-md), 0 0 0 1px var(--line); --avatar-cutout: var(--surface-raised); }
+.floating-panel.resizing { user-select: none; }
+.floating-panel-handle { position: absolute; top: 0; bottom: 0; left: -8px; z-index: 1; display: grid; place-items: center; width: 16px; cursor: ew-resize; touch-action: none; }
+.floating-panel-handle span { width: 4px; height: 48px; border-radius: var(--radius-full); background: var(--ink-subtle); opacity: 0; transition: opacity .15s; }
+.floating-panel:hover .floating-panel-handle span, .floating-panel.resizing .floating-panel-handle span, .floating-panel-handle:focus-visible span { opacity: 1; }
+.floating-panel-handle:focus-visible { outline: none; }
+.floating-panel-header { flex: none; display: flex; align-items: center; gap: 4px; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--line); }
+.floating-panel-header h2 { flex: 1; min-width: 0; font-size: 17px; line-height: 24px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

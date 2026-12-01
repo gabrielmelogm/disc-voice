@@ -2,7 +2,6 @@ import { useEffect, useRef, type MouseEvent as ReactMouseEvent } from "react";
 import { History, MessageSquareText, Pencil, Plus, RefreshCw, Settings, Trash2, UserPlus, Volume2 } from "lucide-react";
 import type { Channel, Server, VoiceParticipant } from "@noxxie/shared";
 import type { VoiceState } from "@/lib/voice";
-import { CallBanner } from "@/features/voice/CallNav";
 import { SEPARATOR, useContextMenu } from "@/shared/ContextMenu";
 import { Avatar, Badge, LiveTag, unreadLabel } from "@/shared/ui";
 import styles from "./ChannelSidebar.module.css";
@@ -36,7 +35,7 @@ export function DeleteChannelDialog({ channel, busy, error, onConfirm, onClose }
   </dialog>;
 }
 
-export function ChannelSidebar({ server, channels, channelId, unread = {}, participants, voiceState, callServerName, onOpenCall, loading, error, onSelect, onJoin, onCreate, onEdit, onDelete, onInvite, onReload, onSettings }: {
+export function ChannelSidebar({ server, channels, channelId, unread = {}, participants, voiceState, loading, error, onSelect, onJoin, onCreate, onEdit, onDelete, onInvite, onReload, onSettings }: {
   server: Server;
   channels: Channel[];
   channelId: string | null;
@@ -44,10 +43,6 @@ export function ChannelSidebar({ server, channels, channelId, unread = {}, parti
   unread?: Record<string, number>;
   participants: Record<string, VoiceParticipant[]>;
   voiceState: VoiceState;
-  /** Name of the server the call is on, for the banner when it is another one. */
-  callServerName?: string;
-  /** Back to the call's room (on this server or another). */
-  onOpenCall?: () => void;
   loading: boolean;
   error: string;
   onSelect: (channel: Channel) => void;
@@ -67,7 +62,6 @@ export function ChannelSidebar({ server, channels, channelId, unread = {}, parti
   const text = channels.filter(item => item.type === "text");
   const voice = channels.filter(item => item.type === "voice");
   const connectedId = voiceState.channel && voiceState.status !== "error" ? voiceState.channel.id : null;
-  const callElsewhere = !!connectedId && voiceState.channel?.serverId !== server.id;
   const menu = useContextMenu();
   const openMenu = (event: ReactMouseEvent, item: Channel) => menu.open(event, `Ações de ${item.name}`, [
     onEdit && { label: "Editar canal", icon: Pencil, onSelect: () => onEdit(item) },
@@ -77,7 +71,6 @@ export function ChannelSidebar({ server, channels, channelId, unread = {}, parti
 
   return <aside className="sidebar" aria-label={`Canais de ${server.name}`}>
     {menu.element}
-    {callElsewhere && voiceState.channel && onOpenCall && <CallBanner room={voiceState.channel.name} serverName={callServerName} onOpen={onOpenCall} />}
     <div className="sidebar-title"><h2 title={server.name}>{server.name}</h2>
       {onSettings && <button className="icon-button small" aria-label="Configurações do servidor" title="Configurações do servidor" onClick={onSettings}><Settings size={17} /></button>}</div>
     {server.description && <p className={styles.serverDescription}>{server.description}</p>}

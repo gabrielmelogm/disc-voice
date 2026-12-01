@@ -111,13 +111,14 @@ function unreadCountLabel(count: number) {
  * `members`: people of the server, offered when typing `@` (in a direct
  * conversation, the other person).
  * `room`: the chat of a voice room, in the narrow panel next to the call.
+ * `covered`: something covers the chat (the direct messages window), so nothing counts as read.
  */
-export function TextChannel({ channel, realtime, revision, self, focusId, readState, onRead, peer, members = [], room = false }: {
+export function TextChannel({ channel, realtime, revision, self, focusId, readState, onRead, peer, members = [], room = false, covered = false }: {
   channel: Channel; realtime: Realtime; revision: number; self?: User; focusId?: string;
   readState?: ReadState | null;
   onRead?: (messageId: string, remaining: number) => void; peer?: User;
   /** People of the server, who can be mentioned with `@`. */
-  members?: User[]; room?: boolean;
+  members?: User[]; room?: boolean; covered?: boolean;
 }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [pending, setPending] = useState<Pending[]>([]);
@@ -140,6 +141,8 @@ export function TextChannel({ channel, realtime, revision, self, focusId, readSt
   const newest = useRef<string | undefined>(undefined);
   const reader = useRef(onRead);
   reader.current = onRead;
+  const hidden = useRef(covered);
+  hidden.current = covered;
   const loaded = useRef<ChatMessage[]>(messages);
   loaded.current = messages;
   const selfId = useRef(self?.id);
@@ -185,7 +188,7 @@ export function TextChannel({ channel, realtime, revision, self, focusId, readSt
 
   /** Reports what the user has seen as read, when they can actually see the chat. */
   const reportRead = useRef(() => {
-    if (document.visibilityState === "hidden" || !focused()) return;
+    if (document.visibilityState === "hidden" || !focused() || hidden.current) return;
     const id = seenUpTo();
     if (!id || (lastReported.current && BigInt(id) <= BigInt(lastReported.current))) return;
     lastReported.current = id;
@@ -203,6 +206,8 @@ export function TextChannel({ channel, realtime, revision, self, focusId, readSt
       document.removeEventListener("visibilitychange", visible);
     };
   }, [reportRead]);
+  // Uncovered: what is on screen now counts as read.
+  useEffect(() => { if (!covered) reportRead(); }, [covered, reportRead]);
 
   const accept = (incoming: ChatMessage[]) => {
     setMessages(current => mergeMessages(current, incoming));

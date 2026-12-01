@@ -11,7 +11,7 @@
 .room-count { flex: 1; color: var(--ink-muted); font-size: 12px; }
 .room-meta :global(.link-button) { font-size: 13px; }
 .room-title :global(.live-tag) { flex: none; }
-.server-description { margin: -4px 0 4px; color: var(--ink-subtle); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.server-description { margin: -4px 0 4px; padding: 0 8px; color: var(--ink-subtle); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
 
 .room-card.is-here { --avatar-cutout: var(--success-soft); border-color: var(--speaking); background: var(--success-soft); }
 .room-card.is-here :global(.avatar-stack) :global(.avatar) { box-shadow: 0 0 0 2px var(--success-soft); }
