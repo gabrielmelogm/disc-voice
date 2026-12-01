@@ -24,6 +24,9 @@ pub mod user {
         /// A GIF from Klipy shown as the banner, and its still frame.
         pub banner_gif: Option<String>,
         pub banner_still: Option<String>,
+        /// Interface language (`pt-BR`, `en` or `es`), or null to follow
+        /// the operating system.
+        pub language: Option<String>,
     }
     #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
     pub enum Relation {}

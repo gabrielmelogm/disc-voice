@@ -405,6 +405,9 @@ pub struct UserView {
     /// account itself sees it, through [`OwnUserView`].
     #[serde(skip)]
     pub email: String,
+    /// Interface language; private like the e-mail address.
+    #[serde(skip)]
+    pub language: Option<String>,
     pub name: String,
     pub pronouns: String,
     pub bio: String,
@@ -432,6 +435,7 @@ impl From<user::Model> for UserView {
         Self {
             id: user.id,
             email: user.email,
+            language: user.language,
             name: user.name,
             pronouns: user.pronouns,
             bio: user.bio,
@@ -452,12 +456,15 @@ pub(crate) struct OwnUserView {
     #[serde(flatten)]
     user: UserView,
     email: String,
+    /// Interface language, or null to follow the operating system.
+    language: Option<String>,
 }
 
 impl From<UserView> for OwnUserView {
     fn from(user: UserView) -> Self {
         Self {
             email: user.email.clone(),
+            language: user.language.clone(),
             user,
         }
     }
@@ -1118,6 +1125,7 @@ mod tests {
         let user = UserView {
             id: Uuid::nil(),
             email: "ana@example.com".into(),
+            language: None,
             name: "Ana".into(),
             ..Default::default()
         };

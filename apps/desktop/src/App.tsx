@@ -7,11 +7,12 @@ import { api, ApiError, clearPendingInvite, message, pendingInvite, sessionToken
 import { completeDiscordRedirect, isDiscordCallback } from "./lib/discordLogin";
 import { completeGoogleRedirect, isGoogleCallback } from "./lib/google";
 import { useAppearance } from "./lib/theme";
+import { setLanguagePreference } from "./i18n";
 import "./App.css";
 
 export function App() {
   useAppearance();
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUserState] = useState<User | null>(null);
   const [loading, setLoading] = useState(!!sessionToken.get());
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -54,6 +55,12 @@ export function App() {
     }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [retry]);
+
+  /** The account's language applies as soon as it is known, on any device. */
+  function setUser(next: User | null) {
+    if (next && next.language !== undefined) setLanguagePreference(next.language);
+    setUserState(next);
+  }
 
   function authenticated(session: AuthSession) {
     sessionToken.set(session.token);

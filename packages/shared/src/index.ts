@@ -102,7 +102,12 @@ export interface User {
   bannerStill?: string | null;
   /** Discord username of an author known only from imported Discord messages. */
   discord?: string;
+  /** Only on your own account: the interface language, or null to follow the system. */
+  language?: Language | null;
 }
+
+/** Languages the app is translated into. */
+export type Language = "pt-BR" | "en" | "es";
 
 export type ActivityKind = "playing" | "streaming" | "listening" | "watching" | "competing";
 
@@ -273,7 +278,7 @@ export interface GifPage {
 /** A GIF chosen in the picker, as the API keeps it. */
 export type GifChoice = Pick<Gif, "slug" | "title" | "url" | "still" | "width" | "height">;
 
-export type ProfileUpdate = Partial<Pick<User, "name" | "pronouns" | "bio" | "banner">> & {
+export type ProfileUpdate = Partial<Pick<User, "name" | "pronouns" | "bio" | "banner" | "language">> & {
   /** A GIF as the photo, or null to remove it. */
   avatarGif?: GifChoice | null;
   /** A GIF as the banner, or null to go back to the color. */

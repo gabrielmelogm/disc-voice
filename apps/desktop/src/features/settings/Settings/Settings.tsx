@@ -19,7 +19,8 @@ import {
 } from "@/lib/theme";
 import { GifPicker } from "@/features/chat/GifPicker";
 import { BANNER_COLORS, ProfileBanner, ProfileSummary } from "@/features/profile/ProfileCard";
-import { Avatar, RadioCards, SoonTag, Switch } from "@/shared/ui";
+import { getLanguagePreference, isLocale, LOCALE_NAMES, LOCALES, setLanguagePreference, systemLocale, useLocale, type LanguagePreference } from "@/i18n";
+import { Avatar, RadioCards, Switch } from "@/shared/ui";
 import styles from "./Settings.module.css";
 
 export type SettingsPage = "overview" | "voice" | "profile" | "connections" | "themes" | "whatsnew";
@@ -104,7 +105,7 @@ export function Settings({ user, page, onPage, onClose, onLogout, leaving, error
             {page === "connections" && <p className="lede">Vincule outras contas para trazer o que você já faz nelas para o noxxie.</p>}
             {page === "whatsnew" && <p className="lede">O que você pode fazer de novo no noxxie a cada versão.</p>}
           </header>
-          {page === "overview" && <Overview user={user} onEditProfile={() => onPage("profile")} onThemes={() => onPage("themes")} />}
+          {page === "overview" && <Overview user={user} onUserChange={onUserChange} onEditProfile={() => onPage("profile")} onThemes={() => onPage("themes")} />}
           {page === "voice" && <DeviceSettings inCall={inCall} callDevices={callDevices} userName={user.name} />}
           {page === "profile" && <Profile key={user.id} user={user} onUserChange={onUserChange} />}
           {page === "connections" && <Connections realtime={realtime} />}
@@ -116,7 +117,7 @@ export function Settings({ user, page, onPage, onClose, onLogout, leaving, error
   </dialog>;
 }
 
-function Overview({ user, onEditProfile, onThemes }: { user: User; onEditProfile: () => void; onThemes: () => void }) {
+function Overview({ user, onUserChange, onEditProfile, onThemes }: { user: User; onUserChange: (user: User) => void; onEditProfile: () => void; onThemes: () => void }) {
   const [appearance, setAppearance] = useAppearance();
   const custom = themeById(appearance);
   const [showEmail, setShowEmail] = useState(false);
@@ -142,9 +143,7 @@ function Overview({ user, onEditProfile, onThemes }: { user: User; onEditProfile
       <h2 id="appearance-title" className="settings-section-title">Aparência</h2>
       <RadioCards name="appearance" value={appearance} options={appearanceOptions} onChange={setAppearance} />
       {custom && <p className="field-help">Tema importado em uso: “{custom.name}”. <button className="link-button" onClick={onThemes}>Ver temas</button></p>}
-      <div className="field narrow"><label htmlFor="language">Idioma <SoonTag /></label>
-        <select id="language" disabled defaultValue="pt-BR"><option value="pt-BR">Português (Brasil)</option><option value="en">English</option><option value="es">Español</option></select>
-      </div>
+      <LanguageField onUserChange={onUserChange} />
     </section>
 
     <section aria-labelledby="notifications-title">
@@ -174,6 +173,43 @@ function Overview({ user, onEditProfile, onThemes }: { user: User; onEditProfile
       <button className="button danger" disabled title="Exclusão de conta em breve">Excluir conta</button>
     </section>
   </>;
+}
+
+/**
+ * The interface language. It changes at once and is saved to the account, so
+ * other devices use it too; "system" follows the operating system.
+ */
+function LanguageField({ onUserChange }: { onUserChange: (user: User) => void }) {
+  // Shows the choice again when the language changes elsewhere (another device).
+  useLocale();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const value = getLanguagePreference() ?? "system";
+
+  async function choose(choice: string) {
+    const language: LanguagePreference = isLocale(choice) ? choice : null;
+    const previous = getLanguagePreference();
+    setLanguagePreference(language);
+    setSaving(true);
+    setError("");
+    try {
+      onUserChange(await api.updateProfile({ language }));
+    } catch (cause) {
+      setLanguagePreference(previous);
+      setError(message(cause));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <div className="field narrow">
+    <label htmlFor="language">Idioma</label>
+    <select id="language" value={value} disabled={saving} onChange={event => void choose(event.target.value)}>
+      <option value="system">Igual ao sistema ({LOCALE_NAMES[systemLocale()]})</option>
+      {LOCALES.map(code => <option key={code} value={code} lang={code}>{LOCALE_NAMES[code]}</option>)}
+    </select>
+    {error && <p className="inline-error" role="alert">{error}</p>}
+  </div>;
 }
 
 /** Installed version, update channel and a "look now" button. Only in the app. */
