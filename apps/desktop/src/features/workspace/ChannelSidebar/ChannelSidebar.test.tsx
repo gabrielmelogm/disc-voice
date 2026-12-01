@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Channel, VoiceParticipant } from "@noxxie/shared";
 import { ProfileCardProvider } from "@/features/profile/ProfileCard";
-import type { VoiceState } from "@/lib/voice";
+import type { Voice, VoiceState } from "@/lib/voice";
 import { ChannelSidebar } from "./ChannelSidebar";
 
 const server = { id: "server-1", name: "Amigos", ownerId: "user-1", icon: null };
@@ -77,6 +77,23 @@ describe("voice rooms", () => {
     await user.click(screen.getByRole("button", { name: "Mostrar quem está em sala" }));
     expect(screen.getByRole("button", { name: "Ana, falando, silenciado pela moderação. Abrir opções" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Bruno, falando, silenciado para você. Abrir opções" })).toBeInTheDocument();
+  });
+
+  it("offers the same volume entries as the call's tiles in a person's menu", async () => {
+    const user = userEvent.setup();
+    const calls = { setVoiceVolume: vi.fn(), toggleVoiceMute: vi.fn() } as unknown as Voice;
+    sidebar({ channels: rooms, participants: people, selfId: "user-1", calls });
+    await user.click(screen.getByRole("button", { name: "Mostrar quem está em sala" }));
+    await user.click(screen.getByRole("button", { name: /^Diego,/ }));
+    const menu = screen.getByRole("menu", { name: "Ações de Diego" });
+    expect(within(menu).getByText("Em sala")).toBeInTheDocument();
+    fireEvent.change(within(menu).getByRole("slider"), { target: { value: "150" } });
+    expect(calls.setVoiceVolume).toHaveBeenCalledWith("user-2", 1.5);
+    await user.click(within(menu).getByRole("menuitem", { name: "Silenciar para mim" }));
+    expect(calls.toggleVoiceMute).toHaveBeenCalledWith("user-2");
+    // Our own entry has no volume.
+    await user.click(screen.getByRole("button", { name: /^Levi \(você\)/ }));
+    expect(within(screen.getByRole("menu", { name: "Ações de Levi" })).queryByRole("slider")).toBeNull();
   });
 
   it("keeps the live tag beside the name, or at the bottom in the user's own room", () => {

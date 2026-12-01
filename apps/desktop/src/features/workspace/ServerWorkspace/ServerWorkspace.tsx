@@ -494,7 +494,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
     style={panelWidth !== null ? { "--panel-width": `${panelWidth}px` } as CSSProperties : undefined}>
     <div className={styles.workspaceBody} inert={dmsOpen}>
     {server ? <ChannelSidebar server={server} channels={channels} channelId={channelId} unread={unread.counts}
-      participants={participants} voiceState={voiceState} selfId={user.id} loading={channelLoading} error={channelError}
+      participants={participants} voiceState={voiceState} calls={voice} selfId={user.id} loading={channelLoading} error={channelError}
       onSelect={openChannel} onJoin={joinVoice}
       onCreate={managesChannels ? type => setDialog({ kind: "channel", server, channelType: type }) : undefined}
       onEdit={managesChannels ? next => setDialog({ kind: "edit-channel", server, channel: next }) : undefined}

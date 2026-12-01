@@ -371,6 +371,50 @@ function Tile({ participant, speaking, self, camera, feed, ping, reorder, localM
   </li>;
 }
 
+/**
+ * The voice entries of someone's menu, wherever they show up in a room (the
+ * call's tiles, the room list): our volume for their voice, and what the
+ * moderation may do to them in that room. Render `element` for the move
+ * dialog and errors.
+ */
+export function useVoiceActions(voice: Voice | undefined, state: VoiceState, rooms: Channel[]) {
+  const roles = useServerRoles();
+  const [moving, setMoving] = useState<{ person: VoiceParticipant; room: Channel } | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!error) return;
+    const timer = setTimeout(() => setError(""), 5000);
+    return () => clearTimeout(timer);
+  }, [error]);
+
+  const actionsFor = (p: VoiceParticipant, room: Channel, isSelf: boolean): MenuEntry[] => {
+    if (isSelf || !voice) return [];
+    const id = p.user.id;
+    const setting = state.voiceVolumes[id] ?? DEFAULT_VOICE_VOLUME;
+    const run = (action: () => Promise<unknown>) => { setError(""); void action().catch(cause => setError(message(cause))); };
+    const moves = canModerateVoice(roles, id, "moveMembers");
+    const others = rooms.some(other => other.id !== room.id);
+    return [
+      { slider: true, label: "Volume da voz", value: Math.round(setting.volume * 100), min: 0, max: MAX_VOICE_VOLUME * 100, step: 5,
+        format: value => `${value}%`, onChange: value => voice.setVoiceVolume(id, value / 100) },
+      { label: setting.muted ? "Ativar som para mim" : "Silenciar para mim", icon: setting.muted ? Volume2 : VolumeOff, onSelect: () => voice.toggleVoiceMute(id) },
+      SEPARATOR,
+      canModerateVoice(roles, id, "muteMembers") && {
+        label: p.serverMuted ? "Remover silêncio do servidor" : "Silenciar no servidor", icon: p.serverMuted ? Mic : ShieldOff,
+        onSelect: () => run(() => api.voiceMute(room.id, id, !p.serverMuted)),
+      },
+      moves && others && { label: "Mover para outra sala", icon: ArrowRightLeft, onSelect: () => setMoving({ person: p, room }) },
+      moves && { label: "Desconectar da chamada", icon: PhoneOff, danger: true, onSelect: () => run(() => api.voiceDisconnect(room.id, id)) },
+    ];
+  };
+
+  const element = <>
+    {error && <div className="floating-notice" role="alert">{error}</div>}
+    {moving && <MoveDialog channel={moving.room} person={moving.person} rooms={rooms.filter(other => other.id !== moving.room.id)} onClose={() => setMoving(null)} />}
+  </>;
+  return { actionsFor, element };
+}
+
 /** Picks the voice room someone is moved to; their app joins it and tells them who moved them. */
 function MoveDialog({ channel, person, rooms, onClose }: { channel: Channel; person: VoiceParticipant; rooms: Channel[]; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -487,36 +531,9 @@ export function VoiceChannel({ channel, voice, state, participants, online, real
     onMove: step => reorderTo(key, index + step),
   });
 
-  const roles = useServerRoles();
   const selfUser = self;
-  const [moving, setMoving] = useState<VoiceParticipant | null>(null);
-  const [moderationError, setModerationError] = useState("");
-  useEffect(() => {
-    if (!moderationError) return;
-    const timer = setTimeout(() => setModerationError(""), 5000);
-    return () => clearTimeout(timer);
-  }, [moderationError]);
-  const otherRooms = rooms.filter(room => room.id !== channel.id);
-  /** Our volume for someone's voice, and what the moderation may do to them. */
-  const actionsFor = (p: VoiceParticipant, isSelf: boolean): MenuEntry[] => {
-    if (isSelf) return [];
-    const id = p.user.id;
-    const setting = state.voiceVolumes[id] ?? DEFAULT_VOICE_VOLUME;
-    const run = (action: () => Promise<unknown>) => { setModerationError(""); void action().catch(cause => setModerationError(message(cause))); };
-    const moves = canModerateVoice(roles, id, "moveMembers");
-    return [
-      { slider: true, label: "Volume da voz", value: Math.round(setting.volume * 100), min: 0, max: MAX_VOICE_VOLUME * 100, step: 5,
-        format: value => `${value}%`, onChange: value => voice.setVoiceVolume(id, value / 100) },
-      { label: setting.muted ? "Ativar som para mim" : "Silenciar para mim", icon: setting.muted ? Volume2 : VolumeOff, onSelect: () => voice.toggleVoiceMute(id) },
-      SEPARATOR,
-      canModerateVoice(roles, id, "muteMembers") && {
-        label: p.serverMuted ? "Remover silêncio do servidor" : "Silenciar no servidor", icon: p.serverMuted ? Mic : ShieldOff,
-        onSelect: () => run(() => api.voiceMute(channel.id, id, !p.serverMuted)),
-      },
-      moves && otherRooms.length > 0 && { label: "Mover para outra sala", icon: ArrowRightLeft, onSelect: () => setMoving(p) },
-      moves && { label: "Desconectar da chamada", icon: PhoneOff, danger: true, onSelect: () => run(() => api.voiceDisconnect(channel.id, id)) },
-    ];
-  };
+  const voiceActions = useVoiceActions(voice, state, rooms);
+  const actionsFor = (p: VoiceParticipant, isSelf: boolean) => voiceActions.actionsFor(p, channel, isSelf);
 
   const openChat = !chatOpen && <button className={`button small ${styles.openChat}`} aria-label="Abrir chat da sala" onClick={() => setChatOpen(true)}><MessageSquareText size={16} />Abrir chat</button>;
   const stripElements = items.map((item, index) => {
@@ -566,8 +583,7 @@ export function VoiceChannel({ channel, voice, state, participants, online, real
         {!online && <small>Aguardando conexão com o servidor…</small>}
       </div>}
       {active && state.status !== "connected" && <p className={styles.callProgress} role="status"><LoaderCircle size={16} className="spin" />{voiceLabels[state.status]}</p>}
-      {moderationError && <div className="floating-notice" role="alert">{moderationError}</div>}
-      {moving && <MoveDialog channel={channel} person={moving} rooms={otherRooms} onClose={() => setMoving(null)} />}
+      {voiceActions.element}
     </section>
 
     {/* Only the panel closes: the call goes on. */}
