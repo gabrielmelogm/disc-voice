@@ -324,7 +324,7 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
           {option.value === chosenStatus && <Check size={16} />}
         </button>)}
         <hr />
-        <button role="menuitem" aria-keyshortcuts={settingsKeys} onClick={pick(onSettings)}><span className="menu-icon"><Settings2 size={16} /></span>{t("settings")}<MenuShortcut command="settings" /></button>
+        <button role="menuitem" aria-keyshortcuts={settingsKeys} onClick={pick(onSettings)}><span className="menu-icon"><Settings2 size={16} /></span>{t("settings")}</button>
       </div>}
     </div>
   </nav>;
