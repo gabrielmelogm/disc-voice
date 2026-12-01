@@ -128,6 +128,9 @@ export interface Namespace<T extends Messages> {
 
 const pluralRules = new Map<Locale, Intl.PluralRules>();
 function pluralCategory(locale: Locale, count: number) {
+  // CLDR counts 0 as singular in Portuguese, but the app says "0 arquivos",
+  // as English and Spanish do.
+  if (count === 0) return "other";
   let rules = pluralRules.get(locale);
   if (!rules) pluralRules.set(locale, rules = new Intl.PluralRules(locale));
   return rules.select(count);

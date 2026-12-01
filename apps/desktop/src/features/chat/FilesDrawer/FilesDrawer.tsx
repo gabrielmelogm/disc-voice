@@ -1,24 +1,28 @@
 import { useEffect, useRef, useState } from "react";
 import { Cloud, Download, FileText, RefreshCw, Trash2, X } from "lucide-react";
 import type { CloudFile, FileGallery } from "@noxxie/shared";
+import { formatDate, useT } from "@/i18n";
 import { api, mediaUrl, message } from "@/lib/api";
 import { downloadFile, isImage } from "@/lib/files";
 import { fileSize, MediaViewer, type Media } from "@/features/chat/MessageContent";
+import { chat } from "@/locales/chat";
+import { common } from "@/locales/common";
 import styles from "./FilesDrawer.module.css";
 
 type Filter = "all" | "images" | "other";
-const FILTERS: { value: Filter; label: string }[] = [
-  { value: "all", label: "Todos" },
-  { value: "images", label: "Imagens" },
-  { value: "other", label: "Outros arquivos" },
-];
+const FILTERS = [
+  { value: "all", label: "filesAll" },
+  { value: "images", label: "filesImages" },
+  { value: "other", label: "filesOther" },
+] as const satisfies readonly { value: Filter; label: string }[];
 
 function sentAt(value: string) {
-  return new Date(value).toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: "numeric" });
+  return formatDate(value, { day: "2-digit", month: "short", year: "numeric" });
 }
 
 /** The user's files in the cloud, in a drawer: see the space used, download and delete. */
 export function FilesDrawer({ onClose }: { onClose: () => void }) {
+  const t = useT(chat);
   const ref = useRef<HTMLDialogElement>(null);
   const [gallery, setGallery] = useState<FileGallery | null>(null);
   const [error, setError] = useState("");
@@ -63,55 +67,55 @@ export function FilesDrawer({ onClose }: { onClose: () => void }) {
     onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
     <header className={styles.filesDrawerHeader}>
       <span className={styles.filesDrawerIcon}><Cloud size={20} /></span>
-      <div><h2 id="files-title">Seus arquivos</h2><p>Tudo o que você enviou nos chats. Apague o que não precisa mais para liberar espaço.</p></div>
-      <button type="button" className="icon-button" aria-label="Fechar" title="Fechar (Esc)" onClick={onClose}><X size={20} /></button>
+      <div><h2 id="files-title">{t("filesTitle")}</h2><p>{t("filesIntro")}</p></div>
+      <button type="button" className="icon-button" aria-label={common.t("close")} title={t("closeEsc")} onClick={onClose}><X size={20} /></button>
     </header>
 
-    <section className={styles.filesUsage} aria-label="Espaço na nuvem">
-      <div><strong>{fileSize(used)}</strong><span> de {fileSize(gallery?.quota || 1024 ** 3)} usados</span></div>
-      <div className={`${styles.usageBar} ${percent >= 90 ? "full" : ""}`} role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)} aria-label="Espaço usado">
+    <section className={styles.filesUsage} aria-label={t("filesSpace")}>
+      <div><strong>{fileSize(used)}</strong><span>{t("filesUsedOf", { quota: fileSize(gallery?.quota || 1024 ** 3) })}</span></div>
+      <div className={`${styles.usageBar} ${percent >= 90 ? "full" : ""}`} role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)} aria-label={t("filesUsed")}>
         <span style={{ width: `${percent}%` }} />
       </div>
-      <small>Até {fileSize(gallery?.maxFileSize || 15 * 1024 ** 2)} por arquivo.</small>
+      <small>{t("filesMaxSize", { size: fileSize(gallery?.maxFileSize || 15 * 1024 ** 2) })}</small>
     </section>
 
-    <div className={styles.filesFilters} role="radiogroup" aria-label="Mostrar">
+    <div className={styles.filesFilters} role="radiogroup" aria-label={t("filesShow")}>
       {FILTERS.map(option => <button key={option.value} type="button" role="radio" aria-checked={filter === option.value}
-        className={filter === option.value ? "selected" : ""} onClick={() => setFilter(option.value)}>{option.label}</button>)}
+        className={filter === option.value ? "selected" : ""} onClick={() => setFilter(option.value)}>{t(option.label)}</button>)}
     </div>
 
-    {error && <p className={`chat-error ${styles.filesError}`} role="alert">{error} <button className="link-button" onClick={() => setReload(n => n + 1)}>Tentar novamente</button></p>}
-    {!gallery && !error && <p className={styles.filesStatus} role="status"><RefreshCw size={16} className="spin" />Carregando seus arquivos…</p>}
+    {error && <p className={`chat-error ${styles.filesError}`} role="alert">{error} <button className="link-button" onClick={() => setReload(n => n + 1)}>{common.t("retry")}</button></p>}
+    {!gallery && !error && <p className={styles.filesStatus} role="status"><RefreshCw size={16} className="spin" />{t("filesLoading")}</p>}
     {gallery && !files.length && <div className={styles.filesEmpty}>
       <Cloud size={30} aria-hidden="true" />
-      <p>{gallery.files.length ? "Nenhum arquivo neste filtro." : "Você ainda não enviou arquivos. Use o + ou arraste um arquivo para um chat."}</p>
+      <p>{gallery.files.length ? t("filesNoneInFilter") : t("filesNone")}</p>
     </div>}
 
-    {files.length > 0 && <ul className={styles.filesList} aria-label="Arquivos">
+    {files.length > 0 && <ul className={styles.filesList} aria-label={t("filesList")}>
       {files.map(file => {
         const url = mediaUrl(file.url);
         const image = isImage(file.contentType);
         return <li key={file.id} className={styles.cloudFile}>
           {image
-            ? <button type="button" className={styles.cloudThumb} aria-label={`Ver imagem ${file.name}`} onClick={() => setViewing({ url, name: file.name, kind: "image" })}>
+            ? <button type="button" className={styles.cloudThumb} aria-label={t("viewImage", { name: file.name })} onClick={() => setViewing({ url, name: file.name, kind: "image" })}>
               <img src={url} alt="" loading="lazy" referrerPolicy="no-referrer" />
             </button>
             : <span className={styles.cloudThumb}><FileText size={22} aria-hidden="true" /></span>}
           <span className={styles.cloudFileText}><strong title={file.name}>{file.name}</strong><small>{fileSize(file.size)} · {sentAt(file.createdAt)}</small></span>
           {confirming === file.id
             ? <span className={styles.cloudConfirm}>
-              <span>Apagar para todos?</span>
-              <button type="button" className="button danger small" disabled={deleting === file.id} onClick={() => void remove(file)}>{deleting === file.id ? "Apagando…" : "Apagar"}</button>
-              <button type="button" className="button secondary small" disabled={deleting === file.id} onClick={() => setConfirming(null)}>Cancelar</button>
+              <span>{t("fileDeleteConfirm")}</span>
+              <button type="button" className="button danger small" disabled={deleting === file.id} onClick={() => void remove(file)}>{deleting === file.id ? t("fileDeleting") : t("fileDelete")}</button>
+              <button type="button" className="button secondary small" disabled={deleting === file.id} onClick={() => setConfirming(null)}>{common.t("cancel")}</button>
             </span>
             : <span className={styles.cloudActions}>
-              <button type="button" className="icon-button" aria-label={`Baixar ${file.name}`} title="Baixar" onClick={() => downloadFile(url)}><Download size={16} /></button>
-              <button type="button" className={`icon-button ${styles.dangerIcon}`} aria-label={`Apagar ${file.name}`} title="Apagar e liberar espaço" onClick={() => setConfirming(file.id)}><Trash2 size={16} /></button>
+              <button type="button" className="icon-button" aria-label={t("downloadName", { name: file.name })} title={t("download")} onClick={() => downloadFile(url)}><Download size={16} /></button>
+              <button type="button" className={`icon-button ${styles.dangerIcon}`} aria-label={t("fileDeleteName", { name: file.name })} title={t("fileDeleteTitle")} onClick={() => setConfirming(file.id)}><Trash2 size={16} /></button>
             </span>}
         </li>;
       })}
     </ul>}
-    <p className={styles.filesFootnote}>Ao apagar, o arquivo some das conversas em que foi enviado e o espaço volta para você.</p>
+    <p className={styles.filesFootnote}>{t("filesFootnote")}</p>
     {viewing && <MediaViewer media={viewing} onClose={() => setViewing(null)} />}
   </dialog>;
 }

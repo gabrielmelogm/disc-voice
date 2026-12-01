@@ -3,6 +3,8 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { check } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
+import type { MessageKey } from "@/i18n";
+import { updates } from "@/locales/updates";
 import { openExternal } from "./external";
 import type { Realtime } from "./realtime";
 
@@ -23,10 +25,13 @@ export const SITE_URL = "https://noxxie.io";
 
 export type UpdateChannel = "alpha" | "beta" | "stable";
 
-export const UPDATE_CHANNELS: { value: UpdateChannel; label: string; hint: string }[] = [
-  { value: "stable", label: "Estável", hint: "Só versões testadas" },
-  { value: "beta", label: "Beta", hint: "Novidades antes, quase prontas" },
-  { value: "alpha", label: "Alpha", hint: "Tudo primeiro, pode ter falhas" },
+type UpdateMessage = MessageKey<typeof updates.messages["pt-BR"]>;
+
+/** The channels, with the keys of their texts in `locales/updates` (translated when shown). */
+export const UPDATE_CHANNELS: { value: UpdateChannel; label: UpdateMessage; hint: UpdateMessage }[] = [
+  { value: "stable", label: "channelStable", hint: "channelStableHint" },
+  { value: "beta", label: "channelBeta", hint: "channelBetaHint" },
+  { value: "alpha", label: "channelAlpha", hint: "channelAlphaHint" },
 ];
 
 /** The channel used until the user picks one. */
@@ -212,8 +217,8 @@ export function lookForUpdates() {
 function errorText(error: unknown) {
   const text = error instanceof Error ? error.message : String(error ?? "");
   return /signature/i.test(text)
-    ? "A assinatura da atualização não confere. Ela foi descartada."
-    : "Não foi possível baixar a atualização. Tente de novo em instantes.";
+    ? updates.t("signatureMismatch")
+    : updates.t("downloadFailed");
 }
 
 /**
@@ -260,7 +265,7 @@ async function downloadByHand() {
     return true;
   } catch (error) {
     console.warn("Could not open the update download.", error);
-    set({ status: "error", error: "Não foi possível abrir o download. Baixe a nova versão no site." });
+    set({ status: "error", error: updates.t("openDownloadFailed") });
     return false;
   }
 }

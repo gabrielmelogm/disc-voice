@@ -1,0 +1,21 @@
+/** Shared pieces of the interface: badges, window controls, panels and presence. */
+export default {
+  unread_one: "{count} mensagem não lida",
+  unread_other: "{count} mensagens não lidas",
+  unreadOver99: "Mais de 99 mensagens não lidas",
+  live: "AO VIVO",
+  minimize: "Minimizar",
+  maximize: "Maximizar",
+  restore: "Restaurar",
+  panelWidth: "Largura: {label}",
+  resizeHint: "Arraste para mudar a largura",
+  statusOnline: "Online",
+  statusIdle: "Ausente",
+  statusDnd: "Não perturbe",
+  statusOffline: "Offline",
+  hintOnline: "Fica ausente sozinho depois de um tempo sem uso",
+  hintIdle: "Mostra que você não está por perto",
+  hintDnd: "Mostra que você não quer ser interrompido",
+  people_one: "{count} pessoa",
+  people_other: "{count} pessoas",
+};

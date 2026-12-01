@@ -1,0 +1,102 @@
+import type { Translation } from "@/i18n";
+import type pt from "../pt-BR/devices";
+
+export default {
+  you: "You",
+  noDevices: "No devices available",
+  windowsDefault: "Windows default",
+  webcamPreview: "Live webcam preview",
+  inCallNotice: "Call in progress. Local audio tests become available when you leave the voice room.",
+
+  // Audio test
+  audioTest: "Audio test",
+  openOnWindows: "Open the app on Windows to test audio.",
+  previewOnly: "This preview shows the interface. Choosing inputs and outputs uses the app's native engine.",
+  audioTestFailed: "Couldn't finish the audio test",
+  audioTestFailedHint: "Check the connection and microphone access for desktop apps in your system's privacy settings.",
+  inputDevice: "Input device",
+  outputDevice: "Output device",
+  stopRecording: "Stop recording",
+  testMic: "Test microphone",
+  micLevel: "Microphone level",
+  listening: "Speak normally. We're listening.",
+  recordingReady: "Recording ready to play on the selected output.",
+  recordHint: "Record up to 10 seconds, then listen to your own voice to check it.",
+  stopAudio: "Stop audio",
+  playTone: "Play sound",
+  playRecording: "Play recording",
+  testVolume: "Test volume",
+  toneHint: "A 440 Hz tone for 3 seconds on the selected output.",
+
+  // Input mode
+  inputMode: "Input mode",
+  voiceActivity: "Voice activity",
+  pushToTalk: "Push to talk",
+  sensitivity: "Sensitivity",
+  sensitivityHint: "Below this level, the microphone stays silent.",
+  callVolume: "Call output volume",
+
+  // Video
+  video: "Video",
+  acceptCamera: "Accept the camera access request.",
+  cameraHere: "Your camera shows up here",
+  waitingCamera: "Waiting for the camera…",
+  camera: "Camera",
+  defaultCamera: "Default camera",
+  webcamNeedsPermission: "Webcam {n} · Permission needed",
+  cancelTest: "Cancel test",
+  turnOffCamera: "Turn off camera",
+  testCamera: "Test camera",
+  mirror: "Mirror preview",
+  cameraOnlyOnTest: "The camera only turns on when you start the test.",
+
+  // Screen sharing test
+  screenSharing: "Screen sharing",
+  sharing: "Sharing",
+  screenTestHint: "Choose a screen or window and see how it would be streamed. Nothing leaves your device in this test.",
+  screenUnavailable: "Screen sharing is only available in the Windows and Linux app.",
+  screenPreview: "Screen sharing preview",
+  pickInSystem: "Choose a screen or window in the system window.",
+  screenHere: "Your screen shows up here",
+  waitingChoice: "Waiting for your choice…",
+  live: "LIVE",
+  maxResolution: "Maximum resolution",
+  frameRate: "Frame rate",
+  showCursor: "Show the mouse cursor",
+  stopSharing: "Stop sharing",
+  shareScreen: "Share screen",
+  shareDetails: "Sharing details",
+  source: "Source",
+  preview: "Preview",
+  frames: "Frames",
+  framesUpTo: "{fps} / up to {max}",
+  sourceMonitor: "Entire screen",
+  sourceWindow: "Window",
+  sourceVirtual: "Virtual screen",
+  sourceUnknown: "System source",
+  systemAsks: "The system asks what to share. A still screen sends fewer frames.",
+
+  // Picture-in-picture
+  pip: "Picture-in-picture",
+  pipAuto: "Automatic picture-in-picture",
+  pipHint: "Shows the shared screen in a floating window when you minimize the app or close it to the tray",
+
+  // Audio processing
+  processing: "Audio processing",
+  noiseSuppression: "Noise suppression",
+  noiseSuppressionHint: "Removes keyboard, fan and background noise",
+  echoCancellation: "Echo cancellation",
+  echoCancellationHint: "Keeps your voice from coming back through the speakers",
+  autoGain: "Automatic gain",
+  autoGainHint: "Adjusts the microphone volume on its own",
+  processingNextTime: "Changes apply the next time you join a room.",
+  processingOnJoin: "Applied when you join a voice room.",
+
+  // Footer
+  searching: "Searching…",
+  refreshDevices: "Refresh devices",
+  testRunning: "Test in progress",
+  noTestRunning: "No test in progress",
+  stopAllTests: "Stop all tests",
+  privacyNote: "Audio and video tests happen only on your device.",
+} satisfies Translation<typeof pt>;

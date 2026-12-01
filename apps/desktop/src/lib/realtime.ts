@@ -1,4 +1,5 @@
 import type { RealtimeCommand, RealtimeEvent } from "@noxxie/shared";
+import { notifications } from "@/locales/notifications";
 import { realtimeUrl, sessionToken } from "./api";
 
 export type RealtimeStatus = "connecting" | "connected" | "reconnecting" | "offline";
@@ -80,7 +81,7 @@ export class Realtime {
 
   send(command: RealtimeCommand) {
     if (this.socket?.readyState !== WebSocket.OPEN || this.snapshot.status !== "connected") {
-      throw new Error("A conexão em tempo real está indisponível. Aguarde a reconexão.");
+      throw new Error(notifications.t("realtimeUnavailable"));
     }
     this.socket.send(JSON.stringify(command));
   }

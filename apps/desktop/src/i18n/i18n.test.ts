@@ -29,6 +29,7 @@ describe("messages", () => {
   it("fills placeholders and plural forms in the current language", () => {
     expect(sample.t("hello", { name: "Ana" })).toBe("Olá, Ana!");
     expect(sample.t("files", { count: 1 })).toBe("1 arquivo");
+    expect(sample.t("files", { count: 0 })).toBe("0 arquivos");
     expect(sample.t("files", { count: 1200 })).toBe("1.200 arquivos");
     setLanguagePreference("en");
     expect(sample.t("files", { count: 1200 })).toBe("1,200 files");

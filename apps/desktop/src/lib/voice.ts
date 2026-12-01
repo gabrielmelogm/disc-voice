@@ -1,4 +1,5 @@
 import type { Channel, RealtimeEvent, ScreenInfo, ScreenRequest, SignalPayload, VoiceParticipant } from "@noxxie/shared";
+import { voice } from "@/locales/voice";
 import { api, message } from "./api";
 import { nativeAudio } from "./audio";
 import { cameraError, stopStream } from "./camera";
@@ -18,9 +19,9 @@ export type ScreenFrameRate = 30 | 60;
  * gets its own copy (P2P mesh), so the upload is that times the others.
  */
 export const SCREEN_QUALITIES: Record<ScreenQuality, { width: number; height: number; bitrate: Record<ScreenFrameRate, number>; label: string }> = {
-  "360p": { width: 640, height: 360, bitrate: { 30: 800_000, 60: 1_200_000 }, label: "econômica" },
-  "720p": { width: 1280, height: 720, bitrate: { 30: 1_500_000, 60: 2_500_000 }, label: "equilibrada" },
-  "1080p": { width: 1920, height: 1080, bitrate: { 30: 2_500_000, 60: 4_000_000 }, label: "mais nítida" },
+  "360p": { width: 640, height: 360, bitrate: { 30: 800_000, 60: 1_200_000 }, get label() { return voice.t("screenQuality360"); } },
+  "720p": { width: 1280, height: 720, bitrate: { 30: 1_500_000, 60: 2_500_000 }, get label() { return voice.t("screenQuality720"); } },
+  "1080p": { width: 1920, height: 1080, bitrate: { 30: 2_500_000, 60: 4_000_000 }, get label() { return voice.t("screenQuality1080"); } },
 };
 export const SCREEN_FRAME_RATES: ScreenFrameRate[] = [30, 60];
 
@@ -43,9 +44,6 @@ export function screenLabel(share: { quality: ScreenQuality; frameRate: number }
 
 /** The screen's audio: music and movies, in stereo. */
 const SCREEN_AUDIO_BITRATE = 128_000;
-const SCREEN_TAKEN = "O teste de compartilhamento de tela assumiu a captura.";
-const CAMERA_TAKEN = "O teste de câmera nas configurações assumiu a webcam.";
-const CAMERA_LOST = "A webcam foi desconectada ou o acesso à câmera foi interrompido.";
 const CAMERA_FRAME_RATE = 30;
 /** How often to look for a webcam again while the button is dimmed (Linux has no devicechange for it). */
 const CAMERA_WATCH_MS = 3_000;
@@ -59,8 +57,8 @@ export type CameraQuality = "360p" | "720p";
  * the upload is the bitrate times the others in the call.
  */
 export const CAMERA_QUALITIES: Record<CameraQuality, { width: number; height: number; bitrate: number; label: string }> = {
-  "360p": { width: 640, height: 360, bitrate: 600_000, label: "360p · usa menos internet" },
-  "720p": { width: 1280, height: 720, bitrate: 1_500_000, label: "720p · mais nítida" },
+  "360p": { width: 640, height: 360, bitrate: 600_000, get label() { return voice.t("cameraQuality360"); } },
+  "720p": { width: 1280, height: 720, bitrate: 1_500_000, get label() { return voice.t("cameraQuality720"); } },
 };
 
 /**
@@ -288,10 +286,10 @@ export function voiceError(error: unknown): string {
   // Native commands reject with the engine's message.
   if (typeof error === "string") return error;
   if (error instanceof DOMException) {
-    if (error.name === "NotAllowedError") return "Permita o acesso ao microfone para entrar no canal de voz.";
-    if (error.name === "NotFoundError") return "Nenhum microfone foi encontrado. Conecte um dispositivo e tente novamente.";
-    if (error.name === "NotReadableError") return "Não foi possível abrir o microfone. Verifique se outro aplicativo está usando o dispositivo.";
-    if (error.name === "OverconstrainedError") return "O microfone selecionado está indisponível. Escolha outro dispositivo.";
+    if (error.name === "NotAllowedError") return voice.t("micDenied");
+    if (error.name === "NotFoundError") return voice.t("micNotFound");
+    if (error.name === "NotReadableError") return voice.t("micUnreadable");
+    if (error.name === "OverconstrainedError") return voice.t("micUnavailable");
   }
   return message(error);
 }
@@ -432,7 +430,7 @@ export class Voice {
 
   private capture(inputId: string) {
     if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === "undefined") {
-      throw new Error("Áudio WebRTC indisponível. Use um navegador compatível em HTTPS ou localhost.");
+      throw new Error(voice.t("webrtcUnavailable"));
     }
     return navigator.mediaDevices.getUserMedia({
       audio: { deviceId: inputId ? { exact: inputId } : undefined, ...audioProcessing() },
@@ -448,14 +446,14 @@ export class Voice {
     const generation = this.generation;
     this.update({ channel, since: Date.now(), status: "connecting", error: "" });
     try {
-      if (this.realtime.getSnapshot().status !== "connected") throw new Error("Aguarde a conexão em tempo real antes de entrar.");
+      if (this.realtime.getSnapshot().status !== "connected") throw new Error(voice.t("waitRealtime"));
       const native = await this.isNative();
       if (generation !== this.generation) return;
       if (!native) {
         this.context = new AudioContext();
         void this.context.resume().catch(() => {});
       }
-      this.deadline = setTimeout(() => this.fail("A conexão de voz demorou demais. Verifique a rede e tente novamente."), 30_000);
+      this.deadline = setTimeout(() => this.fail(voice.t("voiceTimeout")), 30_000);
       if (nativeAudio.available()) await nativeAudio.action({ type: "stopAll" });
       if (generation !== this.generation) return;
       const config = await api.voiceConfig();
@@ -505,7 +503,7 @@ export class Voice {
     stream.getAudioTracks().forEach(track => {
       track.enabled = !this.state.muted && !this.state.deafened;
       track.onended = () => {
-        if (this.stream === stream) this.fail("O microfone foi desconectado. Selecione outro dispositivo e entre novamente.");
+        if (this.stream === stream) this.fail(voice.t("micDisconnected"));
       };
     });
   }
@@ -568,7 +566,7 @@ export class Voice {
       this.screenClaim = undefined;
       if (this.state.screen === "live") playScreenSound();
       this.endScreen();
-      this.update({ error: SCREEN_TAKEN });
+      this.update({ error: voice.t("screenTakenByTest") });
       this.syncControls();
     });
     this.screenClaim = claim;
@@ -841,7 +839,7 @@ export class Voice {
         const inputs = (await navigator.mediaDevices?.enumerateDevices() ?? []).filter(device => device.kind === "videoinput");
         found = inputs.length;
         cameras = inputs.filter(device => device.deviceId)
-          .map((device, index) => ({ deviceId: device.deviceId, label: device.label || `Webcam ${index + 1}` }));
+          .map((device, index) => ({ deviceId: device.deviceId, label: device.label || voice.t("webcamN", { n: index + 1 }) }));
       }
       const chosen = cameras.find(camera => camera.deviceId === this.state.cameraId);
       // Before camera access the browser hides the IDs: a chosen one can't be told missing then.
@@ -914,7 +912,7 @@ export class Voice {
           if (this.cameraClaim !== claim) return;
           this.cameraClaim = undefined;
           this.endCamera();
-          this.update({ cameraError: CAMERA_TAKEN });
+          this.update({ cameraError: voice.t("cameraTakenByTest") });
           this.syncControls();
         });
         this.cameraClaim = claim;
@@ -925,7 +923,7 @@ export class Voice {
         if (!current()) { void nativeCall.stopCamera().catch(() => {}); return; }
         this.update({ camera: "live", localCamera: { pull: nativeCamera.frame } });
       } else {
-        if (!navigator.mediaDevices?.getUserMedia) throw new Error("A câmera não está disponível neste ambiente.");
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error(voice.t("cameraUnavailableHere"));
         const stream = await navigator.mediaDevices.getUserMedia({
           audio: false,
           video: {
@@ -936,13 +934,13 @@ export class Voice {
         });
         if (!current()) { stopStream(stream); return; }
         const track = stream.getVideoTracks()[0];
-        if (!track) { stopStream(stream); throw new Error("A webcam não forneceu uma faixa de vídeo."); }
+        if (!track) { stopStream(stream); throw new Error(voice.t("cameraNoTrack")); }
         // Favors smooth motion over detail when the bandwidth is short.
         track.contentHint = "motion";
         track.onended = () => {
           if (this.cameraShare?.track !== track) return;
           this.stopCamera();
-          this.cameraFailed(CAMERA_LOST);
+          this.cameraFailed(voice.t("cameraLost"));
         };
         this.cameraShare = { stream, track };
         this.peers.forEach(peer => this.sendCamera(peer));
@@ -1033,7 +1031,7 @@ export class Voice {
         } else if ((event.state === "failed" || event.state === "disconnected") && !timer) {
           // The engine restarts ICE itself; give it the browser's grace period.
           this.nativeTimers.set(id, setTimeout(() => {
-            if (this.nativeStates.has(id)) this.fail("Não foi possível restabelecer o áudio. Verifique a conexão e a configuração TURN do servidor.");
+            if (this.nativeStates.has(id)) this.fail(voice.t("audioRestoreFailed"));
           }, 20_000));
         }
         this.connectionState();
@@ -1135,7 +1133,7 @@ export class Voice {
 
   private async sink(audio: HTMLAudioElement, id: string) {
     if ("setSinkId" in audio) await audio.setSinkId(id);
-    else if (id) throw new Error("Este ambiente usa a saída padrão do sistema. Selecione “Padrão do sistema”.");
+    else if (id) throw new Error(voice.t("defaultOutputOnlySelect"));
   }
 
   resumePlayback = async () => {
@@ -1143,7 +1141,7 @@ export class Voice {
       await this.context?.resume();
       await Promise.all([...this.peers.values()].flatMap(peer => [peer.audio.play(), ...(peer.screenAudio ? [peer.screenAudio.play()] : [])]));
       this.update({ playbackBlocked: false });
-    } catch { this.update({ error: "Não foi possível reproduzir o áudio. Verifique a saída selecionada." }); }
+    } catch { this.update({ error: voice.t("playbackFailed") }); }
   };
 
   private event(event: RealtimeEvent) {
@@ -1153,7 +1151,7 @@ export class Voice {
     if (event.type === "error" && event.operation === "voice.join") this.fail(event.message);
     if (event.type === "voice.left" && event.channelId === channel.id && this.joined) {
       this.leave();
-      if (event.reason === "replaced") this.update({ error: "Sua chamada foi aberta em outra aba ou dispositivo." });
+      if (event.reason === "replaced") this.update({ error: voice.t("callReplaced") });
     }
     if (event.type === "voice.joined" && event.channelId === channel.id && this.mediaReady) {
       this.peerId = event.peerId;
@@ -1176,14 +1174,14 @@ export class Voice {
     }
     if (event.type === "voice.signal" && event.channelId === channel.id && this.joined && this.nativeId !== undefined) {
       if (!this.nativeStates.has(event.peerId)) return;
-      void nativeCall.signal(event.peerId, event.data).catch(error => this.fail(`Falha ao negociar o áudio: ${voiceError(error)}`));
+      void nativeCall.signal(event.peerId, event.data).catch(error => this.fail(voice.t("negotiationFailed", { error: voiceError(error) })));
       return;
     }
     if (event.type === "voice.signal" && event.channelId === channel.id && this.joined) {
       const peer = this.peers.get(event.peerId);
       if (!peer) return;
       peer.queue = peer.queue.then(() => this.signal(event.peerId, peer, event.data)).catch(error => {
-        if (this.peers.get(event.peerId) === peer) this.fail(`Falha ao negociar o áudio: ${voiceError(error)}`);
+        if (this.peers.get(event.peerId) === peer) this.fail(voice.t("negotiationFailed", { error: voiceError(error) }));
       });
     }
   }
@@ -1266,7 +1264,7 @@ export class Voice {
       audio.srcObject = stream;
       this.analyse(id, stream);
       void this.sink(audio, this.state.outputId).catch(() => {
-        this.update({ error: "Saída selecionada indisponível; usando a saída padrão.", outputId: "" });
+        this.update({ error: voice.t("outputFallback"), outputId: "" });
         return this.sink(audio, "").catch(() => {});
       });
       void audio.play().catch(() => {
@@ -1284,7 +1282,7 @@ export class Voice {
       if ((pc.connectionState === "failed" || pc.connectionState === "disconnected") && !peer.timer) {
         pc.restartIce();
         peer.timer = setTimeout(() => {
-          if (this.peers.get(id) === peer) this.fail("Não foi possível restabelecer o áudio. Verifique a conexão e a configuração TURN do servidor.");
+          if (this.peers.get(id) === peer) this.fail(voice.t("audioRestoreFailed"));
         }, 20_000);
       }
       this.connectionState();
@@ -1355,7 +1353,7 @@ export class Voice {
       this.update({ status: "connected" });
     } else {
       this.update({ status: "connecting" });
-      if (!this.deadline) this.deadline = setTimeout(() => this.fail("Não foi possível conectar o áudio entre os participantes. Verifique a rede e o TURN."), 30_000);
+      if (!this.deadline) this.deadline = setTimeout(() => this.fail(voice.t("peersFailed")), 30_000);
     }
   }
 

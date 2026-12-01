@@ -6,6 +6,9 @@ import { openExternal } from "@/lib/external";
 import type { Realtime } from "@/lib/realtime";
 import { DiscordGuildPicker } from "@/features/discord/DiscordGuildPicker";
 import { DEFAULT_INVITE_LIFETIME, expiresIn, INVITE_LIFETIMES, INVITE_MAX_USES, usesLimit } from "@/lib/invites";
+import { lower, useT } from "@/i18n";
+import { common } from "@/locales/common";
+import { servers } from "@/locales/servers";
 import { Avatar, DiscordMark, SoonTag, Switch } from "@/shared/ui";
 import styles from "./ServerDialog.module.css";
 
@@ -32,6 +35,7 @@ export function ServerDialog({ mode, onClose, onServer, onChannel, onOpenServer,
   memberIds?: string[];
   onInviteFriend?: (user: User, url: string) => Promise<void>;
 }) {
+  const t = useT(servers);
   const ref = useRef<HTMLDialogElement>(null);
   const [value, setValue] = useState(mode.kind === "join" ? mode.code || "" : mode.kind === "edit-channel" ? mode.channel.name : "");
   const [invite, setInvite] = useState<Invite | null>(null);
@@ -128,7 +132,7 @@ export function ServerDialog({ mode, onClose, onServer, onChannel, onOpenServer,
       setCopied(true);
       setError("");
     } catch {
-      setError("Não foi possível copiar automaticamente. Selecione e copie o link abaixo.");
+      setError(t("copyFailed"));
     }
   }
 
@@ -150,95 +154,95 @@ export function ServerDialog({ mode, onClose, onServer, onChannel, onOpenServer,
   const choosing = mode.kind === "create" && step === "choose" && !sharing;
   const account = discord?.account;
   const title = {
-    create: sharing ? "Convide seus amigos" : importing ? "Importar do Discord" : "Crie seu servidor",
-    join: "Entrar em um servidor",
-    invite: `Convidar pessoas para ${mode.kind === "invite" ? mode.server.name : ""}`,
-    channel: "Criar canal",
-    "edit-channel": "Editar canal",
+    create: sharing ? t("titleInviteFriends") : importing ? t("importDiscord") : t("titleCreate"),
+    join: t("titleJoin"),
+    invite: t("titleInvite", { server: mode.kind === "invite" ? mode.server.name : "" }),
+    channel: t("createChannel"),
+    "edit-channel": t("titleEditChannel"),
   }[mode.kind];
   // Creating or renaming a channel: the same name field.
   const naming = mode.kind === "channel" || mode.kind === "edit-channel";
 
   return <dialog ref={ref} className="action-dialog" aria-labelledby="dialog-title" onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
-    <div className="dialog-heading"><h2 id="dialog-title">{title}</h2><button type="button" className="icon-button" aria-label="Fechar" disabled={busy} onClick={onClose}><X size={20} /></button></div>
+    <div className="dialog-heading"><h2 id="dialog-title">{title}</h2><button type="button" className="icon-button" aria-label={common.t("close")} disabled={busy} onClick={onClose}><X size={20} /></button></div>
 
     {mode.kind === "invite" && <>
-       <div className="search-field"><Search size={16} /><label className="sr-only" htmlFor="friend-search">Buscar amigos</label>
-         <input id="friend-search" className="search-input" maxLength={100} placeholder="Buscar amigos" value={friendQuery} onChange={event => setFriendQuery(event.target.value)} /></div>
+       <div className="search-field"><Search size={16} /><label className="sr-only" htmlFor="friend-search">{t("searchFriends")}</label>
+         <input id="friend-search" className="search-input" maxLength={100} placeholder={t("searchFriends")} value={friendQuery} onChange={event => setFriendQuery(event.target.value)} /></div>
        {(() => {
-         const available = friends.filter(friend => !memberIds.includes(friend.user.id) && friend.user.name.toLocaleLowerCase("pt-BR").includes(friendQuery.trim().toLocaleLowerCase("pt-BR")));
-         return available.length ? <ul className={styles.friendResults} aria-label="Amigos para convidar">{available.map(({ user }) =>
+         const available = friends.filter(friend => !memberIds.includes(friend.user.id) && lower(friend.user.name).includes(lower(friendQuery.trim())));
+         return available.length ? <ul className={styles.friendResults} aria-label={t("friendsToInvite")}>{available.map(({ user }) =>
            <li key={user.id}><Avatar name={user.name} src={user.avatar} still={user.avatarStill} size="sm" /><span>{user.name}</span>
              <button type="button" className="button secondary small" disabled={!!sendingTo || sentTo.includes(user.id) || !onInviteFriend}
-               onClick={() => void sendToFriend(user)}>{sentTo.includes(user.id) ? "Enviado" : sendingTo === user.id ? "Enviando…" : "Convidar"}</button>
-           </li>)}</ul> : <p className="dialog-empty">{friends.length ? "Nenhum amigo disponível para convidar." : "Você ainda não tem amigos para convidar."}</p>;
+               onClick={() => void sendToFriend(user)}>{sentTo.includes(user.id) ? t("sent") : sendingTo === user.id ? t("sending") : t("invite")}</button>
+           </li>)}</ul> : <p className="dialog-empty">{friends.length ? t("noFriendsAvailable") : t("noFriendsYet")}</p>;
        })()}
       <hr />
       {!invite && <form onSubmit={submit} className="stack-form">
-        <h3 className="eyebrow">Ou crie um link de convite</h3>
+        <h3 className="eyebrow">{t("orCreateLink")}</h3>
         <div className="field-grid">
-          <div className="field"><label htmlFor="invite-expiry">Expira em</label><select id="invite-expiry" value={lifetime} disabled={busy} onChange={event => setLifetime(event.target.value as InviteLifetime)}>
+          <div className="field"><label htmlFor="invite-expiry">{t("expiresIn")}</label><select id="invite-expiry" value={lifetime} disabled={busy} onChange={event => setLifetime(event.target.value as InviteLifetime)}>
             {INVITE_LIFETIMES.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}</select></div>
-          <div className="field"><label htmlFor="invite-uses">Limite de usos</label><select id="invite-uses" value={maxUses ?? ""} disabled={busy} onChange={event => setMaxUses(event.target.value ? Number(event.target.value) : null)}>
-            {INVITE_MAX_USES.map(option => <option key={option.label} value={option.value ?? ""}>{option.label}</option>)}</select></div>
+          <div className="field"><label htmlFor="invite-uses">{t("usesLimit")}</label><select id="invite-uses" value={maxUses ?? ""} disabled={busy} onChange={event => setMaxUses(event.target.value ? Number(event.target.value) : null)}>
+            {INVITE_MAX_USES.map(option => <option key={option.value ?? "none"} value={option.value ?? ""}>{option.label}</option>)}</select></div>
         </div>
-        <Switch id="invite-temporary" disabled checked={false} label="Membro temporário" description="Sai do servidor ao desconectar" />
-        <p className="field-help"><SoonTag /> Membro temporário ainda não está disponível.</p>
-        <button className="button primary full large" disabled={busy}><LinkIcon size={16} />{busy ? "Criando…" : "Criar link de convite"}</button>
+        <Switch id="invite-temporary" disabled checked={false} label={t("temporaryMember")} description={t("temporaryMemberDescription")} />
+        <p className="field-help"><SoonTag /> {t("temporaryMemberSoon")}</p>
+        <button className="button primary full large" disabled={busy}><LinkIcon size={16} />{busy ? t("creating") : t("createInviteLink")}</button>
       </form>}
     </>}
 
     {sharing ? <div className="stack-form">
-      {mode.kind === "create" && <p>Compartilhe este link para entrar em <strong>{invite.server.name}</strong>.</p>}
-      <div className="field"><label htmlFor="invite-link">{mode.kind === "invite" ? "Seu link de convite" : "Link de convite"}</label>
-        <div className="inline-form"><input id="invite-link" readOnly value={invite.url} onFocus={e => e.target.select()} /><button className="button primary" onClick={() => void copy()}>{copied ? <Check size={16} /> : <Copy size={16} />}{copied ? "Link copiado!" : "Copiar link"}</button></div>
-        <small>O link {expiresIn(invite.expiresAt)} e {usesLimit(invite.maxUses)}. Quem receber pode abrir no navegador ou colar em “Entrar com convite”. Veja e revogue seus convites nas configurações do servidor.</small>
+      {mode.kind === "create" && <p>{t.rich("shareLink", { server: <strong>{invite.server.name}</strong> })}</p>}
+      <div className="field"><label htmlFor="invite-link">{mode.kind === "invite" ? t("yourInviteLink") : t("inviteLink")}</label>
+        <div className="inline-form"><input id="invite-link" readOnly value={invite.url} onFocus={e => e.target.select()} /><button className="button primary" onClick={() => void copy()}>{copied ? <Check size={16} /> : <Copy size={16} />}{copied ? t("linkCopied") : t("copyLink")}</button></div>
+        <small>{t("inviteShareHelp", { expiry: expiresIn(invite.expiresAt), limit: usesLimit(invite.maxUses) })}</small>
       </div>
-      <button className="button secondary full" onClick={onClose}>Concluir</button>
+      <button className="button secondary full" onClick={onClose}>{common.t("done")}</button>
     </div> : mode.kind === "invite" ? null : choosing ? <div className="stack-form">
-      <p className="lede">Um lugar para sua comunidade. Comece do zero ou traga um servidor que você já tem no Discord.</p>
+      <p className="lede">{t("createLede")}</p>
       <div className={styles.createChoices}>
         <button type="button" className={styles.createChoice} onClick={() => setStep("name")}>
           <span className={styles.createChoiceIcon}><PenLine size={20} /></span>
-          <span className={styles.createChoiceText}><strong>Criar do zero</strong><small>Você só precisa de um nome.</small></span>
+          <span className={styles.createChoiceText}><strong>{t("fromScratch")}</strong><small>{t("fromScratchHint")}</small></span>
           <ChevronRight size={18} />
         </button>
         {discord?.enabled !== false && <button type="button" className={styles.createChoice} onClick={() => setStep("discord")}>
           <span className={`${styles.createChoiceIcon} discord`}><DiscordMark size={20} /></span>
-          <span className={styles.createChoiceText}><strong>Importar do Discord</strong><small>Nome, ícone e canais de um servidor que você gerencia.</small></span>
+          <span className={styles.createChoiceText}><strong>{t("importDiscord")}</strong><small>{t("importDiscordHint")}</small></span>
           <ChevronRight size={18} />
         </button>}
       </div>
     </div> : importing ? <div className="stack-form">
-      <button type="button" className="link-button subtle" onClick={() => setStep("choose")}><ArrowLeft size={16} />Voltar</button>
-      {!discord && <p className="muted" role="status">Carregando…</p>}
+      <button type="button" className="link-button subtle" onClick={() => setStep("choose")}><ArrowLeft size={16} />{common.t("back")}</button>
+      {!discord && <p className="muted" role="status">{common.t("loading")}</p>}
       {discord && !account && <>
-        <p className="lede">Conecte sua conta do Discord para ver os servidores que você gerencia.</p>
-        {linking && <p className="notice" role="status">Conclua a autorização no navegador e volte para cá.</p>}
-        <button type="button" className="button primary full large discord-button" onClick={() => void linkDiscord()}><ExternalLink size={16} />Conectar conta do Discord</button>
+        <p className="lede">{t("connectDiscordLede")}</p>
+        {linking && <p className="notice" role="status">{t("finishInBrowser")}</p>}
+        <button type="button" className="button primary full large discord-button" onClick={() => void linkDiscord()}><ExternalLink size={16} />{t("connectDiscord")}</button>
       </>}
       {account && account.canListGuilds === false && <>
-        <p className="lede">Sua conta do Discord foi conectada antes da importação de servidores existir. Reconecte para dar acesso à lista dos seus servidores.</p>
-        <button type="button" className="button primary full large discord-button" onClick={() => void linkDiscord()}><ExternalLink size={16} />Reconectar o Discord</button>
+        <p className="lede">{t("reconnectDiscordLede")}</p>
+        <button type="button" className="button primary full large discord-button" onClick={() => void linkDiscord()}><ExternalLink size={16} />{t("reconnectDiscord")}</button>
       </>}
       {account && account.canListGuilds !== false && <DiscordGuildPicker realtime={realtime} onServer={onServer} onOpen={id => { onOpenServer?.(id); onClose(); }} />}
     </div> : <form onSubmit={submit} className="stack-form">
-      {mode.kind === "create" && <button type="button" className="link-button subtle" onClick={() => setStep("choose")}><ArrowLeft size={16} />Voltar</button>}
-      <p className="lede">{mode.kind === "create" ? "Dê um nome ao seu servidor para começar." : mode.kind === "channel" ? `Um novo assunto para ${mode.server.name}.`
-        : mode.kind === "edit-channel" ? `O novo nome aparece para todo mundo em ${mode.server.name}.` : "Cole o link que você recebeu de um amigo."}</p>
-      {mode.kind === "channel" && <fieldset className={styles.channelType}><legend className="field-label">Tipo de canal</legend>
-        <label className={channelType === "text" ? "checked" : ""}><input type="radio" name="channel-type" value="text" checked={channelType === "text"} disabled={busy} onChange={() => setChannelType("text")} /><MessageSquareText size={18} />Texto</label>
-        <label className={channelType === "voice" ? "checked" : ""}><input type="radio" name="channel-type" value="voice" checked={channelType === "voice"} disabled={busy} onChange={() => setChannelType("voice")} /><Volume2 size={18} />Voz</label>
+      {mode.kind === "create" && <button type="button" className="link-button subtle" onClick={() => setStep("choose")}><ArrowLeft size={16} />{common.t("back")}</button>}
+      <p className="lede">{mode.kind === "create" ? t("nameServerLede") : mode.kind === "channel" ? t("newChannelLede", { server: mode.server.name })
+        : mode.kind === "edit-channel" ? t("renameChannelLede", { server: mode.server.name }) : t("joinLede")}</p>
+      {mode.kind === "channel" && <fieldset className={styles.channelType}><legend className="field-label">{t("channelType")}</legend>
+        <label className={channelType === "text" ? "checked" : ""}><input type="radio" name="channel-type" value="text" checked={channelType === "text"} disabled={busy} onChange={() => setChannelType("text")} /><MessageSquareText size={18} />{t("textChannel")}</label>
+        <label className={channelType === "voice" ? "checked" : ""}><input type="radio" name="channel-type" value="voice" checked={channelType === "voice"} disabled={busy} onChange={() => setChannelType("voice")} /><Volume2 size={18} />{t("voiceChannel")}</label>
       </fieldset>}
       <div className="field">
-        <label htmlFor="dialog-value">{mode.kind === "join" ? "Link ou código do convite" : naming ? "Nome do canal" : "Nome do servidor"}</label>
+        <label htmlFor="dialog-value">{mode.kind === "join" ? t("inviteCodeLabel") : naming ? t("channelName") : t("serverName")}</label>
         <input autoFocus id="dialog-value" required disabled={busy} maxLength={mode.kind === "join" ? 2048 : naming ? 64 : 100}
-          placeholder={naming ? "geral" : mode.kind === "create" ? "Meu servidor" : "https://…/?invite=…"}
+          placeholder={naming ? t("channelNamePlaceholder") : mode.kind === "create" ? t("serverNamePlaceholder") : "https://…/?invite=…"}
           value={value} onChange={e => { setValue(e.target.value); if (mode.kind === "join") setInvite(null); }} />
-        {naming && <small>Letras, números, hífens e sublinhados. O nome será salvo em minúsculas.</small>}
+        {naming && <small>{t("channelNameHelp")}</small>}
       </div>
-      {mode.kind === "join" && invite && <div className={styles.invitePreview}><Avatar name={invite.server.name} src={invite.server.icon} size="lg" square /><div><small>Você foi convidado para</small><strong>{invite.server.name}</strong></div></div>}
-      <button className="button primary full large" disabled={busy || !value.trim()}>{mode.kind === "join" ? null : mode.kind === "edit-channel" ? <Check size={16} /> : <Plus size={16} />}{busy ? "Aguarde…" : mode.kind === "create" ? "Criar servidor" : mode.kind === "channel" ? "Criar canal" : mode.kind === "edit-channel" ? "Salvar" : invite ? "Aceitar convite" : "Ver convite"}</button>
+      {mode.kind === "join" && invite && <div className={styles.invitePreview}><Avatar name={invite.server.name} src={invite.server.icon} size="lg" square /><div><small>{t("invitedTo")}</small><strong>{invite.server.name}</strong></div></div>}
+      <button className="button primary full large" disabled={busy || !value.trim()}>{mode.kind === "join" ? null : mode.kind === "edit-channel" ? <Check size={16} /> : <Plus size={16} />}{busy ? t("wait") : mode.kind === "create" ? t("createServer") : mode.kind === "channel" ? t("createChannel") : mode.kind === "edit-channel" ? common.t("save") : invite ? t("acceptInvite") : t("viewInvite")}</button>
     </form>}
     {error && <p className="inline-error" role="alert">{error}</p>}
   </dialog>;

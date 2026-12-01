@@ -4,6 +4,9 @@ import type { ScreenSourceKind } from "@noxxie/shared";
 import type { ScreenShareController } from "@/hooks/useScreenShare";
 import { nativeScreen } from "@/lib/nativeScreen";
 import { NativeFramePreview, type FrameStats } from "@/features/voice/NativeFramePreview";
+import { useT } from "@/i18n";
+import { common } from "@/locales/common";
+import { devices } from "@/locales/devices";
 import styles from "./ScreenShareTest.module.css";
 
 export const RESOLUTIONS = [
@@ -14,18 +17,20 @@ export const RESOLUTIONS = [
 
 export const FRAME_RATES = [15, 30, 60] as const;
 
-const SOURCE_NAMES: Record<ScreenSourceKind, string> = {
-  monitor: "Tela inteira",
-  window: "Janela",
-  virtual: "Tela virtual",
-  unknown: "Fonte do sistema",
-};
+const SOURCE_NAMES = {
+  monitor: "sourceMonitor",
+  window: "sourceWindow",
+  virtual: "sourceVirtual",
+  unknown: "sourceUnknown",
+} as const satisfies Record<ScreenSourceKind, string>;
 
 /**
  * Local screen-share test: the system picker chooses what to share and the
  * frames the native engine produces are drawn here, nothing is sent.
  */
 export function ScreenShareTest({ screen }: { screen: ScreenShareController }) {
+  const t = useT(devices);
+  const tc = useT(common);
   const [resolution, setResolution] = useState<(typeof RESOLUTIONS)[number]["id"]>("720p");
   const [frameRate, setFrameRate] = useState<number>(30);
   const [cursor, setCursor] = useState(true);
@@ -46,38 +51,38 @@ export function ScreenShareTest({ screen }: { screen: ScreenShareController }) {
 
   return (
     <section aria-labelledby="screen-title">
-      <h2 id="screen-title" className="settings-section-title">Compartilhamento de tela {live && <span className="status-chip">Compartilhando</span>}</h2>
-      <p className="field-help">Escolha uma tela ou janela e veja como ela seria transmitida. Nada sai do seu dispositivo neste teste.</p>
-      {status === "unavailable" && <p className="inline-error">O compartilhamento de tela está disponível somente no aplicativo para Windows e Linux.</p>}
+      <h2 id="screen-title" className="settings-section-title">{t("screenSharing")} {live && <span className="status-chip">{t("sharing")}</span>}</h2>
+      <p className="field-help">{t("screenTestHint")}</p>
+      {status === "unavailable" && <p className="inline-error">{t("screenUnavailable")}</p>}
       <div className="video-settings">
         <div className={`video-stage ${styles.screenStage} ${live ? "is-live" : ""}`}>
-          <NativeFramePreview active={live} pull={nativeScreen.frame} label="Prévia do compartilhamento de tela" onError={screen.previewFailed} onStats={onStats} />
-          {!live && <div className="camera-placeholder"><MonitorUp size={36} aria-hidden="true" /><p>{picking ? "Escolha uma tela ou janela na janela do sistema." : "Sua tela aparece aqui"}</p>{picking && <span role="status">Aguardando a escolha…</span>}</div>}
-          {live && <span className="tile-name"><span className="live-dot" />AO VIVO</span>}
+          <NativeFramePreview active={live} pull={nativeScreen.frame} label={t("screenPreview")} onError={screen.previewFailed} onStats={onStats} />
+          {!live && <div className="camera-placeholder"><MonitorUp size={36} aria-hidden="true" /><p>{picking ? t("pickInSystem") : t("screenHere")}</p>{picking && <span role="status">{t("waitingChoice")}</span>}</div>}
+          {live && <span className="tile-name"><span className="live-dot" />{t("live")}</span>}
         </div>
         <div className="video-controls">
-          <div className="field"><label htmlFor="screen-resolution">Resolução máxima</label>
+          <div className="field"><label htmlFor="screen-resolution">{t("maxResolution")}</label>
             <select id="screen-resolution" value={resolution} disabled={locked} onChange={(e) => setResolution(e.target.value as typeof resolution)}>
               {RESOLUTIONS.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
             </select>
           </div>
-          <div className="field"><label htmlFor="screen-fps">Taxa de quadros</label>
+          <div className="field"><label htmlFor="screen-fps">{t("frameRate")}</label>
             <select id="screen-fps" value={frameRate} disabled={locked} onChange={(e) => setFrameRate(Number(e.target.value))}>
               {FRAME_RATES.map((rate) => <option key={rate} value={rate}>{rate} fps</option>)}
             </select>
           </div>
-          <label className="checkbox-label"><input type="checkbox" checked={cursor} disabled={locked} onChange={(e) => setCursor(e.target.checked)} />Mostrar o cursor do mouse</label>
+          <label className="checkbox-label"><input type="checkbox" checked={cursor} disabled={locked} onChange={(e) => setCursor(e.target.checked)} />{t("showCursor")}</label>
           <button className={`button full ${live || picking ? "danger" : "secondary"}`} disabled={!available} onClick={() => (live || picking ? screen.stop() : start())}>
-            {live || picking ? <Square size={15} /> : <MonitorUp size={16} />}{picking ? "Cancelar" : live ? "Parar compartilhamento" : "Compartilhar tela"}
+            {live || picking ? <Square size={15} /> : <MonitorUp size={16} />}{picking ? tc("cancel") : live ? t("stopSharing") : t("shareScreen")}
           </button>
           {live && info && (
-            <dl className={styles.screenDetails} aria-label="Detalhes do compartilhamento">
-              <div><dt>Fonte</dt><dd>{SOURCE_NAMES[info.source]}{info.width ? ` · ${info.width} × ${info.height}` : ""}</dd></div>
-              <div><dt>Prévia</dt><dd className="mono">{stats?.width ? `${stats.width} × ${stats.height}` : "—"}</dd></div>
-              <div><dt>Quadros</dt><dd className="mono">{stats ? `${stats.fps} fps` : "—"} / até {info.frameRate}</dd></div>
+            <dl className={styles.screenDetails} aria-label={t("shareDetails")}>
+              <div><dt>{t("source")}</dt><dd>{t(SOURCE_NAMES[info.source])}{info.width ? ` · ${info.width} × ${info.height}` : ""}</dd></div>
+              <div><dt>{t("preview")}</dt><dd className="mono">{stats?.width ? `${stats.width} × ${stats.height}` : "—"}</dd></div>
+              <div><dt>{t("frames")}</dt><dd className="mono">{t("framesUpTo", { fps: stats ? `${stats.fps} fps` : "—", max: info.frameRate })}</dd></div>
             </dl>
           )}
-          <p className="field-help">O sistema pergunta o que compartilhar. Uma tela parada envia menos quadros.</p>
+          <p className="field-help">{t("systemAsks")}</p>
           {screen.error && <p className="inline-error" role="alert">{screen.error}</p>}
         </div>
       </div>

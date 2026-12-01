@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { User } from "@noxxie/shared";
 import type { Realtime } from "@/lib/realtime";
+import { chat } from "@/locales/chat";
 
 /** Without a new announcement for this long, the person stopped typing. */
 export const TYPING_EXPIRY = 6_000;
@@ -10,9 +11,9 @@ export const TYPING_INTERVAL = 3_000;
 /** "Elisa Prado está digitando…", or "" when nobody is. */
 export function typingLabel(users: Pick<User, "name">[]) {
   if (!users.length) return "";
-  if (users.length === 1) return `${users[0].name} está digitando…`;
-  if (users.length === 2) return `${users[0].name} e ${users[1].name} estão digitando…`;
-  return "Várias pessoas estão digitando…";
+  if (users.length === 1) return chat.t("typingOne", { name: users[0].name });
+  if (users.length === 2) return chat.t("typingTwo", { first: users[0].name, second: users[1].name });
+  return chat.t("typingMany");
 }
 
 /** Who else is typing in a channel, oldest first. */

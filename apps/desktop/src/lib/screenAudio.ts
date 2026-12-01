@@ -1,3 +1,4 @@
+import { voice } from "@/locales/voice";
 import workletUrl from "./screenAudio.worklet.ts?worker&url";
 
 export interface ScreenAudio {
@@ -19,7 +20,7 @@ export interface SystemAudioSource {
  */
 export async function screenAudio(source: SystemAudioSource): Promise<ScreenAudio> {
   if (typeof AudioContext === "undefined" || typeof AudioWorkletNode === "undefined") {
-    throw new Error("Este ambiente não consegue enviar o áudio do computador pela chamada.");
+    throw new Error(voice.t("screenAudioUnsupported"));
   }
   const context = new AudioContext({ sampleRate: 48_000, latencyHint: "interactive" });
   let started = false;
@@ -34,7 +35,7 @@ export async function screenAudio(source: SystemAudioSource): Promise<ScreenAudi
     destination.channelCount = 2;
     node.connect(destination);
     const track = destination.stream.getAudioTracks()[0];
-    if (!track) throw new Error("Este ambiente não consegue enviar o áudio do computador pela chamada.");
+    if (!track) throw new Error(voice.t("screenAudioUnsupported"));
     // Favors fidelity: it is music or a movie, not a voice.
     track.contentHint = "music";
     await source.start(samples => node.port.postMessage(samples, [samples.buffer]));

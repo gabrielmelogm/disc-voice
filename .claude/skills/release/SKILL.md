@@ -99,18 +99,38 @@ arquivos:
 
 **Novidades do app.** Acrescente no topo de `CHANGELOG`, em `apps/desktop/src/lib/changelog.ts`,
 a entrada da nova versão (a mesma do `package.json`) com a data de hoje (`YYYY-MM-DD`). Ela
-aparece em Configurações → Novidades e é escrita para quem usa o app, a partir das notas:
+aparece em Configurações → Novidades, no idioma escolhido no app, e é escrita para quem usa o
+app, a partir das notas:
 
-- Português simples, sem termos técnicos ("endpoint", "refactor", "PR", "realtime", "CI",
+- Linguagem simples, sem termos técnicos ("endpoint", "refactor", "PR", "realtime", "CI",
   "bucket", nomes de bibliotecas…) e sem números de PR ou commit.
 - Diga o que a pessoa pode fazer agora: "Agora você pode reagir às mensagens com emojis", e não
   "Reações em mensagens".
 - Separe em `added` (Novo), `improved` (Melhorias) e `fixed` (Correções). Deixe de fora o que
   não muda nada para quem usa o app (CI, testes, infraestrutura, skills).
+- Escreva cada item nos três idiomas do app: português do Brasil (`"pt-BR"`), inglês (`en`) e
+  espanhol (`es`, neutro da América Latina, tratando por "tú"). Traduza o sentido, com o mesmo
+  tom simples e amigável, e use os nomes que o app mostra em cada idioma (Configurações →
+  Novidades vira Settings → What's new e Configuración → Novedades).
+
+```ts
+{
+  version: "0.2.0",
+  date: "2026-12-15",
+  added: [
+    {
+      "pt-BR": "Agora você pode reagir às mensagens com emojis.",
+      en: "You can now react to messages with emojis.",
+      es: "Ahora puedes reaccionar a los mensajes con emojis.",
+    },
+  ],
+},
+```
 
 Se a release não tiver nenhuma mudança visível, escreva uma melhoria genérica ("Ajustes para o
-app ficar mais estável."). O teste `changelog.test.ts` falha se a entrada do topo não for da
-versão do `package.json`.
+app ficar mais estável.", "Tweaks to make the app more stable.", "Ajustes para que la app sea
+más estable."). O teste `changelog.test.ts` falha se a entrada do topo não for da versão do
+`package.json` ou se algum item não tiver os três idiomas.
 
 O `bump-version.mjs` imprime a lista de arquivos alterados. Confira se `git status --short`
 mostra só esses arquivos e o `changelog.ts`, e se os locks continuam válidos:

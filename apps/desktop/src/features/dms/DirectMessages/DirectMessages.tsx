@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Clock, MessageCircle, Plus, RefreshCw, Search, UserCheck, UserPlus, Users, X } from "lucide-react";
 import type { DirectConversation, Friendship, PresenceStatus, ReadState, Server, User, UserProfile } from "@noxxie/shared";
+import { formatDate, lower, useT } from "@/i18n";
 import { api, message } from "@/lib/api";
 import { mentionText } from "@/lib/mentions";
 import type { Realtime } from "@/lib/realtime";
+import { common } from "@/locales/common";
+import { dms } from "@/locales/dms";
 import { bannerColor } from "@/features/profile/ProfileCard";
 import { RoleBadges } from "@/features/servers/ServerRoles";
 import { TextChannel } from "@/features/chat/TextChannel";
@@ -13,10 +16,10 @@ import styles from "./DirectMessages.module.css";
 /** One line about the newest message: "Você: Oi!", or "Anexo" for files only. */
 export function previewText(conversation: DirectConversation, selfId: string) {
   const last = conversation.lastMessage;
-  if (!last) return "Nenhuma mensagem ainda";
+  if (!last) return dms.t("noMessagesYet");
   // Only the two people of the conversation can be mentioned in it.
-  const text = mentionText(last.content, [conversation.user, { id: selfId, name: "você" }]).replace(/\s+/g, " ").trim() || "Anexo";
-  return last.authorId === selfId ? `Você: ${text}` : text;
+  const text = mentionText(last.content, [conversation.user, { id: selfId, name: dms.t("mentionYou") }]).replace(/\s+/g, " ").trim() || dms.t("attachment");
+  return last.authorId === selfId ? dms.t("youSaid", { text }) : text;
 }
 
 /** The list of conversations, next to the open one. */
@@ -39,22 +42,24 @@ export function DirectMessagesSidebar({ conversations, selectedId, selfId, unrea
   onNew: () => void;
   onRetry: () => void;
 }) {
+  const t = useT(dms);
+  const tc = useT(common);
   const [filter, setFilter] = useState("");
-  const query = filter.trim().toLocaleLowerCase("pt-BR");
-  const shown = query ? conversations.filter(c => c.user.name.toLocaleLowerCase("pt-BR").includes(query)) : conversations;
-  return <aside className="sidebar" aria-label="Mensagens diretas">
-    <div className="search-field"><Search size={16} /><label className="sr-only" htmlFor="dm-search">Encontrar conversa</label>
-      <input id="dm-search" className="search-input" placeholder="Encontrar conversa" value={filter} onChange={event => setFilter(event.target.value)} /></div>
+  const query = lower(filter.trim());
+  const shown = query ? conversations.filter(c => lower(c.user.name).includes(query)) : conversations;
+  return <aside className="sidebar" aria-label={t("directMessages")}>
+    <div className="search-field"><Search size={16} /><label className="sr-only" htmlFor="dm-search">{t("findConversation")}</label>
+      <input id="dm-search" className="search-input" placeholder={t("findConversation")} value={filter} onChange={event => setFilter(event.target.value)} /></div>
     <button className={`channel-item ${friendsOpen ? "selected" : ""} ${requests ? "unread" : ""}`} aria-pressed={friendsOpen} onClick={onFriends}
-      aria-label={requests ? `Amigos, ${requests} ${requests === 1 ? "pedido pendente" : "pedidos pendentes"}` : "Amigos"}>
-      <Users size={18} /><span>Amigos</span><Badge count={requests} />
+      aria-label={requests ? t("friendsWithRequests", { count: requests }) : t("friends")}>
+      <Users size={18} /><span>{t("friends")}</span><Badge count={requests} />
     </button>
-    <div className="section-heading"><span>Mensagens diretas</span><button className="icon-button small" aria-label="Nova mensagem direta" title="Nova mensagem direta" onClick={onNew}><Plus size={17} /></button></div>
-    {loading && !conversations.length && <p className="sidebar-status" role="status">Carregando conversas…</p>}
-    {error && <div className="sidebar-status"><p role="alert">{error}</p><button className="link-button" onClick={onRetry}><RefreshCw size={13} />Tentar novamente</button></div>}
-    {!loading && !error && !conversations.length && <p className="sidebar-status">Suas conversas privadas aparecem aqui.</p>}
-    {query && conversations.length > 0 && !shown.length && <p className="sidebar-status">Nenhuma conversa com “{filter.trim()}”.</p>}
-    <nav className="channel-list" aria-label="Conversas">
+    <div className="section-heading"><span>{t("directMessages")}</span><button className="icon-button small" aria-label={t("newDirectMessage")} title={t("newDirectMessage")} onClick={onNew}><Plus size={17} /></button></div>
+    {loading && !conversations.length && <p className="sidebar-status" role="status">{t("loadingConversations")}</p>}
+    {error && <div className="sidebar-status"><p role="alert">{error}</p><button className="link-button" onClick={onRetry}><RefreshCw size={13} />{tc("retry")}</button></div>}
+    {!loading && !error && !conversations.length && <p className="sidebar-status">{t("conversationsEmpty")}</p>}
+    {query && conversations.length > 0 && !shown.length && <p className="sidebar-status">{t("noConversationMatch", { query: filter.trim() })}</p>}
+    <nav className="channel-list" aria-label={t("conversations")}>
       {shown.map(conversation => {
         const selected = conversation.channel.id === selectedId;
         const count = selected ? 0 : unread[conversation.channel.id] || 0;
@@ -84,13 +89,14 @@ export function DirectMessages({ conversation, realtime, revision, self, readSta
   profileOpen?: boolean;
   onProfile?: () => void;
 }) {
+  const t = useT(dms);
   if (!conversation) {
     return <main className="dm-main">
       <div className="empty-state">
         <span className="empty-icon"><MessageCircle size={34} /></span>
-        <h1>Mensagens diretas</h1>
-        <p>Converse em particular com as pessoas dos seus servidores.</p>
-        <button className="button primary" onClick={onNew}><Plus size={16} />Nova mensagem</button>
+        <h1>{t("directMessages")}</h1>
+        <p>{t("emptyText")}</p>
+        <button className="button primary" onClick={onNew}><Plus size={16} />{t("newMessage")}</button>
       </div>
     </main>;
   }
@@ -98,9 +104,9 @@ export function DirectMessages({ conversation, realtime, revision, self, readSta
   return <main className="channel-main">
     <header className="channel-header">
       <Avatar name={user.name} src={user.avatar} still={user.avatarStill} size="sm" />
-      <div><h1>{user.name}</h1><p>Mensagem direta</p></div>
+      <div><h1>{user.name}</h1><p>{t("directMessage")}</p></div>
       {onProfile && <button className={`icon-button ${profileOpen ? "active" : ""}`} aria-pressed={profileOpen}
-        aria-label={profileOpen ? "Esconder perfil" : "Mostrar perfil"} title={profileOpen ? "Esconder perfil" : "Mostrar perfil"} onClick={onProfile}><Users size={20} /></button>}
+        aria-label={profileOpen ? t("hideProfile") : t("showProfile")} title={profileOpen ? t("hideProfile") : t("showProfile")} onClick={onProfile}><Users size={20} /></button>}
     </header>
     <TextChannel key={channel.id} channel={channel} peer={user} autoFocus realtime={realtime} revision={revision} self={self}
       servers={servers} onJoined={onJoined} onInviteOpen={onInviteOpen}
@@ -108,12 +114,12 @@ export function DirectMessages({ conversation, realtime, revision, self, readSta
   </main>;
 }
 
-const ACTIONS: Record<Friendship, string> = {
-  none: "Adicionar amigo",
-  outgoing: "Pedido enviado",
-  incoming: "Aceitar pedido de amizade",
-  friends: "Amigos",
-};
+const ACTIONS = {
+  none: "addFriend",
+  outgoing: "requestSent",
+  incoming: "acceptFriendRequest",
+  friends: "friends",
+} as const satisfies Record<Friendship, string>;
 
 /** The other person's profile, beside a direct conversation. */
 export function DirectProfilePanel({ user, friendship, status, onAddFriend }: {
@@ -123,6 +129,7 @@ export function DirectProfilePanel({ user, friendship, status, onAddFriend }: {
   status?: PresenceStatus;
   onAddFriend: () => Promise<void>;
 }) {
+  const t = useT(dms);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -145,28 +152,28 @@ export function DirectProfilePanel({ user, friendship, status, onAddFriend }: {
   }
 
   const person = profile?.user.id === user.id ? { ...profile.user, ...user } : user;
-  return <aside className={styles.dmProfile} aria-label={`Perfil de ${user.name}`}>
+  return <aside className={styles.dmProfile} aria-label={t("profileOf", { name: user.name })}>
     <div className="profile-preview">
       <div className="profile-banner" style={{ background: bannerColor(person.banner) }} />
       <Avatar name={person.name} src={person.avatar} still={person.avatarStill} size="xl" status={status} className="profile-avatar" />
       <strong>{person.name}</strong>
       {person.pronouns && <span>{person.pronouns}</span>}
-      <div className="detail-card"><h3 className="eyebrow">Sobre mim</h3><p className="profile-bio">{person.bio || "Ainda não escreveu nada por aqui."}</p></div>
-      {profile && <div className="detail-card"><h3 className="eyebrow">Membro desde</h3>
-        <p>{new Date(profile.memberSince).toLocaleDateString("pt-BR", { day: "numeric", month: "long", year: "numeric" })}</p></div>}
-      {profile && <div className="detail-card"><h3 className="eyebrow">Servidores em comum — {profile.mutualServers.length}</h3>
+      <div className="detail-card"><h3 className="eyebrow">{t("aboutMe")}</h3><p className="profile-bio">{person.bio || t("bioEmpty")}</p></div>
+      {profile && <div className="detail-card"><h3 className="eyebrow">{t("memberSince")}</h3>
+        <p>{formatDate(profile.memberSince)}</p></div>}
+      {profile && <div className="detail-card"><h3 className="eyebrow">{t("mutualServers", { count: profile.mutualServers.length })}</h3>
         {profile.mutualServers.length
           ? <ul className={styles.mutualServers}>{profile.mutualServers.map(server => <li key={server.id}>
             <span className={styles.mutualServerName}><Avatar name={server.name} src={server.icon} size="xs" square />{server.name}</span>
             {/* The person's roles in each shared server. */}
-            <RoleBadges badge={{ owner: !!server.owner, roles: server.roles ?? [] }} label={`Cargos de ${person.name} em ${server.name}`} />
+            <RoleBadges badge={{ owner: !!server.owner, roles: server.roles ?? [] }} label={t("rolesIn", { name: person.name, server: server.name })} />
           </li>)}</ul>
-          : <p className="muted">Nenhum servidor em comum.</p>}
+          : <p className="muted">{t("noMutualServers")}</p>}
       </div>}
       {error && <p className="inline-error" role="alert">{error}</p>}
       {friendship === "friends" || friendship === "outgoing"
-        ? <p className={styles.friendState}>{friendship === "friends" ? <><UserCheck size={16} />Vocês são amigos</> : <><Clock size={16} />Pedido de amizade enviado</>}</p>
-        : <button className="button primary small full" disabled={busy} onClick={() => void add()}><UserPlus size={16} />{ACTIONS[friendship]}</button>}
+        ? <p className={styles.friendState}>{friendship === "friends" ? <><UserCheck size={16} />{t("youAreFriends")}</> : <><Clock size={16} />{t("friendRequestSent")}</>}</p>
+        : <button className="button primary small full" disabled={busy} onClick={() => void add()}><UserPlus size={16} />{t(ACTIONS[friendship])}</button>}
     </div>
   </aside>;
 }
@@ -177,6 +184,8 @@ export function NewMessageDialog({ selfId, onPick, onClose }: {
   onPick: (user: User) => Promise<void>;
   onClose: () => void;
 }) {
+  const t = useT(dms);
+  const tc = useT(common);
   const ref = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
   const [people, setPeople] = useState<User[]>([]);
@@ -214,14 +223,14 @@ export function NewMessageDialog({ selfId, onPick, onClose }: {
   }
 
   return <dialog ref={ref} className="action-dialog" aria-labelledby="new-dm-title" onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
-    <div className="dialog-heading"><h2 id="new-dm-title">Nova mensagem</h2><button type="button" className="icon-button" aria-label="Fechar" disabled={busy} onClick={onClose}><X size={20} /></button></div>
-    <p className="lede">Converse em particular com alguém dos seus servidores.</p>
-    <div className="search-field"><Search size={16} /><label className="sr-only" htmlFor="new-dm-search">Buscar pessoas</label>
-      <input id="new-dm-search" className="search-input" autoFocus placeholder="Buscar pelo nome" value={query} onChange={event => setQuery(event.target.value)} /></div>
+    <div className="dialog-heading"><h2 id="new-dm-title">{t("newMessage")}</h2><button type="button" className="icon-button" aria-label={tc("close")} disabled={busy} onClick={onClose}><X size={20} /></button></div>
+    <p className="lede">{t("newMessageIntro")}</p>
+    <div className="search-field"><Search size={16} /><label className="sr-only" htmlFor="new-dm-search">{t("searchPeople")}</label>
+      <input id="new-dm-search" className="search-input" autoFocus placeholder={t("searchByName")} value={query} onChange={event => setQuery(event.target.value)} /></div>
     {error && <p className="inline-error" role="alert">{error}</p>}
-    {searching && <p className="muted" role="status">Buscando…</p>}
-    {!searching && query.trim() && !people.length && !error && <p className="dialog-empty">Ninguém encontrado nos seus servidores.</p>}
-    <ul className={styles.personList} aria-label="Pessoas">
+    {searching && <p className="muted" role="status">{t("searching")}</p>}
+    {!searching && query.trim() && !people.length && !error && <p className="dialog-empty">{t("nobodyFound")}</p>}
+    <ul className={styles.personList} aria-label={t("people")}>
       {people.map(person => <li key={person.id}><button className={`channel-item ${styles.dmItem}`} disabled={busy} onClick={() => void pick(person)}>
         <Avatar name={person.name} src={person.avatar} still={person.avatarStill} size="sm" /><span>{person.name}</span>
       </button></li>)}

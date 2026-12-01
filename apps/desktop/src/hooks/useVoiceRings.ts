@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChosenStatus, RealtimeEvent, User } from "@noxxie/shared";
 import type { Realtime } from "@/lib/realtime";
 import { notificationPrefs, playNotificationSound, showDesktopNotification } from "@/lib/notifications";
+import { voice } from "@/locales/voice";
 
 /** A call from someone into their voice room, ringing for the user. */
 export type IncomingRing = Omit<Extract<RealtimeEvent, { type: "voice.ring" }>, "type">;
@@ -49,20 +50,20 @@ export function useVoiceRings({ realtime, connected, user, status }: {
       // A new call from the same person replaces the old one.
       setIncoming(current => [...current.filter(r => r.caller.id !== ring.caller.id), ring]);
       if (status !== "dnd" && !focused() && notificationPrefs().desktop) {
-        void showDesktopNotification(`${ring.caller.name} está chamando você`, `Entrar em ${ring.channelName} · ${ring.serverName}`, ring.caller.name);
+        void showDesktopNotification(voice.t("callingYou", { name: ring.caller.name }), voice.t("joinIn", { channel: ring.channelName, server: ring.serverName }), ring.caller.name);
       }
       return;
     }
     if (event.type === "voice.ring.ended") {
       if (event.user.id === user.id) drop(event.caller.id, event.channelId);
       if (event.caller.id === user.id) {
-        if (event.reason === "declined") setNotice({ text: `${event.user.name} recusou a chamada.`, error: false });
-        if (event.reason === "timeout") setNotice({ text: `${event.user.name} não atendeu.`, error: false });
+        if (event.reason === "declined") setNotice({ text: voice.t("ringDeclined", { name: event.user.name }), error: false });
+        if (event.reason === "timeout") setNotice({ text: voice.t("ringNoAnswer", { name: event.user.name }), error: false });
       }
       return;
     }
     if (event.type === "voice.ring.started") {
-      setNotice({ text: `Chamando ${event.user.name}…`, error: false });
+      setNotice({ text: voice.t("ringCalling", { name: event.user.name }), error: false });
       return;
     }
     if (event.type === "error" && event.operation === "voice.ring") setNotice({ text: event.message, error: true });
@@ -95,7 +96,7 @@ export function useVoiceRings({ realtime, connected, user, status }: {
   /** Calls someone into the room the user is in. */
   const call = useCallback((person: User) => {
     try { realtime.send({ type: "voice.ring", userId: person.id }); }
-    catch (cause) { setNotice({ text: cause instanceof Error ? cause.message : "Não foi possível chamar agora.", error: true }); }
+    catch (cause) { setNotice({ text: cause instanceof Error ? cause.message : voice.t("ringFailed"), error: true }); }
   }, [realtime]);
 
   const decline = useCallback((ring: IncomingRing) => {

@@ -1,6 +1,7 @@
 import type { CloudFile } from "@noxxie/shared";
 import { apiUrl, ApiError, sessionToken } from "./api";
 import { openExternal } from "./external";
+import { errors } from "@/locales/errors";
 
 /** Largest file anyone can send; the API refuses larger ones too. */
 export const MAX_FILE_BYTES = 15 * 1024 * 1024;
@@ -28,10 +29,10 @@ const BLOCKED = new Set([
 export function fileProblem(file: { name: string; size: number }): string | null {
   const name = file.name.replace(/[. ]+$/, "");
   if (name.split(".").slice(1).some(part => BLOCKED.has(part.trim().toLowerCase()))) {
-    return `“${file.name}” não pode ser enviado: este tipo de arquivo pode executar programas no computador de quem abrir.`;
+    return errors.t("fileBlocked", { name: file.name });
   }
-  if (file.size > MAX_FILE_BYTES) return `“${file.name}” tem mais de 15 MB, o limite por arquivo.`;
-  if (file.size === 0) return `“${file.name}” está vazio.`;
+  if (file.size > MAX_FILE_BYTES) return errors.t("fileTooLarge", { name: file.name });
+  if (file.size === 0) return errors.t("fileEmpty", { name: file.name });
   return null;
 }
 
@@ -52,10 +53,10 @@ export function uploadFile(file: File, onProgress?: (fraction: number) => void, 
       if (request.status >= 200 && request.status < 300) return resolve(request.response as CloudFile);
       const error = (request.response as { error?: string } | null)?.error;
       if (request.status === 401) window.dispatchEvent(new Event("noxxie:session-expired"));
-      reject(new ApiError(error || (request.status === 413 ? "O arquivo passa do limite de 15 MB." : "Não foi possível enviar o arquivo. Tente novamente."), request.status));
+      reject(new ApiError(error || (request.status === 413 ? errors.t("uploadTooLarge") : errors.t("uploadFailed")), request.status));
     };
-    request.onerror = () => reject(new Error("Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente."));
-    request.onabort = () => reject(new DOMException("Envio cancelado.", "AbortError"));
+    request.onerror = () => reject(new Error(errors.t("connectionFailed")));
+    request.onabort = () => reject(new DOMException(errors.t("uploadCanceled"), "AbortError"));
     signal?.addEventListener("abort", () => request.abort(), { once: true });
     request.send(file);
   });
@@ -64,7 +65,7 @@ export function uploadFile(file: File, onProgress?: (fraction: number) => void, 
 /** The name to save media under, with an extension that matches its type. */
 export function mediaFileName(name: string, type: string) {
   const extension = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp", "image/avif": "avif", "video/mp4": "mp4", "video/webm": "webm" }[type.split(";")[0].trim().toLowerCase()];
-  const base = name.replace(/\.(png|jpe?g|gif|webp|avif|mp4|webm)$/i, "").trim() || "imagem";
+  const base = name.replace(/\.(png|jpe?g|gif|webp|avif|mp4|webm)$/i, "").trim() || errors.t("defaultImageName");
   return extension ? `${base}.${extension}` : name;
 }
 

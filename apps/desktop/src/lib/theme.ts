@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
+import { themes as messages } from "@/locales/themes";
 
 /** A built-in theme, or `theme:<id>` for an imported one. */
 export type Appearance = "light" | "dark" | "system" | `theme:${string}`;
@@ -67,12 +68,12 @@ export const THEME_EXAMPLE = {
   },
 };
 
-/** A theme file with every color token, ready to be edited. */
+/** A theme file with every color token, ready to be edited, with its name in the current language. */
 export function themeTemplate(base: ThemeBase = "dark") {
   const colors = BASE_THEMES[base];
   return {
-    name: "Meu tema",
-    author: "Seu nome",
+    name: messages.t("templateName"),
+    author: messages.t("templateAuthor"),
     base,
     colors: Object.fromEntries(THEME_TOKENS.map(token => [token, colors[token]])) as ThemeColors,
   };
@@ -155,30 +156,30 @@ const FIELDS = new Set(["name", "author", "base", "colors"]);
 function text(value: unknown, field: string, max: number, required: boolean) {
   if (value === undefined && !required) return "";
   if (typeof value !== "string" || (required && !value.trim()) || [...value.trim()].length > max) {
-    throw new ThemeError(`O campo "${field}" deve ser um texto de ${required ? 1 : 0} a ${max} caracteres.`);
+    throw new ThemeError(messages.t("fieldText", { field, min: required ? 1 : 0, max }));
   }
   return value.trim();
 }
 
 /** Validates a theme file. Throws ThemeError with a message for the user. */
 export function parseTheme(source: string): CustomTheme {
-  if (new TextEncoder().encode(source).length > MAX_THEME_BYTES) throw new ThemeError("O tema deve ter até 200 KB.");
+  if (new TextEncoder().encode(source).length > MAX_THEME_BYTES) throw new ThemeError(messages.t("tooBig"));
   let data: unknown;
   try { data = JSON.parse(source); }
-  catch { throw new ThemeError("O arquivo não é um JSON válido."); }
-  if (!data || typeof data !== "object" || Array.isArray(data)) throw new ThemeError("O tema deve ser um objeto JSON.");
+  catch { throw new ThemeError(messages.t("invalidJson")); }
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw new ThemeError(messages.t("notAnObject"));
   const input = data as Record<string, unknown>;
   const unknown = Object.keys(input).filter(key => !FIELDS.has(key));
-  if (unknown.length) throw new ThemeError(`Campo desconhecido no tema: ${unknown.join(", ")}.`);
+  if (unknown.length) throw new ThemeError(messages.t("unknownFields", { fields: unknown.join(", ") }));
   const name = text(input.name, "name", 40, true);
   const author = text(input.author, "author", 40, false);
-  if (input.base !== "light" && input.base !== "dark") throw new ThemeError('O campo "base" deve ser "light" ou "dark".');
+  if (input.base !== "light" && input.base !== "dark") throw new ThemeError(messages.t("invalidBase"));
   const raw = input.colors;
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new ThemeError('O campo "colors" deve ser um objeto com as cores do tema.');
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new ThemeError(messages.t("invalidColors"));
   const colors: Partial<ThemeColors> = {};
   for (const [key, value] of Object.entries(raw)) {
-    if (!(THEME_TOKENS as string[]).includes(key)) throw new ThemeError(`Cor desconhecida: "${key}". Use os nomes de cor do noxxie.`);
-    if (typeof value !== "string" || !HEX.test(value)) throw new ThemeError(`A cor "${key}" deve estar no formato #rrggbb ou #rgb.`);
+    if (!(THEME_TOKENS as string[]).includes(key)) throw new ThemeError(messages.t("unknownColor", { color: key }));
+    if (typeof value !== "string" || !HEX.test(value)) throw new ThemeError(messages.t("invalidColor", { color: key }));
     colors[key as ThemeToken] = value.toLowerCase();
   }
   const resolved = resolveTheme(input.base, colors);
@@ -262,7 +263,7 @@ export function setAppearance(value: Appearance) {
 export function addTheme(theme: CustomTheme) {
   const same = themes.find(item => item.name === theme.name && item.author === theme.author);
   const stored = same ? { ...theme, id: same.id } : theme;
-  if (!same && themes.length >= MAX_THEMES) throw new ThemeError(`Você pode guardar até ${MAX_THEMES} temas. Remova algum para importar outro.`);
+  if (!same && themes.length >= MAX_THEMES) throw new ThemeError(messages.t("tooManyThemes", { max: MAX_THEMES }));
   themes = same ? themes.map(item => item.id === same.id ? stored : item) : [...themes, stored];
   save();
   return stored;
@@ -278,17 +279,17 @@ export function removeTheme(id: string) {
 /** Downloads a theme from a public link. */
 export async function fetchTheme(link: string, signal?: AbortSignal) {
   let url: URL;
-  try { url = new URL(link.trim()); } catch { throw new ThemeError("Cole um link válido, começando com https://."); }
-  if (url.protocol !== "https:") throw new ThemeError("Use um link https://.");
+  try { url = new URL(link.trim()); } catch { throw new ThemeError(messages.t("invalidLink")); }
+  if (url.protocol !== "https:") throw new ThemeError(messages.t("httpsOnly"));
   let response: Response;
   try {
     response = await fetch(url, { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15_000)]) : AbortSignal.timeout(15_000), credentials: "omit" });
   } catch (error) {
     if (signal?.aborted) throw error;
-    throw new ThemeError("Não foi possível baixar o tema. Verifique se o link é público.");
+    throw new ThemeError(messages.t("downloadFailed"));
   }
-  if (!response.ok) throw new ThemeError(`O link respondeu com erro ${response.status}.`);
-  if (Number(response.headers.get("content-length") || 0) > MAX_THEME_BYTES) throw new ThemeError("O tema deve ter até 200 KB.");
+  if (!response.ok) throw new ThemeError(messages.t("linkError", { status: String(response.status) }));
+  if (Number(response.headers.get("content-length") || 0) > MAX_THEME_BYTES) throw new ThemeError(messages.t("tooBig"));
   return parseTheme(await response.text());
 }
 

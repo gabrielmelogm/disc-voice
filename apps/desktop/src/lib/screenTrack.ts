@@ -1,3 +1,4 @@
+import { voice } from "@/locales/voice";
 import { pumpFrames } from "./frames";
 
 /**
@@ -23,11 +24,11 @@ export function screenTrack(pull: () => Promise<ArrayBuffer>, frameRate: number,
   canvas.height = 2;
   const context = canvas.getContext("2d");
   if (!context || typeof canvas.captureStream !== "function") {
-    throw new Error("Este ambiente não consegue enviar a tela pela chamada.");
+    throw new Error(voice.t("screenSendUnsupported"));
   }
   const stream = canvas.captureStream(frameRate);
   const track = stream.getVideoTracks()[0];
-  if (!track) throw new Error("Este ambiente não consegue enviar a tela pela chamada.");
+  if (!track) throw new Error(voice.t("screenSendUnsupported"));
   // Favors sharp text over motion when the bandwidth is short.
   track.contentHint = "detail";
 

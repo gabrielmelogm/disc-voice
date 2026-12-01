@@ -8,19 +8,26 @@
 //! removed from their environment (including the `FONTCONFIG_FILE` that
 //! `linux::use_bundled_fonts` points inside the AppImage).
 
+/// Errors are stable codes the page shows in the app language
+/// (`src/lib/nativeError.ts`); the details go to the log.
 #[tauri::command]
 pub async fn open_url(url: String) -> Result<(), String> {
-    let parsed = tauri::Url::parse(&url).map_err(|_| "Link inválido.".to_string())?;
+    let parsed = tauri::Url::parse(&url).map_err(|_| "link_invalid".to_string())?;
     if !matches!(parsed.scheme(), "http" | "https") {
-        return Err("Só é possível abrir links http e https.".into());
+        return Err("link_scheme".into());
     }
+    let failed = |error: String| {
+        eprintln!("Não foi possível abrir o navegador: {error}");
+        "browser_failed".to_string()
+    };
     #[cfg(target_os = "linux")]
     if let Some(appdir) = std::env::var_os("APPDIR") {
         return tauri::async_runtime::spawn_blocking(move || appimage::open(&url, &appdir))
             .await
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| failed(error.to_string()))?
+            .map_err(failed);
     }
-    tauri_plugin_opener::open_url(url, None::<&str>).map_err(|error| error.to_string())
+    tauri_plugin_opener::open_url(url, None::<&str>).map_err(|error| failed(error.to_string()))
 }
 
 #[cfg(target_os = "linux")]
@@ -74,7 +81,7 @@ mod appimage {
     /// after a moment (it handed the page to the browser).
     pub fn open(url: &str, appdir: &OsStr) -> Result<(), String> {
         let env = host_env(std::env::vars_os(), appdir);
-        let mut last = "Nenhum programa para abrir links foi encontrado.".to_string();
+        let mut last = "no program to open links was found".to_string();
         for mut command in open::commands(url) {
             prepare(&mut command, &env);
             let mut child = match command.spawn() {
@@ -104,7 +111,7 @@ mod appimage {
                 }
             }
         }
-        Err(format!("Não foi possível abrir o navegador: {last}"))
+        Err(last)
     }
 
     fn prepare(command: &mut Command, env: &[(OsString, Option<OsString>)]) {

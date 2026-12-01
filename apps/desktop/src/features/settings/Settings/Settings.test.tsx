@@ -81,6 +81,34 @@ describe("settings dialog", () => {
   });
 });
 
+describe("language", () => {
+  it("switches the interface at once and saves the choice to the account", async () => {
+    const fetch = mockApi((path, init) => {
+      if (path.endsWith("/me") && init?.method === "PATCH") return { body: { ...account, ...JSON.parse(String(init.body)) } };
+    });
+    const user = await openSettings("Visão geral");
+    await user.selectOptions(within(settings()).getByRole("combobox", { name: "Idioma" }), "en");
+    const dialog = screen.getByRole("dialog", { name: "Settings" });
+    expect(within(dialog).getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: "Log out" })).toBeVisible();
+    expect(within(dialog).getByRole("combobox", { name: "Language" })).toHaveValue("en");
+    expect(fetch).toHaveBeenCalledWith("/api/me", expect.objectContaining({ method: "PATCH", body: JSON.stringify({ language: "en" }) }));
+    await waitFor(() => expect(within(dialog).getByRole("combobox", { name: "Language" })).toBeEnabled());
+    expect(document.documentElement.lang).toBe("en");
+  });
+
+  it("goes back to the previous language when saving fails", async () => {
+    mockApi((path, init) => {
+      if (path.endsWith("/me") && init?.method === "PATCH") return { status: 500, body: { error: "Algo deu errado. Tente novamente." } };
+    });
+    const user = await openSettings("Visão geral");
+    await user.selectOptions(within(settings()).getByRole("combobox", { name: "Idioma" }), "es");
+    expect(await within(settings()).findByRole("alert")).toHaveTextContent("Algo deu errado. Tente novamente.");
+    expect(within(settings()).getByRole("heading", { level: 1, name: "Visão geral" })).toBeVisible();
+    expect(within(settings()).getByRole("combobox", { name: "Idioma" })).toHaveValue("pt-BR");
+  });
+});
+
 describe("whats new", () => {
   it("is the last page, found by search, and marks the installed version", async () => {
     mockApi(() => undefined);

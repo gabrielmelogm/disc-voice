@@ -2,6 +2,9 @@ import { useState, type ReactNode } from "react";
 import { mediaUrl } from "@/lib/api";
 import { initials } from "@/lib/display";
 import { motionSrc, useReducedMotion } from "@/lib/motion";
+import { useT } from "@/i18n";
+import { common } from "@/locales/common";
+import { ui } from "@/locales/ui";
 import "./ui.css";
 
 export type Presence = "online" | "idle" | "dnd" | "offline";
@@ -39,16 +42,18 @@ export function Badge({ count, label }: { count: number; label?: string }) {
 
 /** Spoken form of an unread count, matching the badge's "99+" cap. */
 export function unreadLabel(count: number) {
-  return count === 1 ? "1 mensagem não lida" : `${count > 99 ? "Mais de 99" : count} mensagens não lidas`;
+  return count > 99 ? ui.t("unreadOver99") : ui.t("unread", { count });
 }
 
 export function LiveTag() {
-  return <span className="live-tag"><span className="live-dot" />AO VIVO</span>;
+  const t = useT(ui);
+  return <span className="live-tag"><span className="live-dot" />{t("live")}</span>;
 }
 
 /** Marks controls whose feature is designed but not implemented yet. */
 export function SoonTag() {
-  return <span className="soon-tag">Em breve</span>;
+  const t = useT(common);
+  return <span className="soon-tag">{t("soon")}</span>;
 }
 
 export function Switch({ id, checked, onChange, disabled, label, description }: {

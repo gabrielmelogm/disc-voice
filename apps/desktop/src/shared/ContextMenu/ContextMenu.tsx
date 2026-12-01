@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { lower } from "@/i18n";
 import "./ContextMenu.css";
 
 export interface MenuItem {
@@ -118,9 +119,9 @@ function ContextMenu({ x, y, label, items, trigger, header, onClose }: OpenMenu 
     else if (event.key === "Tab") { event.preventDefault(); dismiss(); }
     else if (event.key.length === 1 && /\S/.test(event.key)) {
       // Typing a letter jumps to the next item that starts with it.
-      const letter = event.key.toLocaleLowerCase("pt-BR");
+      const letter = lower(event.key);
       const after = [...buttons.slice(index + 1), ...buttons.slice(0, index + 1)];
-      const found = after.find(button => button.textContent?.trim().toLocaleLowerCase("pt-BR").startsWith(letter));
+      const found = after.find(button => lower(button.textContent?.trim() ?? "").startsWith(letter));
       if (found) { event.preventDefault(); found.focus(); }
     }
   }

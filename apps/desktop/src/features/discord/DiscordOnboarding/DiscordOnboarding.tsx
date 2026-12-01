@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import type { DiscordAccount, Server, User } from "@noxxie/shared";
+import { useT } from "@/i18n";
 import { api, message } from "@/lib/api";
 import type { Realtime } from "@/lib/realtime";
+import { common } from "@/locales/common";
+import { discord } from "@/locales/discord";
 import { DiscordGuildPicker } from "@/features/discord/DiscordGuildPicker";
 import { Avatar, DiscordMark, Switch } from "@/shared/ui";
 import "./DiscordOnboarding.css";
@@ -20,6 +23,8 @@ export function DiscordOnboarding({ account, user, realtime, onServer, onOpen, o
   onUserChange: (user: User) => void;
   onDone: () => void;
 }) {
+  const t = useT(discord);
+  const tc = useT(common);
   const ref = useRef<HTMLDialogElement>(null);
   const [step, setStep] = useState<"profile" | "servers">("profile");
   const [useAvatar, setUseAvatar] = useState(true);
@@ -62,8 +67,8 @@ export function DiscordOnboarding({ account, user, realtime, onServer, onOpen, o
 
   return <dialog ref={ref} className="action-dialog discord-dialog" aria-labelledby="onboarding-title" onCancel={event => { event.preventDefault(); dismiss(); }}>
     <div className="dialog-heading">
-      <h2 id="onboarding-title">{step === "profile" ? "Integrar seu perfil do Discord" : "Importar servidores do Discord?"}</h2>
-      <button type="button" className="icon-button" aria-label="Fechar" disabled={busy} onClick={dismiss}><X size={20} /></button>
+      <h2 id="onboarding-title">{step === "profile" ? t("profileTitle") : t("serversTitle")}</h2>
+      <button type="button" className="icon-button" aria-label={tc("close")} disabled={busy} onClick={dismiss}><X size={20} /></button>
     </div>
 
     {step === "profile" ? <div className="stack-form">
@@ -72,24 +77,24 @@ export function DiscordOnboarding({ account, user, realtime, onServer, onOpen, o
         <div><strong>{name}</strong><span>@{account.username}</span></div>
         <DiscordMark size={22} />
       </div>
-      <p className="lede">Você entrou com o Discord. Escolha o que o noxxie pode usar da sua conta; dá para mudar depois em Configurações › Conexões.</p>
+      <p className="lede">{t("profileIntro")}</p>
       <div className="switch-list">
         <Switch id="onboarding-avatar" checked={useAvatar} disabled={busy} onChange={setUseAvatar}
-          label="Usar minha foto do Discord" description="Sua foto de perfil do Discord vira a sua foto aqui." />
+          label={t("useAvatar")} description={t("useAvatarHelp")} />
         <Switch id="onboarding-activity" checked={shareActivity} disabled={busy} onChange={setShareActivity}
-          label="Mostrar minha atividade do Discord" description="Quem está nos seus servidores vê o jogo, a música ou o vídeo do seu status do Discord." />
+          label={t("shareActivity")} description={t("shareActivityHelp")} />
       </div>
-      <div className="field"><label htmlFor="onboarding-bio">Sobre mim</label>
+      <div className="field"><label htmlFor="onboarding-bio">{t("aboutMe")}</label>
         <textarea id="onboarding-bio" rows={3} maxLength={190} disabled={busy} value={bio} aria-describedby="onboarding-bio-help"
-          placeholder="Cole aqui o “Sobre mim” do seu perfil do Discord" onChange={e => setBio(e.target.value)} />
-        <small id="onboarding-bio-help">O Discord não compartilha a descrição do perfil com outros apps, então copie e cole se quiser a mesma. {[...bio].length}/190</small>
+          placeholder={t("bioPlaceholder")} onChange={e => setBio(e.target.value)} />
+        <small id="onboarding-bio-help">{t("bioHelp")} {[...bio].length}/190</small>
       </div>
       {error && <p className="inline-error" role="alert">{error}</p>}
-      <button className="button primary full large" disabled={busy} onClick={() => void answer({ useAvatar, shareActivity }, "servers")}>{busy ? "Salvando…" : "Continuar"}</button>
+      <button className="button primary full large" disabled={busy} onClick={() => void answer({ useAvatar, shareActivity }, "servers")}>{busy ? tc("saving") : tc("continue")}</button>
     </div> : <div className="stack-form">
-      <p className="lede">Traga os servidores que você gerencia no Discord, com nome, ícone e canais de texto e voz. As mensagens antigas podem ser importadas depois, canal por canal.</p>
+      <p className="lede">{t("serversIntro")}</p>
       <DiscordGuildPicker realtime={realtime} onServer={onServer} onOpen={id => { onOpen(id); onDone(); }} />
-      <button className="button secondary full" onClick={onDone}>Agora não</button>
+      <button className="button secondary full" onClick={onDone}>{t("notNow")}</button>
     </div>}
   </dialog>;
 }

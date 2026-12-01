@@ -1,0 +1,31 @@
+import type { Translation } from "@/i18n";
+import type pt from "../pt-BR/profile";
+
+export default {
+  sharingScreen: "Compartiendo pantalla",
+  inVoiceRoom: "En la sala de voz",
+  activitySynced: "Actividad sincronizada con Discord",
+  bannerPurple: "Morado",
+  bannerGreen: "Verde",
+  bannerAmber: "Ámbar",
+  bannerRed: "Rojo",
+  bannerGraphite: "Grafito",
+  viewAvatar: "Ver la foto de perfil de {name}",
+  discordOnly: "Persona de los mensajes importados de Discord. Cuando vincule su cuenta de Discord a noxxie, los mensajes mostrarán su perfil.",
+  now: "Ahora",
+  aboutMe: "Sobre mí",
+  emptyBio: "Todavía no escribió nada por aquí.",
+  avatarOf: "Foto de perfil de {name}",
+  callTo: "Llamar a {room}",
+  actionsOf: "Acciones para {name}",
+  viewProfile: "Ver perfil",
+  sendFriendRequest: "Enviar solicitud de amistad",
+  cancelFriendRequest: "Cancelar solicitud",
+  acceptFriendRequest: "Aceptar solicitud de amistad",
+  sendDirectMessage: "Enviar mensaje directo",
+  banUser: "Banear usuario",
+  profileOf: "Perfil de {name}",
+  rolesIn: "Roles en {server}",
+  sendMessage: "Enviar mensaje",
+  banFrom: "Banear de {server}",
+} satisfies Translation<typeof pt>;

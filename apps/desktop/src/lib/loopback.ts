@@ -2,14 +2,16 @@
 // (http://127.0.0.1:<port>, opened by tauri-plugin-oauth) receives the
 // browser's last redirect, so the app learns how the sign-in went.
 
+import { getLocale } from "@/i18n";
+import { loopback } from "@/locales/loopback";
 import { openExternal } from "./external";
 
 const TIMEOUT_MS = 5 * 60_000;
 
-const DONE_PAGE = `<!doctype html><meta charset="utf-8"><title>noxxie</title>
+const donePage = () => `<!doctype html><html lang="${getLocale()}"><meta charset="utf-8"><title>noxxie</title>
 <body style="font-family:system-ui,sans-serif;display:grid;place-items:center;align-content:center;gap:12px;height:100vh;margin:0">
 <svg width="40" height="40" viewBox="0 0 100 100" fill="none" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" aria-label="noxxie"><polyline points="22,22 50,50 22,78" stroke="#1b1b1b"/><polyline points="78,22 50,50 78,78" stroke="#4d5e0a"/></svg>
-<p>Login concluído. Você já pode fechar esta aba e voltar ao noxxie.</p></body>`;
+<p>${loopback.t("done")}</p></body>`;
 
 export const native = () => "__TAURI_INTERNALS__" in window;
 
@@ -25,7 +27,7 @@ export async function signInThroughBrowser<T>({ authorize, finish, expired, sign
   signal?: AbortSignal;
 }): Promise<T> {
   const { start, cancel, onUrl } = await import("@fabianlars/tauri-plugin-oauth");
-  const port = await start({ response: DONE_PAGE });
+  const port = await start({ response: donePage() });
   let received!: (url: string) => void;
   const redirect = new Promise<string>(resolve => { received = resolve; });
   const unlisten = await onUrl(url => received(url));
@@ -37,7 +39,7 @@ export async function signInThroughBrowser<T>({ authorize, finish, expired, sign
       redirect,
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error(expired)), TIMEOUT_MS);
-        onAbort = () => reject(new DOMException("Login cancelado.", "AbortError"));
+        onAbort = () => reject(new DOMException(loopback.t("cancelled"), "AbortError"));
         if (signal?.aborted) onAbort();
         signal?.addEventListener("abort", onAbort);
       }),

@@ -1,10 +1,16 @@
+import { chat } from "@/locales/chat";
+
 /** Emoji offered in the picker, with Portuguese words to search for them. */
 export interface Emoji { emoji: string; words: string }
-export interface EmojiCategory { id: string; label: string; icon: string; emojis: Emoji[] }
+/** `label` is read in the current language each time. */
+export interface EmojiCategory { id: string; readonly label: string; icon: string; emojis: Emoji[] }
+
+type CategoryKey = "categorySmileys" | "categoryPeople" | "categoryNature" | "categoryFood"
+  | "categoryActivities" | "categoryTravel" | "categoryObjects" | "categorySymbols";
 
 /** Each line: the emoji, then the words that find it. */
-const DATA: [id: string, label: string, list: string][] = [
-  ["smileys", "Carinhas", `
+const DATA: [id: string, label: CategoryKey, list: string][] = [
+  ["smileys", "categorySmileys", `
 😀 sorriso feliz alegre
 😃 sorriso feliz olhos
 😄 sorriso feliz risada
@@ -98,7 +104,7 @@ const DATA: [id: string, label: string, list: string][] = [
 🙈 macaco não vejo
 🙉 macaco não ouço
 🙊 macaco não falo`],
-  ["people", "Gestos e pessoas", `
+  ["people", "categoryPeople", `
 👍 joinha positivo curti ok sim
 👎 negativo não
 👌 ok perfeito
@@ -149,7 +155,7 @@ const DATA: [id: string, label: string, list: string][] = [
 🕺 dançando
 🏃 correndo
 🚶 andando`],
-  ["nature", "Natureza", `
+  ["nature", "categoryNature", `
 🐶 cachorro cão
 🐱 gato
 🐭 rato
@@ -214,7 +220,7 @@ const DATA: [id: string, label: string, list: string][] = [
 ☃️ boneco de neve
 💧 gota água
 🌊 onda mar`],
-  ["food", "Comida", `
+  ["food", "categoryFood", `
 🍏 maçã verde
 🍎 maçã
 🍐 pera
@@ -273,7 +279,7 @@ const DATA: [id: string, label: string, list: string][] = [
 🍷 vinho
 🍸 drinque
 🥃 uísque`],
-  ["activities", "Atividades", `
+  ["activities", "categoryActivities", `
 ⚽ futebol bola
 🏀 basquete
 🏈 futebol americano
@@ -309,7 +315,7 @@ const DATA: [id: string, label: string, list: string][] = [
 🎄 natal árvore
 🎃 abóbora halloween
 🎆 fogos de artifício`],
-  ["travel", "Viagens e lugares", `
+  ["travel", "categoryTravel", `
 🚗 carro
 🚕 táxi
 🚌 ônibus
@@ -342,7 +348,7 @@ const DATA: [id: string, label: string, list: string][] = [
 🎡 roda-gigante
 🌃 noite cidade
 🌅 nascer do sol`],
-  ["objects", "Objetos", `
+  ["objects", "categoryObjects", `
 💻 notebook computador
 🖥️ computador monitor
 ⌨️ teclado
@@ -390,7 +396,7 @@ const DATA: [id: string, label: string, list: string][] = [
 🗑️ lixeira
 🧹 vassoura
 🛒 carrinho compras`],
-  ["symbols", "Símbolos", `
+  ["symbols", "categorySymbols", `
 ❤️ coração amor vermelho
 🧡 coração laranja
 💛 coração amarelo
@@ -456,7 +462,7 @@ export const EMOJI_CATEGORIES: EmojiCategory[] = DATA.map(([id, label, list]) =>
     const space = line.indexOf(" ");
     return { emoji: line.slice(0, space), words: line.slice(space + 1) };
   });
-  return { id, label, icon: emojis[0].emoji, emojis };
+  return { id, get label() { return chat.t(label); }, icon: emojis[0].emoji, emojis };
 });
 
 const ALL = EMOJI_CATEGORIES.flatMap(category => category.emojis);

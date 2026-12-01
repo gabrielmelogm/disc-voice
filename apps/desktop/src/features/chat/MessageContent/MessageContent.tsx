@@ -1,16 +1,20 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { Ban, Download, ExternalLink, FileText, FileX, Link2Off, X } from "lucide-react";
 import type { Attachment, Invite, Server, User } from "@noxxie/shared";
+import { formatNumber, useT } from "@/i18n";
 import { ApiError, api, cachedInvite, inviteLinkCode, mediaUrl, message } from "@/lib/api";
 import { openExternal } from "@/lib/external";
 import { downloadFile, saveMedia } from "@/lib/files";
 import { useContextMenu } from "@/shared/ContextMenu";
 import { Avatar } from "@/shared/ui";
 import { GifImage } from "@/features/chat/GifPicker";
+import { chat } from "@/locales/chat";
+import { common } from "@/locales/common";
 import styles from "./MessageContent.module.css";
 
 /** The right-click menu of an image, GIF or video: "Fazer download". Render `element` next to where `open` is called. */
 export function useMediaMenu() {
+  const t = useT(chat);
   const menu = useContextMenu();
   const [error, setError] = useState("");
   useEffect(() => {
@@ -19,11 +23,11 @@ export function useMediaMenu() {
     return () => clearTimeout(timer);
   }, [error]);
   const open = useCallback((event: ReactMouseEvent, url: string, name: string) => {
-    menu.open(event, `Ações de ${name}`, [{
-      label: "Fazer download", icon: Download,
+    menu.open(event, t("mediaActions", { name }), [{
+      label: t("downloadAction"), icon: Download,
       onSelect: () => { setError(""); void saveMedia(url, name).catch(cause => setError(message(cause))); },
     }]);
-  }, [menu.open]);
+  }, [menu.open, t]);
   const element = <>{menu.element}{error && <div className="floating-notice" role="alert">{error}</div>}</>;
   return { open, element };
 }
@@ -190,6 +194,7 @@ export function inviteLinks(text: string) {
 /** Who the message mentions, to show their names; `selfId` stands out. */
 interface MentionContext { mentions?: User[]; selfId?: string }
 
+/** Not a hook: the component that renders the message subscribes to the language. */
 function render(segments: Segment[], context: MentionContext & { onInviteOpen?: (code: string) => void }): ReactNode {
   return segments.map((segment, index) => {
     switch (segment.kind) {
@@ -197,7 +202,7 @@ function render(segments: Segment[], context: MentionContext & { onInviteOpen?: 
         // `@everyone` reaches the reader too, so it stands out like their own name.
         if (segment.id === "everyone") return <span key={index} className={`mention ${styles.self}`}>@everyone</span>;
         const person = context.mentions?.find(user => user.id === segment.id);
-        return <span key={index} className={`mention ${segment.id === context.selfId ? styles.self : ""}`}>@{person?.name || "alguém"}</span>;
+        return <span key={index} className={`mention ${segment.id === context.selfId ? styles.self : ""}`}>@{person?.name || chat.t("someoneMention")}</span>;
       }
       case "text": return <Fragment key={index}>{segment.text}</Fragment>;
       case "code": return <code key={index} className={styles.inlineCode}>{segment.text}</code>;
@@ -231,11 +236,13 @@ function render(segments: Segment[], context: MentionContext & { onInviteOpen?: 
 
 /** `suffix` follows the last line, like the "(editado)" marker. */
 export function MessageText({ text, mentions, selfId, suffix, onInviteOpen }: { text: string; suffix?: ReactNode; onInviteOpen?: (code: string) => void } & MentionContext) {
+  useT(chat);
   return <div className={styles.messageText}>{render(parseMessage(text), { mentions, selfId, onInviteOpen })}{suffix}</div>;
 }
 
 /** The preview is loaded only when a message enters the viewport. */
 export function InviteCard({ code, servers, onJoined }: { code: string; servers: Server[]; onJoined: (server: Server) => void }) {
+  const t = useT(chat);
   const ref = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
   const [invite, setInvite] = useState<Invite | null>(null);
@@ -277,22 +284,22 @@ export function InviteCard({ code, servers, onJoined }: { code: string; servers:
   const member = invite && servers.some(server => server.id === invite.server.id);
   const icon = invite?.server.icon;
   const safeIcon = icon && (icon.startsWith("/api/files/") || /^https?:\/\//i.test(icon)) ? icon : undefined;
-  return <div ref={ref} className={styles.inviteCard} aria-label="Convite para servidor">
-    <small className={styles.inviteLabel}>Você recebeu um convite para um servidor</small>
-    {!invite && !invalid && !previewError && <div className={styles.inviteSkeleton} role="status" aria-label="Carregando convite">
+  return <div ref={ref} className={styles.inviteCard} aria-label={t("inviteCard")}>
+    <small className={styles.inviteLabel}>{t("inviteReceived")}</small>
+    {!invite && !invalid && !previewError && <div className={styles.inviteSkeleton} role="status" aria-label={t("inviteLoading")}>
       <span /><div><span /><span /></div><span /></div>}
     {invite && <><div className={styles.inviteDetails}>
       <Avatar name={invite.server.name} src={safeIcon} size="md" square />
       <strong>{invite.server.name}</strong>
       <button type="button" className={`button ${member ? "secondary" : "primary"} small`} disabled={joining}
         onClick={() => member ? onJoined(servers.find(server => server.id === invite.server.id)!) : void join()}>
-        {joining ? "Entrando…" : member ? "Abrir" : "Entrar"}</button>
+        {joining ? t("inviteJoining") : member ? t("inviteOpen") : t("inviteJoin")}</button>
     </div>
-      {member && <small className={styles.inviteMember}>✓ Você já faz parte desse servidor</small>}
+      {member && <small className={styles.inviteMember}>{t("inviteMember")}</small>}
       {joinError && <p className={styles.inviteError} role="alert"><Ban size={14} />{joinError}</p>}
     </>}
-    {invalid && <div className={styles.inviteInvalid}><Link2Off size={24} /><span><strong>Convite inválido</strong><small>Esse convite expirou, atingiu o limite de usos ou não existe mais. Peça um novo para quem enviou.</small></span></div>}
-    {previewError && <p className={styles.inviteError} role="alert">{previewError} <button type="button" className="link-button" onClick={() => { setPreviewError(""); setRetry(n => n + 1); }}>Tentar novamente</button></p>}
+    {invalid && <div className={styles.inviteInvalid}><Link2Off size={24} /><span><strong>{t("inviteInvalid")}</strong><small>{t("inviteInvalidText")}</small></span></div>}
+    {previewError && <p className={styles.inviteError} role="alert">{previewError} <button type="button" className="link-button" onClick={() => { setPreviewError(""); setRetry(n => n + 1); }}>{common.t("retry")}</button></p>}
   </div>;
 }
 
@@ -312,7 +319,7 @@ export function fileSize(bytes: number) {
   let value = bytes / 1024;
   let unit = 0;
   while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
-  return `${value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} ${units[unit]}`;
+  return `${formatNumber(value, { maximumFractionDigits: 1 })} ${units[unit]}`;
 }
 
 /** Keeps the thumbnail's box while the image loads. */
@@ -328,34 +335,38 @@ function stored(file: Attachment) {
 }
 
 function DownloadButton({ file, className = "" }: { file: Attachment; className?: string }) {
-  return <button type="button" className={`icon-button ${styles.downloadButton} ${className}`} aria-label={`Baixar ${file.filename}`} title="Baixar"
+  const t = useT(chat);
+  return <button type="button" className={`icon-button ${styles.downloadButton} ${className}`} aria-label={t("downloadName", { name: file.filename })} title={t("download")}
     onClick={() => downloadFile(mediaUrl(file.url))}><Download size={16} /></button>;
 }
 
 function FileCard({ file }: { file: Attachment }) {
+  const t = useT(chat);
   const url = mediaUrl(file.url);
   return <div className={styles.fileCard}>
     <FileText size={22} aria-hidden="true" />
     <span><a href={url} target="_blank" rel="noopener noreferrer" onClick={event => { event.preventDefault(); stored(file) ? downloadFile(url) : void openExternal(url); }}
-      title={file.unavailable ? "Não foi possível copiar este arquivo do Discord; o link original pode ter expirado." : `Baixar ${file.filename}`}><strong>{file.filename}</strong></a>
-      <small>{fileSize(file.size)}{file.unavailable ? " · pode ter expirado" : ""}</small></span>
+      title={file.unavailable ? t("fileUnavailableTitle") : t("downloadName", { name: file.filename })}><strong>{file.filename}</strong></a>
+      <small>{fileSize(file.size)}{file.unavailable ? t("fileMayHaveExpired") : ""}</small></span>
     {stored(file) && <DownloadButton file={file} />}
   </div>;
 }
 
 function DeletedFile({ file }: { file: Attachment }) {
-  return <div className={`${styles.fileCard} deleted`} title="Quem enviou apagou este arquivo da nuvem.">
+  const t = useT(chat);
+  return <div className={`${styles.fileCard} deleted`} title={t("fileDeletedTitle")}>
     <FileX size={22} aria-hidden="true" />
-    <span><strong>{file.filename}</strong><small>Arquivo apagado por quem enviou</small></span>
+    <span><strong>{file.filename}</strong><small>{t("fileDeleted")}</small></span>
   </div>;
 }
 
 export function ImageThumb({ url, name, width, height, onView }: { url: string; name: string; width?: number | null; height?: number | null; onView: (media: Media) => void }) {
+  const t = useT(chat);
   const [failed, setFailed] = useState(false);
   const menu = useMediaMenu();
   if (failed) return null;
   return <>
-    <button type="button" className={styles.mediaThumb} style={thumbStyle(width, height)} aria-label={`Ver imagem ${name}`} onClick={() => onView({ url, name, kind: "image" })}
+    <button type="button" className={styles.mediaThumb} style={thumbStyle(width, height)} aria-label={t("viewImage", { name })} onClick={() => onView({ url, name, kind: "image" })}
       onContextMenu={event => menu.open(event, url, name)}>
       <img src={url} alt={name} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
     </button>
@@ -365,21 +376,23 @@ export function ImageThumb({ url, name, width, height, onView }: { url: string; 
 
 /** A GIF sent from the Klipy picker: plays inline (paused under reduced motion). */
 export function GifAttachment({ file, onView }: { file: Attachment; onView: (media: Media) => void }) {
+  const t = useT(chat);
   const [failed, setFailed] = useState(false);
   const menu = useMediaMenu();
   const name = file.filename.replace(/\.(gif|webp)$/i, "") || "GIF";
-  if (failed) return <p className="muted"><em>Não foi possível carregar o GIF.</em></p>;
+  if (failed) return <p className="muted"><em>{t("gifFailed")}</em></p>;
   return <figure className="message-gif" style={thumbStyle(file.width, file.height)} onContextMenu={event => menu.open(event, file.url, file.filename)}>
     {menu.element}
     <GifImage url={file.url} still={file.still} alt={name} onError={() => setFailed(true)}
-      onOpen={() => onView({ url: file.url, name, kind: "image" })} openLabel={`Ver GIF ${name}`} />
-    <figcaption className="sr-only">GIF via KLIPY</figcaption>
+      onOpen={() => onView({ url: file.url, name, kind: "image" })} openLabel={t("viewGif", { name })} />
+    <figcaption className="sr-only">{t("gifVia")}</figcaption>
   </figure>;
 }
 
 export function Attachments({ files, onView }: { files: Attachment[]; onView: (media: Media) => void }) {
+  const t = useT(chat);
   const menu = useMediaMenu();
-  return <div className={styles.attachmentList} aria-label="Anexos">
+  return <div className={styles.attachmentList} aria-label={t("attachments")}>
     {menu.element}
     {files.map(file => {
       if (file.provider === "klipy") return <GifAttachment key={file.id} file={file} onView={onView} />;
@@ -394,12 +407,12 @@ export function Attachments({ files, onView }: { files: Attachment[]; onView: (m
         <video src={url} controls preload="metadata" style={thumbStyle(file.width, file.height)} aria-label={file.filename}
           onContextMenu={event => menu.open(event, url, file.filename)} />
         <span className={styles.mediaActions}>
-          <button type="button" className="link-button subtle" onClick={() => onView({ url, name: file.filename, kind: "video" })}>Ampliar</button>
-          {stored(file) && <button type="button" className="link-button subtle" onClick={() => downloadFile(url)}><Download size={14} />Baixar</button>}
+          <button type="button" className="link-button subtle" onClick={() => onView({ url, name: file.filename, kind: "video" })}>{t("enlarge")}</button>
+          {stored(file) && <button type="button" className="link-button subtle" onClick={() => downloadFile(url)}><Download size={14} />{t("download")}</button>}
         </span>
       </div>;
       if (kind === "audio") return <div key={file.id} className={styles.mediaAudio}><small>{file.filename}</small><audio src={url} controls preload="metadata" aria-label={file.filename} />
-        {stored(file) && <button type="button" className="link-button subtle" onClick={() => downloadFile(url)}><Download size={14} />Baixar</button>}</div>;
+        {stored(file) && <button type="button" className="link-button subtle" onClick={() => downloadFile(url)}><Download size={14} />{t("download")}</button>}</div>;
       return <FileCard key={file.id} file={file} />;
     })}
   </div>;
@@ -407,6 +420,7 @@ export function Attachments({ files, onView }: { files: Attachment[]; onView: (m
 
 /** Shows an image or video in the app, over everything else. */
 export function MediaViewer({ media, onClose }: { media: Media; onClose: () => void }) {
+  const t = useT(chat);
   const ref = useRef<HTMLDialogElement>(null);
   const menu = useMediaMenu();
   useEffect(() => {
@@ -419,9 +433,9 @@ export function MediaViewer({ media, onClose }: { media: Media; onClose: () => v
     onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
     <header>
       <span title={media.name}>{media.name}</span>
-      {media.url.includes("/api/files/") && <button type="button" className="icon-button" aria-label={`Baixar ${media.name}`} title="Baixar" onClick={() => downloadFile(media.url)}><Download size={18} /></button>}
-      <button type="button" className="icon-button" aria-label="Abrir no navegador" title="Abrir no navegador" onClick={() => void openExternal(media.url)}><ExternalLink size={18} /></button>
-      <button type="button" className="icon-button" aria-label="Fechar" title="Fechar (Esc)" onClick={onClose}><X size={20} /></button>
+      {media.url.includes("/api/files/") && <button type="button" className="icon-button" aria-label={t("downloadName", { name: media.name })} title={t("download")} onClick={() => downloadFile(media.url)}><Download size={18} /></button>}
+      <button type="button" className="icon-button" aria-label={t("openInBrowser")} title={t("openInBrowser")} onClick={() => void openExternal(media.url)}><ExternalLink size={18} /></button>
+      <button type="button" className="icon-button" aria-label={common.t("close")} title={t("closeEsc")} onClick={onClose}><X size={20} /></button>
     </header>
     {media.kind === "image"
       ? <img src={media.url} alt={media.name} referrerPolicy="no-referrer" onContextMenu={event => menu.open(event, media.url, media.name)} />

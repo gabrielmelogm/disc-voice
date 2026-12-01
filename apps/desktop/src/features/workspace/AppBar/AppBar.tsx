@@ -4,12 +4,14 @@ import {
   PhoneOff, Plus, Search, Settings2, Video, VideoOff,
 } from "lucide-react";
 import type { ChosenStatus, Server, User } from "@noxxie/shared";
-import { CHOSEN_STATUSES, STATUS_LABELS } from "@/lib/presence";
+import { CHOSEN_STATUSES, statusLabel } from "@/lib/presence";
 import { CAMERA_QUALITIES, screenLabel, type CameraQuality, type Voice, type VoiceState } from "@/lib/voice";
 import { CallChip } from "@/features/voice/CallNav";
 import { ScreenShareDialog } from "@/features/voice/ScreenShareDialog";
 import { UpdateButton } from "@/features/settings/UpdateDialog";
 import { Avatar, Badge, unreadLabel } from "@/shared/ui";
+import { useT } from "@/i18n";
+import { workspace } from "@/locales/workspace";
 import styles from "./AppBar.module.css";
 
 /**
@@ -17,13 +19,16 @@ import styles from "./AppBar.module.css";
  * the frame rate and whether the computer's audio goes with it.
  */
 export function ScreenButton({ voice, state }: { voice: Voice; state: VoiceState }) {
+  const t = useT(workspace);
   const [asking, setAsking] = useState(false);
   if (!state.screenSupported) {
-    return <button className="bar-button" disabled aria-label="Compartilhar tela (indisponível)" title="O compartilhamento de tela está disponível somente no aplicativo para Windows e Linux."><MonitorUp size={20} /></button>;
+    return <button className="bar-button" disabled aria-label={t("screenUnavailableLabel")} title={t("screenUnavailableHint")}><MonitorUp size={20} /></button>;
   }
   const active = state.screen !== "idle";
-  const sharing = state.screenShare ? ` (${screenLabel(state.screenShare)}${state.screenAudio ? ", com áudio" : ""})` : "";
-  const label = state.screen === "picking" ? "Cancelar escolha da tela" : active ? `Parar compartilhamento de tela${sharing}` : "Compartilhar tela";
+  const shared = state.screenShare ? screenLabel(state.screenShare) : "";
+  const sharing = shared && state.screenAudio ? t("screenWithAudio", { screen: shared }) : shared;
+  const label = state.screen === "picking" ? t("cancelScreenPick")
+    : active ? (sharing ? t("stopScreenSharingDetails", { details: sharing }) : t("stopScreenSharing")) : t("shareScreen");
   return <>
     <button className={`bar-button ${state.screen === "live" ? "current" : ""}`} aria-label={label} aria-pressed={active} title={label}
       disabled={!active && state.status !== "connected"} onClick={() => (active ? voice.stopScreen() : setAsking(true))}>
@@ -38,11 +43,12 @@ export function ScreenButton({ voice, state }: { voice: Voice; state: VoiceState
 /** Why the camera button is dimmed (or failed), as a title and a hint; null when it's fine. */
 export function cameraNotice(state: VoiceState): { title: string; hint: string } | null {
   if (state.camera !== "idle") return null;
-  if (state.cameraPresence === "none") return { title: "Nenhuma câmera encontrada", hint: "Conecte uma câmera. Ela aparece aqui sozinha." };
+  const t = workspace.t;
+  if (state.cameraPresence === "none") return { title: t("cameraNone"), hint: t("cameraNoneHint") };
   if (state.cameraPresence === "missing") {
-    return { title: `${state.cameraLabel || "A câmera selecionada"} não está disponível`, hint: "Reconecte a câmera ou escolha outra na seta ao lado." };
+    return { title: t("cameraMissing", { camera: state.cameraLabel || t("selectedCamera") }), hint: t("cameraMissingHint") };
   }
-  if (state.cameraError) return { title: "Não foi possível ligar a câmera", hint: state.cameraError };
+  if (state.cameraError) return { title: t("cameraFailed"), hint: state.cameraError };
   return null;
 }
 
@@ -55,13 +61,14 @@ export function cameraNotice(state: VoiceState): { title: string; hint: string }
 export function CameraButton({ voice, state, menuOpen, onMenu, onPicked }: {
   voice: Voice; state: VoiceState; menuOpen: boolean; onMenu: () => void; onPicked: () => void;
 }) {
+  const t = useT(workspace);
   if (!state.cameraSupported) {
-    return <button className="bar-button" disabled aria-label="Ligar câmera (indisponível)" title="A câmera não está disponível neste ambiente."><Video size={20} /></button>;
+    return <button className="bar-button" disabled aria-label={t("cameraUnsupportedLabel")} title={t("cameraUnsupportedHint")}><Video size={20} /></button>;
   }
   const on = state.camera !== "idle";
   const notice = cameraNotice(state);
   const unavailable = !on && (state.cameraPresence === "none" || state.cameraPresence === "missing");
-  const label = state.camera === "starting" ? "Cancelar câmera" : on ? "Desligar câmera" : unavailable ? "Câmera indisponível" : "Ligar câmera";
+  const label = state.camera === "starting" ? t("cancelCamera") : on ? t("turnOffCamera") : unavailable ? t("cameraUnavailable") : t("turnOnCamera");
   const pick = (action: () => void) => () => { onPicked(); action(); };
   const hasChosen = !state.cameraId || state.cameras.some(camera => camera.deviceId === state.cameraId);
   const off = !on && !unavailable;
@@ -79,17 +86,17 @@ export function CameraButton({ voice, state, menuOpen, onMenu, onPicked }: {
       </span>}
     </span>
     <div className="menu-anchor">
-      <button className={`bar-button narrow ${off ? "off" : ""}`} aria-haspopup="menu" aria-expanded={menuOpen} aria-label="Escolher câmera e qualidade" title="Câmera e qualidade"
+      <button className={`bar-button narrow ${off ? "off" : ""}`} aria-haspopup="menu" aria-expanded={menuOpen} aria-label={t("chooseCamera")} title={t("cameraAndQuality")}
         onClick={() => { if (!menuOpen) void voice.refreshCameras(); onMenu(); }}><ChevronUp size={16} /></button>
-      {menuOpen && <div className="popover-menu" role="menu" aria-label="Câmera e qualidade">
-        <span className="menu-label">Câmera</span>
-        <button role="menuitemradio" aria-checked={!state.cameraId} onClick={pick(() => voice.setCamera(""))}><span>Câmera padrão</span>{!state.cameraId && <Check size={16} />}</button>
+      {menuOpen && <div className="popover-menu" role="menu" aria-label={t("cameraAndQuality")}>
+        <span className="menu-label">{t("camera")}</span>
+        <button role="menuitemradio" aria-checked={!state.cameraId} onClick={pick(() => voice.setCamera(""))}><span>{t("defaultCamera")}</span>{!state.cameraId && <Check size={16} />}</button>
         {state.cameras.map(camera => <button key={camera.deviceId} role="menuitemradio" aria-checked={camera.deviceId === state.cameraId} onClick={pick(() => voice.setCamera(camera.deviceId))}>
           <span>{camera.label}</span>{camera.deviceId === state.cameraId && <Check size={16} />}
         </button>)}
-        {!hasChosen && <p className="menu-empty">A câmera escolhida não está conectada.</p>}
+        {!hasChosen && <p className="menu-empty">{t("chosenCameraMissing")}</p>}
         <hr />
-        <span className="menu-label">Qualidade</span>
+        <span className="menu-label">{t("quality")}</span>
         {(Object.keys(CAMERA_QUALITIES) as CameraQuality[]).map(quality => <button key={quality} role="menuitemradio" aria-checked={quality === state.cameraQuality} onClick={pick(() => voice.setCameraQuality(quality))}>
           <span>{CAMERA_QUALITIES[quality].label}</span>{quality === state.cameraQuality && <Check size={16} />}
         </button>)}
@@ -105,8 +112,9 @@ export function CameraButton({ voice, state, menuOpen, onMenu, onPicked }: {
 export function MicButton({ voice, state, menuOpen, onMenu, onPicked, onVoiceSettings }: {
   voice: Voice; state: VoiceState; menuOpen: boolean; onMenu: () => void; onPicked: () => void; onVoiceSettings: () => void;
 }) {
+  const t = useT(workspace);
   const silent = state.muted || state.deafened;
-  const label = state.muted ? "Ativar microfone" : "Silenciar microfone";
+  const label = state.muted ? t("unmute") : t("mute");
   const pick = (action: () => void) => () => { onPicked(); action(); };
   const inputs = state.devices.filter(device => device.kind === "audioinput" && device.deviceId);
   const outputs = state.devices.filter(device => device.kind === "audiooutput" && device.deviceId);
@@ -115,31 +123,31 @@ export function MicButton({ voice, state, menuOpen, onMenu, onPicked, onVoiceSet
   const inputMissing = !!state.inputId && !inputs.some(device => device.deviceId === state.inputId);
   const outputMissing = !!state.outputId && !outputs.some(device => device.deviceId === state.outputId);
   const inputLocked = state.deviceBusy || state.status === "connecting";
-  const option = (device: MediaDeviceInfo, index: number, current: string, fallback: string, choose: (id: string) => Promise<void>, disabled: boolean) =>
+  const option = (device: MediaDeviceInfo, index: number, current: string, fallback: "micFallback" | "outputFallback", choose: (id: string) => Promise<void>, disabled: boolean) =>
     <button key={device.deviceId} role="menuitemradio" aria-checked={device.deviceId === current} disabled={disabled} onClick={pick(() => void choose(device.deviceId))}>
-      <span>{device.label || `${fallback} ${index + 1}`}</span>{device.deviceId === current && <Check size={16} />}
+      <span>{device.label || t(fallback, { number: index + 1 })}</span>{device.deviceId === current && <Check size={16} />}
     </button>;
   return <div className={styles.splitButton}>
     <button className={`bar-button ${silent ? "off" : ""}`} aria-pressed={state.muted} aria-label={label} title={label} onClick={voice.toggleMute}>
       {silent ? <MicOff size={20} /> : <Mic size={20} />}
     </button>
     <div className="menu-anchor">
-      <button className={`bar-button narrow ${silent ? "off" : ""}`} aria-haspopup="menu" aria-expanded={menuOpen} aria-label="Escolher microfone e saída de áudio" title="Microfone e saída de áudio"
+      <button className={`bar-button narrow ${silent ? "off" : ""}`} aria-haspopup="menu" aria-expanded={menuOpen} aria-label={t("chooseMic")} title={t("micAndOutput")}
         onClick={() => { if (!menuOpen) void voice.refreshDevices(); onMenu(); }}><ChevronUp size={16} /></button>
-      {menuOpen && <div className="popover-menu" role="menu" aria-label="Microfone e saída de áudio">
-        <span className="menu-label">Entrada</span>
-        <button role="menuitemradio" aria-checked={!state.inputId} disabled={inputLocked} onClick={pick(() => void voice.setInput(""))}><span>Padrão do sistema</span>{!state.inputId && <Check size={16} />}</button>
-        {inputs.map((device, index) => option(device, index, state.inputId, "Microfone", voice.setInput, inputLocked))}
-        {inputMissing && <p className="menu-empty">O microfone escolhido não está conectado.</p>}
+      {menuOpen && <div className="popover-menu" role="menu" aria-label={t("micAndOutput")}>
+        <span className="menu-label">{t("input")}</span>
+        <button role="menuitemradio" aria-checked={!state.inputId} disabled={inputLocked} onClick={pick(() => void voice.setInput(""))}><span>{t("systemDefault")}</span>{!state.inputId && <Check size={16} />}</button>
+        {inputs.map((device, index) => option(device, index, state.inputId, "micFallback", voice.setInput, inputLocked))}
+        {inputMissing && <p className="menu-empty">{t("chosenMicMissing")}</p>}
         <hr />
-        <span className="menu-label">Saída</span>
+        <span className="menu-label">{t("output")}</span>
         {sinkSupported ? <>
-          <button role="menuitemradio" aria-checked={!state.outputId} disabled={state.deviceBusy} onClick={pick(() => void voice.setOutput(""))}><span>Padrão do sistema</span>{!state.outputId && <Check size={16} />}</button>
-          {outputs.map((device, index) => option(device, index, state.outputId, "Saída", voice.setOutput, state.deviceBusy))}
-          {outputMissing && <p className="menu-empty">A saída escolhida não está conectada.</p>}
-        </> : <p className="menu-empty">Este ambiente usa a saída padrão do sistema.</p>}
+          <button role="menuitemradio" aria-checked={!state.outputId} disabled={state.deviceBusy} onClick={pick(() => void voice.setOutput(""))}><span>{t("systemDefault")}</span>{!state.outputId && <Check size={16} />}</button>
+          {outputs.map((device, index) => option(device, index, state.outputId, "outputFallback", voice.setOutput, state.deviceBusy))}
+          {outputMissing && <p className="menu-empty">{t("chosenOutputMissing")}</p>}
+        </> : <p className="menu-empty">{t("outputUnsupported")}</p>}
         <hr />
-        <button role="menuitem" onClick={pick(onVoiceSettings)}><span className="menu-icon"><Settings2 size={16} /></span>Dispositivos de voz</button>
+        <button role="menuitem" onClick={pick(onVoiceSettings)}><span className="menu-icon"><Settings2 size={16} /></span>{t("voiceDevices")}</button>
       </div>}
     </div>
   </div>;
@@ -147,7 +155,8 @@ export function MicButton({ voice, state, menuOpen, onMenu, onPicked, onVoiceSet
 
 /** Turns off (and back on) the audio we hear from the call. */
 export function DeafenButton({ voice, state }: { voice: Voice; state: VoiceState }) {
-  const label = state.deafened ? "Ativar áudio recebido" : "Desativar áudio recebido";
+  const t = useT(workspace);
+  const label = state.deafened ? t("undeafen") : t("deafen");
   return <button className={`bar-button ${state.deafened ? "off" : ""}`} aria-pressed={state.deafened} aria-label={label} title={label} onClick={voice.toggleDeafen}>
     {state.deafened ? <HeadphoneOff size={20} /> : <Headphones size={20} />}
   </button>;
@@ -197,6 +206,7 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
   /** Opens the drawer with the user's files in the cloud. */
   onFiles?: () => void;
 }) {
+  const t = useT(workspace);
   const [menu, setMenu] = useState<"servers" | "mic" | "camera" | "account" | null>(null);
   const ref = useRef<HTMLElement>(null);
   const inCall = !!voiceState.channel && voiceState.status !== "error";
@@ -216,31 +226,31 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
 
   const pick = (action: () => void) => () => { setMenu(null); action(); };
 
-  return <nav ref={ref} className={styles.appBar} aria-label="Barra do app">
+  return <nav ref={ref} className={styles.appBar} aria-label={t("appBar")}>
     <div className="menu-anchor">
-      <button className={styles.serverSwitch} aria-haspopup="menu" aria-expanded={menu === "servers"} aria-label={`Trocar de servidor. Atual: ${server?.name || "nenhum"}${callServerName ? `. Em chamada em ${callServerName}` : ""}`} title="Trocar de servidor" onClick={() => setMenu(menu === "servers" ? null : "servers")}>
+      <button className={styles.serverSwitch} aria-haspopup="menu" aria-expanded={menu === "servers"} aria-label={t("switchServerCurrent", { server: server?.name || t("noServer") }) + (callServerName ? t("switchServerInCall", { server: callServerName }) : "")} title={t("switchServer")} onClick={() => setMenu(menu === "servers" ? null : "servers")}>
         {server ? <CallMark on={!!server && server.id === callServerId}><Avatar name={server.name} src={server.icon} size="sm" /></CallMark> :<span className="avatar avatar-sm"><Home size={15} /></span>}
-        {mode !== "call" && <span className={styles.serverSwitchName}>{server?.name || "Início"}</span>}
+        {mode !== "call" && <span className={styles.serverSwitchName}>{server?.name || t("home")}</span>}
         <ChevronUp size={16} />
       </button>
-      {menu === "servers" && <div className="popover-menu" role="menu" aria-label="Servidores">
-        <span className="menu-label">Seus servidores</span>
+      {menu === "servers" && <div className="popover-menu" role="menu" aria-label={t("servers")}>
+        <span className="menu-label">{t("yourServers")}</span>
         {servers.map(item => {
           const here = item.id === callServerId;
-          return <button key={item.id} role="menuitem" aria-label={`Abrir servidor ${item.name}${here ? ", em chamada" : ""}`} onClick={pick(() => onSelectServer(item))}>
+          return <button key={item.id} role="menuitem" aria-label={t(here ? "openServerInCall" : "openServer", { name: item.name })} onClick={pick(() => onSelectServer(item))}>
             <CallMark on={here}><Avatar name={item.name} src={item.icon} size="sm" /></CallMark>
             {here ? <span className={`menu-text ${styles.serverMenuText}`}><span>{item.name}</span><small>{voiceState.channel?.name}</small></span> : <span>{item.name}</span>}
             {item.id === server?.id && view === "server" && <Check size={16} />}
           </button>;
         })}
-        {!servers.length && <p className="menu-empty">Você ainda não está em nenhum servidor.</p>}
+        {!servers.length && <p className="menu-empty">{t("noServers")}</p>}
         <hr />
-        {onManageServers && <button role="menuitem" onClick={pick(onManageServers)}><span className="menu-icon"><LayoutGrid size={16} /></span>Gerenciar servidores</button>}
-        <button role="menuitem" onClick={pick(onCreateServer)}><span className="menu-icon"><Plus size={16} /></span>Criar servidor</button>
-        <button role="menuitem" onClick={pick(onJoinServer)}><span className="menu-icon"><LogIn size={16} /></span>Entrar com convite</button>
+        {onManageServers && <button role="menuitem" onClick={pick(onManageServers)}><span className="menu-icon"><LayoutGrid size={16} /></span>{t("manageServers")}</button>}
+        <button role="menuitem" onClick={pick(onCreateServer)}><span className="menu-icon"><Plus size={16} /></span>{t("createServer")}</button>
+        <button role="menuitem" onClick={pick(onJoinServer)}><span className="menu-icon"><LogIn size={16} /></span>{t("joinWithInvite")}</button>
         {server && onLeaveServer && <>
           <hr />
-          <button role="menuitem" className="danger" onClick={pick(onLeaveServer)}><span className="menu-icon"><DoorOpen size={16} /></span><span>{`Sair de ${server.name}`}</span></button>
+          <button role="menuitem" className="danger" onClick={pick(onLeaveServer)}><span className="menu-icon"><DoorOpen size={16} /></span><span>{t("leaveServer", { name: server.name })}</span></button>
         </>}
       </div>}
     </div>
@@ -252,7 +262,7 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
 
     {mode === "app" && <>
       <span className={styles.barDivider} />
-      <div role="toolbar" aria-label="Microfone e áudio" className={styles.barGroup}>
+      <div role="toolbar" aria-label={t("micAndAudio")} className={styles.barGroup}>
         <MicButton voice={voice} state={voiceState} menuOpen={menu === "mic"} onMenu={() => setMenu(menu === "mic" ? null : "mic")} onPicked={() => setMenu(null)} onVoiceSettings={onVoiceSettings} />
         <DeafenButton voice={voice} state={voiceState} />
       </div>
@@ -260,36 +270,36 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
 
     {mode === "call" && <>
       <span className={styles.barDivider} />
-      <div role="toolbar" aria-label="Controles da chamada" className={styles.barGroup}>
+      <div role="toolbar" aria-label={t("callControls")} className={styles.barGroup}>
         <MicButton voice={voice} state={voiceState} menuOpen={menu === "mic"} onMenu={() => setMenu(menu === "mic" ? null : "mic")} onPicked={() => setMenu(null)} onVoiceSettings={onVoiceSettings} />
         <DeafenButton voice={voice} state={voiceState} />
         <CameraButton voice={voice} state={voiceState} menuOpen={menu === "camera"} onMenu={() => setMenu(menu === "camera" ? null : "camera")} onPicked={() => setMenu(null)} />
         <ScreenButton voice={voice} state={voiceState} />
-        <button className={`bar-button danger ${styles.wide}`} aria-label="Sair da chamada" title="Sair da chamada" onClick={voice.hangUp}><PhoneOff size={20} /></button>
+        <button className={`bar-button danger ${styles.wide}`} aria-label={t("leaveCall")} title={t("leaveCall")} onClick={voice.hangUp}><PhoneOff size={20} /></button>
       </div>
     </>}
 
     <span className={styles.barDivider} />
-    <button className="bar-button" aria-haspopup="dialog" aria-keyshortcuts="Control+K" aria-label="Buscar mensagens, pessoas e canais" title="Buscar (Ctrl+K)" onClick={onSearch}><Search size={20} /></button>
-    {onFiles && <button className="bar-button" aria-haspopup="dialog" aria-label="Seus arquivos na nuvem" title="Seus arquivos" onClick={onFiles}><Cloud size={20} /></button>}
+    <button className="bar-button" aria-haspopup="dialog" aria-keyshortcuts="Control+K" aria-label={t("searchButton")} title={t("searchButtonTitle")} onClick={onSearch}><Search size={20} /></button>
+    {onFiles && <button className="bar-button" aria-haspopup="dialog" aria-label={t("filesButton")} title={t("filesButtonTitle")} onClick={onFiles}><Cloud size={20} /></button>}
     <button className={`bar-button ${view === "dms" ? "current" : ""}`} aria-current={view === "dms" ? "page" : undefined}
-      aria-label={dmUnread > 0 ? `Mensagens diretas, ${unreadLabel(dmUnread)}` : "Mensagens diretas"} title="Mensagens diretas" onClick={onDms}>
+      aria-label={dmUnread > 0 ? t("directMessagesUnread", { unread: unreadLabel(dmUnread) }) : t("directMessages")} title={t("directMessages")} onClick={onDms}>
       <MessageCircle size={20} />{dmUnread > 0 && <span className={styles.barBadge}><Badge count={dmUnread} /></span>}
     </button>
     <UpdateButton inCall={inCall} onLeaveCall={voice.hangUp} />
     <span className={styles.barDivider} />
     <div className="menu-anchor">
-      <button className={styles.barAvatar} aria-haspopup="menu" aria-expanded={menu === "account"} aria-label="Sua conta e configurações" title={`Sua conta · ${STATUS_LABELS[status]}`}
+      <button className={styles.barAvatar} aria-haspopup="menu" aria-expanded={menu === "account"} aria-label={t("accountButton")} title={t("accountButtonTitle", { status: statusLabel(status) })}
         onClick={() => setMenu(menu === "account" ? null : "account")}><Avatar name={user.name} src={user.avatar} still={user.avatarStill} status={status} /></button>
-      {menu === "account" && <div className="popover-menu align-end" role="menu" aria-label="Sua conta">
-        <span className="menu-label">Status</span>
+      {menu === "account" && <div className="popover-menu align-end" role="menu" aria-label={t("yourAccount")}>
+        <span className="menu-label">{t("status")}</span>
         {CHOSEN_STATUSES.map(option => <button key={option.value} role="menuitemradio" aria-checked={option.value === chosenStatus} onClick={pick(() => onStatus(option.value))}>
           <span className="menu-icon"><span className={`presence-dot presence-${option.value}`} /></span>
           <span className="menu-text"><span>{option.label}</span><small>{option.hint}</small></span>
           {option.value === chosenStatus && <Check size={16} />}
         </button>)}
         <hr />
-        <button role="menuitem" onClick={pick(onSettings)}><span className="menu-icon"><Settings2 size={16} /></span>Configurações</button>
+        <button role="menuitem" onClick={pick(onSettings)}><span className="menu-icon"><Settings2 size={16} /></span>{t("settings")}</button>
       </div>}
     </div>
   </nav>;

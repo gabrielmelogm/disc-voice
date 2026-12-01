@@ -3,6 +3,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import type { ScreenInfo, ScreenRequest } from "@noxxie/shared";
 import { errorMessage } from "@/lib/audio";
 import { nativeScreen, type ScreenClaim } from "@/lib/nativeScreen";
+import { voice } from "@/locales/voice";
 
 /**
  * - `pending`: still asking the app whether native capture exists.
@@ -21,8 +22,6 @@ export interface ScreenShareController {
   previewFailed: (message?: string) => void;
 }
 
-const PREVIEW_FAILED = "Não foi possível exibir a tela. Tente compartilhar novamente.";
-const TAKEN = "O compartilhamento de tela da chamada assumiu a captura.";
 
 export function useScreenShare(): ScreenShareController {
   const [status, setStatus] = useState<ScreenStatus>(() => (isTauri() ? "pending" : "unavailable"));
@@ -68,7 +67,7 @@ export function useScreenShare(): ScreenShareController {
       if (claim.current !== mine) return;
       claim.current = null;
       reset();
-      if (mounted.current) setError(TAKEN);
+      if (mounted.current) setError(voice.t("screenTakenByCall"));
     });
     claim.current = mine;
     const attempt = ++generation.current;
@@ -91,7 +90,7 @@ export function useScreenShare(): ScreenShareController {
 
   const previewFailed = useCallback((message?: string) => {
     stop();
-    setError(message ?? PREVIEW_FAILED);
+    setError(message ?? voice.t("screenPreviewFailed"));
   }, [stop]);
 
   useEffect(() => {

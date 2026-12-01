@@ -1,3 +1,5 @@
+import { lower } from "@/i18n";
+
 /** Longest server or channel part of a `servidor#canal` shortcut. */
 export const PART_MAX = 50;
 
@@ -16,8 +18,8 @@ export function parseQuery(input: string): SpotlightQuery {
   if (text.startsWith("/")) {
     const body = text.slice(1);
     const space = body.search(/\s/);
-    if (space < 0) return { mode: "command", name: body.toLocaleLowerCase(), arg: "", hasArg: false };
-    return { mode: "command", name: body.slice(0, space).toLocaleLowerCase(), arg: body.slice(space).trim(), hasArg: true };
+    if (space < 0) return { mode: "command", name: lower(body), arg: "", hasArg: false };
+    return { mode: "command", name: lower(body.slice(0, space)), arg: body.slice(space).trim(), hasArg: true };
   }
   const hash = text.indexOf("#");
   if (hash >= 0) {
@@ -30,7 +32,7 @@ export function parseQuery(input: string): SpotlightQuery {
 
 /** Lowercase and without accents, so "ção" matches "cao". */
 export function normalize(text: string) {
-  return text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase();
+  return lower(text.normalize("NFD").replace(/\p{M}/gu, ""));
 }
 
 /** How well a name matches: 3 exact, 2 starts with, 1 contains, 0 no match. An empty needle matches everything. */

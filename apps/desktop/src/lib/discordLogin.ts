@@ -1,6 +1,7 @@
 import type { AuthSession } from "@noxxie/shared";
 import { api } from "./api";
 import { native, random, signInThroughBrowser } from "./loopback";
+import { auth } from "@/locales/auth";
 
 // Sign in with Discord. The API holds the client secret and talks to Discord;
 // when Discord sends the browser back, the API forwards it to the app with a
@@ -13,11 +14,11 @@ const FLOW_KEY = "noxxie.discord";
 
 /** Checks the redirect from the API and exchanges its ticket. */
 function finish(params: URLSearchParams, state: string) {
-  if (params.get("state") !== state) throw new Error("Resposta de login inválida. Tente novamente.");
+  if (params.get("state") !== state) throw new Error(auth.t("invalidResponse"));
   const error = params.get("error");
   if (error) throw new Error(error);
   const ticket = params.get("ticket");
-  if (!ticket) throw new Error("Resposta de login inválida. Tente novamente.");
+  if (!ticket) throw new Error(auth.t("invalidResponse"));
   return api.discordLogin(ticket);
 }
 
@@ -36,7 +37,7 @@ export async function signInWithDiscord(signal?: AbortSignal): Promise<AuthSessi
   return signInThroughBrowser({
     authorize: async port => (await api.discordAuthStart({ platform: "desktop", port, state })).url,
     finish: url => finish(url.searchParams, state),
-    expired: "O login com Discord expirou. Tente novamente.",
+    expired: auth.t("discordExpired"),
     signal,
   });
 }
@@ -55,7 +56,7 @@ export function completeDiscordRedirect(): Promise<AuthSession> {
     const state = sessionStorage.getItem(FLOW_KEY);
     sessionStorage.removeItem(FLOW_KEY);
     window.history.replaceState(null, "", "/");
-    if (!state) throw new Error("O login expirou. Tente entrar novamente.");
+    if (!state) throw new Error(auth.t("loginExpired"));
     return finish(params, state);
   })().finally(() => { completing = null; });
   return completing;

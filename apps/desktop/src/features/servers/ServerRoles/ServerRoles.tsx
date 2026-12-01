@@ -3,6 +3,9 @@ import { Ban, Crown } from "lucide-react";
 import type { Permission, Role, User } from "@noxxie/shared";
 import { api, message } from "@/lib/api";
 import { can, colorHex, NO_ACCESS, outranks, type Access, type MemberBadge } from "@/lib/roles";
+import { useT } from "@/i18n";
+import { common } from "@/locales/common";
+import { roles as rolesText } from "@/locales/roles";
 import { Avatar } from "@/shared/ui";
 import styles from "./ServerRoles.module.css";
 
@@ -46,7 +49,8 @@ export function useCanBan(userId: string) {
 }
 
 export function OwnerBadge() {
-  return <span className={`${styles.roleBadge} ${styles.roleOwner}`} title="Dono do servidor"><Crown size={11} aria-hidden="true" />Dono</span>;
+  const t = useT(rolesText);
+  return <span className={`${styles.roleBadge} ${styles.roleOwner}`} title={t("ownerTooltip")}><Crown size={11} aria-hidden="true" />{t("owner")}</span>;
 }
 
 export function RoleChip({ role }: { role: Pick<Role, "name" | "color"> }) {
@@ -63,9 +67,10 @@ export function TopRoleBadge({ badge }: { badge: MemberBadge | undefined }) {
 }
 
 /** Every role of a member, as on the profile card. */
-export function RoleBadges({ badge, label = "Cargos" }: { badge: MemberBadge | undefined; label?: string }) {
+export function RoleBadges({ badge, label }: { badge: MemberBadge | undefined; label?: string }) {
+  const t = useT(rolesText);
   if (!badge || (!badge.owner && !badge.roles.length)) return null;
-  return <ul className="role-badges" aria-label={label}>
+  return <ul className="role-badges" aria-label={label ?? t("roles")}>
     {badge.owner && <li><OwnerBadge /></li>}
     {badge.roles.map(role => <li key={role.id}><RoleChip role={role} /></li>)}
   </ul>;
@@ -76,6 +81,7 @@ export function BanDialog({ serverId, serverName, user, onClose, onBanned }: {
   serverId: string; serverName: string; user: User; onClose: () => void; onBanned?: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const t = useT(rolesText);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -94,15 +100,15 @@ export function BanDialog({ serverId, serverName, user, onClose, onBanned }: {
 
   return <dialog ref={ref} className="action-dialog" aria-labelledby="ban-title" onCancel={event => { event.preventDefault(); onClose(); }}>
     <form method="dialog" onSubmit={event => { event.preventDefault(); void confirm(); }}>
-      <div className="dialog-heading"><h2 id="ban-title">Banir {user.name}</h2></div>
-      <p className="lede">{user.name} sai de {serverName} na hora e não consegue voltar pelo convite até ser desbanido.</p>
+      <div className="dialog-heading"><h2 id="ban-title">{t("banTitle", { name: user.name })}</h2></div>
+      <p className="lede">{t("banLede", { name: user.name, server: serverName })}</p>
       <blockquote className="delete-preview"><Avatar name={user.name} src={user.avatar} still={user.avatarStill} size="sm" /><span>{user.name}</span></blockquote>
-      <div className="field"><label htmlFor="ban-reason">Motivo (opcional)</label>
-        <input id="ban-reason" autoFocus maxLength={512} value={reason} disabled={busy} onChange={event => setReason(event.target.value)} placeholder="Ex.: spam no chat" /></div>
+      <div className="field"><label htmlFor="ban-reason">{t("banReason")}</label>
+        <input id="ban-reason" autoFocus maxLength={512} value={reason} disabled={busy} onChange={event => setReason(event.target.value)} placeholder={t("banReasonPlaceholder")} /></div>
       {error && <p className="inline-error" role="alert">{error}</p>}
       <div className="dialog-actions">
-        <button type="button" className="button secondary" onClick={onClose}>Cancelar</button>
-        <button type="submit" className="button danger" disabled={busy}><Ban size={16} />{busy ? "Banindo…" : "Banir"}</button>
+        <button type="button" className="button secondary" onClick={onClose}>{common.t("cancel")}</button>
+        <button type="submit" className="button danger" disabled={busy}><Ban size={16} />{busy ? t("banning") : t("ban")}</button>
       </div>
     </form>
   </dialog>;

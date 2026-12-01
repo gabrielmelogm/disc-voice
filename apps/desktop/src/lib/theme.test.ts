@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 async function load() {
   vi.resetModules();
+  // The fresh copy of the i18n module would follow jsdom's English: these tests read Portuguese.
+  (await import("@/i18n")).resetLanguageForTests("pt-BR");
   return import("./theme");
 }
 

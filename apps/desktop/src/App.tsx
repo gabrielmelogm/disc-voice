@@ -7,11 +7,15 @@ import { api, ApiError, clearPendingInvite, message, pendingInvite, sessionToken
 import { completeDiscordRedirect, isDiscordCallback } from "./lib/discordLogin";
 import { completeGoogleRedirect, isGoogleCallback } from "./lib/google";
 import { useAppearance } from "./lib/theme";
-import { setLanguagePreference } from "./i18n";
+import { setLanguagePreference, useT } from "./i18n";
+import { auth } from "./locales/auth";
+import { common } from "./locales/common";
 import "./App.css";
 
 export function App() {
   useAppearance();
+  const t = useT(auth);
+  const tc = useT(common);
   const [user, setUserState] = useState<User | null>(null);
   const [loading, setLoading] = useState(!!sessionToken.get());
   const [error, setError] = useState("");
@@ -36,7 +40,7 @@ export function App() {
   useEffect(() => {
     const expired = () => {
       setUser(null); setLoading(false);
-      setNotice("Sua sessão expirou. Entre novamente para continuar.");
+      setNotice(auth.t("sessionExpired"));
     };
     window.addEventListener("noxxie:session-expired", expired);
     return () => window.removeEventListener("noxxie:session-expired", expired);
@@ -82,9 +86,9 @@ export function App() {
     setJoined(null);
   }
 
-  if (completing) return <main className="session-status" role="status">{completing === "discord" ? "Entrando com Discord…" : "Entrando com Google…"}</main>;
-  if (loading) return <main className="session-status" role="status">Conectando ao noxxie…</main>;
-  if (error && !user) return <main className="session-status"><p role="alert">{error}</p><button className="button primary" onClick={() => setRetry(n => n + 1)}>Tentar novamente</button><button className="link-button" onClick={() => { sessionToken.clear(); setError(""); }}>Voltar ao login</button></main>;
+  if (completing) return <main className="session-status" role="status">{completing === "discord" ? t("signingInWithDiscord") : t("signingInWithGoogle")}</main>;
+  if (loading) return <main className="session-status" role="status">{t("connecting")}</main>;
+  if (error && !user) return <main className="session-status"><p role="alert">{error}</p><button className="button primary" onClick={() => setRetry(n => n + 1)}>{tc("retry")}</button><button className="link-button" onClick={() => { sessionToken.clear(); setError(""); }}>{t("backToLogin")}</button></main>;
   if (!user) return <AuthScreen onAuthenticated={authenticated} hasInvite={!!inviteCode} notice={notice} />;
   if (inviteCode) return <InvitePage code={inviteCode} user={user} onJoined={closeInvite} onDismiss={() => closeInvite(null)} onSwitchAccount={() => {
     // Keep the pending invite so it is offered again to the next account.

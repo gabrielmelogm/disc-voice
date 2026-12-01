@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const tauri = vi.hoisted(() => ({
@@ -7,11 +7,14 @@ const tauri = vi.hoisted(() => ({
 }));
 vi.mock("@tauri-apps/api/core", () => tauri);
 
+import { setLanguagePreference } from "@/i18n";
 import { api } from "./api";
 import { resetDiscordPresence, setShowCallOnDiscord, syncDiscordPresence, useDiscordCallPresence } from "./discordPresence";
 
 const status = { enabled: true, presence: true, account: null, clientId: "123" };
 const room = { channel: "Sala", server: "Amigos", startedAt: 1000 };
+// What reaches Discord: the call and its first line, in the app language.
+const shown = { ...room, details: "Em um canal de voz" };
 
 beforeEach(() => {
   localStorage.clear();
@@ -27,7 +30,7 @@ describe("Discord Rich Presence", () => {
     syncDiscordPresence(room);
     syncDiscordPresence({ ...room });
     await waitFor(() => expect(tauri.invoke).toHaveBeenCalledTimes(1));
-    expect(tauri.invoke).toHaveBeenCalledWith("discord_presence", { clientId: "123", presence: room });
+    expect(tauri.invoke).toHaveBeenCalledWith("discord_presence", { clientId: "123", presence: shown });
     syncDiscordPresence(null);
     await waitFor(() => expect(tauri.invoke).toHaveBeenCalledTimes(2));
     expect(tauri.invoke).toHaveBeenLastCalledWith("discord_presence", { clientId: "123", presence: null });
@@ -43,7 +46,7 @@ describe("Discord Rich Presence", () => {
     expect(tauri.invoke).not.toHaveBeenCalled();
     expect(JSON.parse(localStorage.getItem("noxxie.discordPresence")!)).toEqual({ showCall: false });
     setShowCallOnDiscord(true);
-    await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("discord_presence", { clientId: "123", presence: room }));
+    await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("discord_presence", { clientId: "123", presence: shown }));
 
     resetDiscordPresence();
     tauri.invoke.mockClear();
@@ -66,5 +69,15 @@ describe("Discord Rich Presence", () => {
     expect(first.presence.startedAt).toBeGreaterThan(0);
     unmount();
     await waitFor(() => expect(tauri.invoke).toHaveBeenLastCalledWith("discord_presence", { clientId: "123", presence: null }));
+  });
+
+  it("sends the activity again when the app language changes", async () => {
+    vi.spyOn(api, "discord").mockResolvedValue(status);
+    renderHook(() => useDiscordCallPresence({ channelId: "c1", channel: "Sala", server: "Amigos" }));
+    await waitFor(() => expect(tauri.invoke).toHaveBeenCalledTimes(1));
+    act(() => setLanguagePreference("en"));
+    await waitFor(() => expect(tauri.invoke).toHaveBeenLastCalledWith("discord_presence", {
+      clientId: "123", presence: expect.objectContaining({ channel: "Sala", details: "In a voice channel" }),
+    }));
   });
 });
