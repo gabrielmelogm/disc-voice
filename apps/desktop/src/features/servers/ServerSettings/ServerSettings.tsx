@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, ImagePlus, Import, Plus, Search, Trash2, X } from "lucide-react";
-import type { Ban, Role, Server, ServerMember } from "@noxxie/shared";
+import { ArrowDown, ArrowUp, Check, Copy, ImagePlus, Import, Plus, Search, Trash2, X } from "lucide-react";
+import type { Ban, InviteLifetime, Role, Server, ServerInvite, ServerMember } from "@noxxie/shared";
 import { api, message, type RoleChanges } from "@/lib/api";
 import { fileProblem, isImage, uploadFile } from "@/lib/files";
+import { DEFAULT_INVITE_LIFETIME, expiresIn, INVITE_LIFETIMES, INVITE_MAX_USES, inviteActive, usesLabel } from "@/lib/invites";
 import {
   can, canChange, colorHex, hasBit, outranksRole, parseColor, PERMISSION_OPTIONS, ROLE_COLORS, toggleBit, type Access,
 } from "@/lib/roles";
@@ -11,20 +12,21 @@ import { RoleChip, useServerRoles } from "@/features/servers/ServerRoles";
 import { Avatar, Switch } from "@/shared/ui";
 import styles from "./ServerSettings.module.css";
 
-export type ServerSettingsPage = "overview" | "roles" | "bans";
+export type ServerSettingsPage = "overview" | "roles" | "invites" | "bans";
 
 /** Which settings pages the user can open; none means no settings at all. */
 export function settingsPages(access: Access): ServerSettingsPage[] {
   return [
     ...(access.owner || can(access, "manageServer") ? ["overview" as const] : []),
     ...(can(access, "manageRoles") ? ["roles" as const] : []),
+    ...(can(access, "createInvite") ? ["invites" as const] : []),
     ...(can(access, "banMembers") ? ["bans" as const] : []),
   ];
 }
 
-const PAGE_LABELS: Record<ServerSettingsPage, string> = { overview: "Visão geral", roles: "Cargos", bans: "Banimentos" };
+const PAGE_LABELS: Record<ServerSettingsPage, string> = { overview: "Visão geral", roles: "Cargos", invites: "Convites", bans: "Banimentos" };
 
-/** Server settings: name and description, roles and their permissions, bans. */
+/** Server settings: name and description, roles and their permissions, invites, bans. */
 export function ServerSettings({ server, members, onClose, onDiscord }: {
   server: Server;
   members: ServerMember[];
@@ -58,6 +60,7 @@ export function ServerSettings({ server, members, onClose, onDiscord }: {
       <div className={styles.settingsBody}>
         {shown === "overview" && <Overview server={server} access={self} onDiscord={onDiscord} />}
         {shown === "roles" && <Roles server={server} members={members} access={self} />}
+        {shown === "invites" && <Invites server={server} access={self} />}
         {shown === "bans" && <Bans server={server} />}
       </div>
     </div>
@@ -344,6 +347,87 @@ function RoleEditor({ server, role, members, access, onDeleted }: {
       <button type="button" className="button primary" disabled={busy || !changed || (!role.everyone && !name.trim())} onClick={() => void save()}>{busy ? "Salvando…" : "Salvar alterações"}</button>
     </div>}
   </section>;
+}
+
+/** The invites the user may revoke: all of them with Gerenciar servidor, otherwise their own. */
+function Invites({ server, access }: { server: Server; access: Access }) {
+  const [invites, setInvites] = useState<ServerInvite[] | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [lifetime, setLifetime] = useState<InviteLifetime>(DEFAULT_INVITE_LIFETIME);
+  const [maxUses, setMaxUses] = useState<number | null>(null);
+  const all = can(access, "manageServer");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void api.invites(server.id, controller.signal)
+      .then(result => { if (!controller.signal.aborted) setInvites(result); })
+      .catch(cause => { if (!controller.signal.aborted) setError(message(cause)); });
+    return () => controller.abort();
+  }, [server.id]);
+
+  // Keeps the time left current and drops invites as they expire.
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  async function create() {
+    setBusy("new");
+    setError("");
+    try { const invite = await api.createInvite(server.id, { expiresIn: lifetime, maxUses }); setInvites(current => [invite, ...(current ?? [])]); setNow(Date.now()); }
+    catch (cause) { setError(message(cause)); }
+    finally { setBusy(null); }
+  }
+
+  async function copy(invite: ServerInvite) {
+    try { await navigator.clipboard.writeText(invite.url); setCopied(invite.code); setError(""); }
+    catch { setError("Não foi possível copiar automaticamente. Selecione e copie o link."); }
+  }
+
+  async function revoke(invite: ServerInvite) {
+    setBusy(invite.code);
+    setError("");
+    try { await api.revokeInvite(server.id, invite.code); setInvites(current => current?.filter(i => i.code !== invite.code) ?? null); }
+    catch (cause) { setError(message(cause)); }
+    finally { setBusy(null); }
+  }
+
+  const shown = invites?.filter(invite => inviteActive(invite.expiresAt, now));
+  return <div className={styles.settingsSection}>
+    <div className={styles.invitesHeading}>
+      <p className="muted">{all ? "Todos os convites que ainda funcionam neste servidor." : "Os convites que você criou e que ainda funcionam."}</p>
+      <div className={styles.invitesCreate}>
+        <label className="sr-only" htmlFor="invite-lifetime">Validade do novo convite</label>
+        <select id="invite-lifetime" value={lifetime} onChange={event => setLifetime(event.target.value as InviteLifetime)}>
+          {INVITE_LIFETIMES.map(option => <option key={option.id} value={option.id}>{option.id === "never" ? "Nunca expira" : `Expira em ${option.label}`}</option>)}
+        </select>
+        <label className="sr-only" htmlFor="invite-max-uses">Limite de usos do novo convite</label>
+        <select id="invite-max-uses" value={maxUses ?? ""} onChange={event => setMaxUses(event.target.value ? Number(event.target.value) : null)}>
+          {INVITE_MAX_USES.map(option => <option key={option.label} value={option.value ?? ""}>{option.label}</option>)}
+        </select>
+        <button type="button" className="button primary small" disabled={busy === "new"} onClick={() => void create()}><Plus size={16} />{busy === "new" ? "Criando…" : "Criar convite"}</button>
+      </div>
+    </div>
+    {error && <p className="inline-error" role="alert">{error}</p>}
+    {!invites && !error && <p className="muted" role="status">Carregando convites…</p>}
+    {shown && !shown.length && <p className="muted">Nenhum convite ativo. Crie um para chamar alguém.</p>}
+    {!!shown?.length && <ul className={`people-list ${styles.invitesList}`} aria-label="Convites ativos">
+      {shown.map(invite => {
+        const author = invite.author?.name ?? "Conta excluída";
+        return <li key={invite.code}>
+          <Avatar name={author} src={invite.author?.avatar} still={invite.author?.avatarStill} size="sm" />
+          <div><strong>{author}</strong><small>{expiresIn(invite.expiresAt, now)} · {usesLabel(invite.uses, invite.maxUses)}</small></div>
+          <button type="button" className="icon-button small" aria-label={copied === invite.code ? "Link copiado" : `Copiar link do convite de ${author}`} title={invite.url} onClick={() => void copy(invite)}>
+            {copied === invite.code ? <Check size={16} /> : <Copy size={16} />}</button>
+          <button type="button" className="button danger-soft small" disabled={busy === invite.code} onClick={() => void revoke(invite)}>
+            {busy === invite.code ? "Revogando…" : "Revogar"}</button>
+        </li>;
+      })}
+    </ul>}
+  </div>;
 }
 
 function Bans({ server }: { server: Server }) {

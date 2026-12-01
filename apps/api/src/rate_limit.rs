@@ -59,11 +59,15 @@ pub fn rule(method: &Method, path: &str) -> Option<Rule> {
             | "/dms"
             | "/servers"
             | "/servers/{id}/channels"
+            | "/servers/{id}/invites"
             | "/invites/{code}/join"
             | "/discord/link",
         ) => per(10, 60),
         // Each one calls Discord, and an import creates a server and copies
         // its history.
+        // Makes an invite when the user has none that still works.
+        ("GET", "/servers/{id}/invite") => per(30, 60),
+        ("DELETE", "/servers/{id}/invites/{code}") => per(20, 60),
         ("GET", "/discord/guilds") => per(10, 60),
         ("POST", "/discord/guilds/{guild}/import" | "/servers/{id}/discord/imports") => per(3, 60),
         (
@@ -324,6 +328,9 @@ mod tests {
             (Method::GET, "/api/discord/callback"),
             (Method::GET, "/api/voice/config"),
             (Method::GET, "/api/invites/{code}"),
+            (Method::GET, "/api/servers/{id}/invite"),
+            (Method::POST, "/api/servers/{id}/invites"),
+            (Method::DELETE, "/api/servers/{id}/invites/{code}"),
             (Method::PATCH, "/api/me"),
             (Method::POST, "/api/servers/{id}/roles"),
             (Method::PUT, "/api/servers/{id}/bans/{user}"),

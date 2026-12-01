@@ -1,10 +1,11 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Server, ServerMember } from "@noxxie/shared";
 import { api } from "@/lib/api";
 import * as files from "@/lib/files";
-import { ServerSettings } from "./ServerSettings";
+import { expiresIn, usesLabel } from "@/lib/invites";
+import { ServerSettings, settingsPages } from "./ServerSettings";
 import { ServerRolesProvider } from "@/features/servers/ServerRoles";
 import { everyone, role, serverRoles } from "@/test/serverRoles";
 
@@ -91,8 +92,77 @@ describe("server icon", () => {
 
   it("is not shown to who can't manage the server", () => {
     vi.spyOn(api, "bans").mockResolvedValue([]);
+    vi.spyOn(api, "invites").mockResolvedValue([]);
     open("bia");
     expect(screen.queryByLabelText("Arquivo do ícone")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Excluir servidor" })).not.toBeInTheDocument();
+  });
+});
+
+describe("invites", () => {
+  const day = 24 * 60 * 60 * 1000;
+  const invite = (code: string, author: ReturnType<typeof person>, daysLeft: number | null, maxUses: number | null = null, uses = 0) => ({
+    code, url: `https://app.noxxie.io/?invite=${code}`, createdAt: "2026-11-30T10:00:00Z",
+    expiresAt: daysLeft === null ? null : new Date(Date.now() + daysLeft * day + 60 * 60 * 1000).toISOString(), maxUses, uses, author,
+  });
+
+  it("counts uses", () => {
+    expect(usesLabel(0, null)).toBe("0 usos");
+    expect(usesLabel(1, null)).toBe("1 uso");
+    expect(usesLabel(3, 10)).toBe("3 de 10 usos");
+    expect(usesLabel(0, 1)).toBe("0 de 1 uso");
+  });
+
+  it("tells how long until an invite expires", () => {
+    const now = Date.parse("2026-11-30T10:00:00Z");
+    expect(expiresIn("2026-12-30T10:00:00Z", now)).toBe("expira em 30 dias");
+    expect(expiresIn("2026-11-30T15:30:00Z", now)).toBe("expira em 5 horas");
+    expect(expiresIn("2026-11-30T10:00:30Z", now)).toBe("expira em 1 minuto");
+    expect(expiresIn("2026-11-30T09:00:00Z", now)).toBe("expirado");
+    expect(expiresIn(null, now)).toBe("nunca expira");
+  });
+
+  it("is a page for whoever can create invites", () => {
+    expect(settingsPages({ owner: false, permissions: 8, top: 0 })).toEqual(["invites"]);
+    expect(settingsPages({ owner: false, permissions: 0, top: 0 })).toEqual([]);
+  });
+
+  it("lists, copies, creates and revokes invites", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    vi.spyOn(api, "invites").mockResolvedValue([invite("aaa", bia, 12, 10, 3)]);
+    const create = vi.spyOn(api, "createInvite").mockResolvedValue(invite("bbb", ana, null));
+    const revoke = vi.spyOn(api, "revokeInvite").mockResolvedValue();
+    open("ana");
+    await user.click(screen.getByRole("tab", { name: "Convites" }));
+    const list = await screen.findByRole("list", { name: "Convites ativos" });
+    expect(within(list).getByRole("listitem")).toHaveTextContent("Bia Souzaexpira em 12 dias · 3 de 10 usos");
+    expect(list).not.toHaveTextContent("aaa");
+
+    await user.click(screen.getByRole("button", { name: "Copiar link do convite de Bia Souza" }));
+    expect(writeText).toHaveBeenCalledWith("https://app.noxxie.io/?invite=aaa");
+    expect(screen.getByRole("button", { name: "Link copiado" })).toBeVisible();
+
+    expect(screen.getByLabelText("Validade do novo convite")).toHaveValue("30d");
+    expect(screen.getByLabelText("Limite de usos do novo convite")).toHaveValue("");
+    await user.selectOptions(screen.getByLabelText("Validade do novo convite"), "never");
+    await user.click(screen.getByRole("button", { name: "Criar convite" }));
+    expect(create).toHaveBeenCalledWith("server", { expiresIn: "never", maxUses: null });
+    expect(await screen.findByText("nunca expira · 0 usos")).toBeVisible();
+    expect(screen.getByText("Ana Lima")).toBeVisible();
+
+    await user.click(screen.getAllByRole("button", { name: "Revogar" })[1]);
+    expect(revoke).toHaveBeenCalledWith("server", "aaa");
+    await waitFor(() => expect(screen.queryByText("Bia Souza")).not.toBeInTheDocument());
+    expect(screen.getByText("Ana Lima")).toBeVisible();
+  });
+
+  it("shows members only their own invites", async () => {
+    vi.spyOn(api, "bans").mockResolvedValue([]);
+    vi.spyOn(api, "invites").mockResolvedValue([invite("ccc", bia, 3)]);
+    open("bia");
+    expect(screen.getByRole("tab", { name: "Convites" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByText("Os convites que você criou e que ainda funcionam.", { exact: false })).toBeVisible();
+    expect(screen.getByRole("list", { name: "Convites ativos" })).toHaveTextContent("Bia Souzaexpira em 3 dias · 0 usos");
   });
 });

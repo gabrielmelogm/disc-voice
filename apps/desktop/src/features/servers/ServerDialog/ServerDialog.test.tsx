@@ -43,7 +43,7 @@ describe("creating a server", () => {
       { id: "800", name: "Outro Servidor", icon: null, botInstalled: false, importedServerId: null },
     ]);
     const start = vi.spyOn(api, "importDiscordGuild").mockResolvedValue({
-      server: { code: "c", url: "u", server }, installUrl: "https://discord.com/oauth2/authorize?guild_id=800", channels: 0, warning: null,
+      server: { code: "c", url: "u", expiresAt: "2026-12-30T10:00:00Z", maxUses: null, uses: 0, server }, installUrl: "https://discord.com/oauth2/authorize?guild_id=800", channels: 0, warning: null,
     });
     const popup = vi.spyOn(window, "open").mockReturnValue(null);
     const { onServer, live } = open();
@@ -105,7 +105,7 @@ describe("inviting friends", () => {
     const other = { id: "friend-2", name: "Bruno", email: "bruno@example.com" };
     const member = { id: "member-1", name: "Ana Maria", email: "maria@example.com" };
     const link = "https://noxxie.io/?invite=123e4567-e89b-12d3-a456-426614174000";
-    const getInvite = vi.spyOn(api, "invite").mockResolvedValue({ code: "123e4567-e89b-12d3-a456-426614174000", url: link, server });
+    const getInvite = vi.spyOn(api, "invite").mockResolvedValue({ code: "123e4567-e89b-12d3-a456-426614174000", url: link, expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(), maxUses: null, uses: 0, server });
     const onInviteFriend = vi.fn().mockResolvedValue(undefined);
     render(<ServerDialog mode={{ kind: "invite", server }} friends={[first, other, member].map(person => ({ user: person, status: "online" as const, since: "2026-11-30T00:00:00Z" }))}
       memberIds={[member.id]} onInviteFriend={onInviteFriend} onClose={() => {}} onServer={() => {}} onChannel={() => {}} />);
@@ -117,5 +117,20 @@ describe("inviting friends", () => {
     await waitFor(() => expect(onInviteFriend).toHaveBeenCalledWith(first, link));
     expect(getInvite).toHaveBeenCalledWith(server.id);
     expect(screen.getByRole("button", { name: "Enviado" })).toBeDisabled();
+  });
+
+  it("creates a link with the chosen validity", async () => {
+    const user = userEvent.setup();
+    const link = "https://noxxie.io/?invite=abc";
+    const create = vi.spyOn(api, "createInvite").mockResolvedValue({ code: "abc", url: link, createdAt: "2026-11-30T10:00:00Z", expiresAt: null, maxUses: 5, uses: 0, author: null });
+    render(<ServerDialog mode={{ kind: "invite", server }} friends={[]} memberIds={[]} onClose={() => {}} onServer={() => {}} onChannel={() => {}} />);
+    expect(screen.getByLabelText("Expira em")).toHaveValue("30d");
+    expect(screen.getByLabelText("Limite de usos")).toHaveValue("");
+    await user.selectOptions(screen.getByLabelText("Expira em"), "7d");
+    await user.selectOptions(screen.getByLabelText("Limite de usos"), "5 usos");
+    await user.click(screen.getByRole("button", { name: "Criar link de convite" }));
+    expect(create).toHaveBeenCalledWith(server.id, { expiresIn: "7d", maxUses: 5 });
+    expect(await screen.findByLabelText("Seu link de convite")).toHaveValue(link);
+    expect(screen.getByText(/O link nunca expira e vale para 5 pessoas\./)).toBeVisible();
   });
 });

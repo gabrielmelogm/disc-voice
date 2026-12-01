@@ -17,7 +17,7 @@ afterEach(() => { vi.restoreAllMocks(); sessionToken.clear(); });
 const code = "123e4567-e89b-12d3-a456-426614174000";
 const url = `${window.location.origin}/?invite=${code}`;
 const server = { id: "server-1", name: "Clube do Livro", ownerId: "owner" };
-const invite = { code, url, server };
+const invite = { code, url, expiresAt: "2026-12-30T10:00:00Z", maxUses: null, uses: 0, server };
 
 describe("message text", () => {
   it("finds links without the punctuation around them", () => {
@@ -140,6 +140,13 @@ describe("invite cards", () => {
   it("shows invalid invites without an action", async () => {
     vi.spyOn(api, "previewInvite").mockRejectedValue(new ApiError("Convite não encontrado.", 404));
     render(<InviteCard code={code} servers={[]} onJoined={vi.fn()} />);
+    expect(await screen.findByText("Convite inválido")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Entrar" })).not.toBeInTheDocument();
+  });
+
+  it("shows expired invites as invalid", async () => {
+    vi.spyOn(api, "previewInvite").mockRejectedValue(new ApiError("Convite expirado. Peça um novo para quem enviou.", 410));
+    render(<InviteCard code="123e4567-e89b-12d3-a456-4266141740ff" servers={[]} onJoined={vi.fn()} />);
     expect(await screen.findByText("Convite inválido")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Entrar" })).not.toBeInTheDocument();
   });

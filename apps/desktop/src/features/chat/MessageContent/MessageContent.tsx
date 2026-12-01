@@ -259,7 +259,7 @@ export function InviteCard({ code, servers, onJoined }: { code: string; servers:
     void cachedInvite(code).then(result => { if (active) setInvite(result); })
       .catch(cause => {
         if (!active) return;
-        if (cause instanceof ApiError && cause.status === 404) setInvalid(true);
+        if (cause instanceof ApiError && [404, 410].includes(cause.status)) setInvalid(true);
         else setPreviewError(message(cause));
       });
     return () => { active = false; };
@@ -291,7 +291,7 @@ export function InviteCard({ code, servers, onJoined }: { code: string; servers:
       {member && <small className={styles.inviteMember}>✓ Você já faz parte desse servidor</small>}
       {joinError && <p className={styles.inviteError} role="alert"><Ban size={14} />{joinError}</p>}
     </>}
-    {invalid && <div className={styles.inviteInvalid}><Link2Off size={24} /><span><strong>Convite inválido</strong><small>Esse convite expirou ou não existe mais. Peça um novo para quem enviou.</small></span></div>}
+    {invalid && <div className={styles.inviteInvalid}><Link2Off size={24} /><span><strong>Convite inválido</strong><small>Esse convite expirou, atingiu o limite de usos ou não existe mais. Peça um novo para quem enviou.</small></span></div>}
     {previewError && <p className={styles.inviteError} role="alert">{previewError} <button type="button" className="link-button" onClick={() => { setPreviewError(""); setRetry(n => n + 1); }}>Tentar novamente</button></p>}
   </div>;
 }

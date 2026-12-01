@@ -17,6 +17,9 @@
 .server-danger { display: flex; flex-direction: column; gap: 10px; margin-top: 24px; padding: 16px; border-radius: var(--radius-lg); background: var(--danger-soft); }
 .server-danger h3 { color: var(--danger-text); }
 .server-danger > :global(.button) { align-self: flex-start; }
+.invites-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.invites-list li > div { flex: 1; }
+.invites-create { display: flex; flex: none; align-items: center; gap: 8px; }
 .roles-settings { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 20px; }
 .roles-list { display: flex; flex-direction: column; gap: 8px; }
 .roles-list ul { display: flex; flex-direction: column; gap: 2px; }

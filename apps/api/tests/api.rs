@@ -5720,3 +5720,419 @@ async fn moderation_bans_and_server_deletion() {
         }
     }
 }
+
+#[tokio::test]
+#[ignore = "Requires TEST_DATABASE_URL pointing to a PostgreSQL test database"]
+async fn managing_invites() {
+    let db = Database::connect(std::env::var("TEST_DATABASE_URL").expect("Set TEST_DATABASE_URL"))
+        .await
+        .unwrap();
+    Migrator::up(&db, None).await.unwrap();
+    let app = router(
+        AppState::new(
+            db.clone(),
+            "https://noxxie.example".into(),
+            fake_google().await,
+        ),
+        vec![],
+    );
+    let (ana, ana_id) = register(&app, "Ana").await;
+    let (bia, bia_id) = register(&app, "Bia").await;
+    let (caio, caio_id) = register(&app, "Caio").await;
+    let (dani, dani_id) = register(&app, "Dani").await;
+    let (eva, eva_id) = register(&app, "Eva").await;
+    let created = call(
+        &app,
+        "POST",
+        "/servers",
+        Some(&ana),
+        Some(json!({ "name": "Convites" })),
+    )
+    .await
+    .1;
+    let server_id = created["server"]["id"].as_str().unwrap().to_owned();
+    let first = created["code"].as_str().unwrap().to_owned();
+    // A new invite works for 30 days.
+    let expires: chrono::DateTime<chrono::Utc> =
+        created["expiresAt"].as_str().unwrap().parse().unwrap();
+    let days = (expires - chrono::Utc::now()).num_hours();
+    assert!((29 * 24..=30 * 24).contains(&days), "{days}");
+    for token in [&bia, &caio] {
+        let joined = call(
+            &app,
+            "POST",
+            &format!("/invites/{first}/join"),
+            Some(token),
+            None,
+        )
+        .await;
+        assert_eq!(joined.0, StatusCode::OK, "{}", joined.1);
+    }
+    let server_path = format!("/servers/{server_id}");
+    let invites_path = format!("{server_path}/invites");
+
+    // @everyone may create invites; each one has its author.
+    let (status, mine) = call(&app, "POST", &invites_path, Some(&bia), None).await;
+    assert_eq!(status, StatusCode::CREATED, "{mine}");
+    assert_eq!(mine["author"]["id"], bia_id);
+    let bia_code = mine["code"].as_str().unwrap().to_owned();
+    assert_ne!(bia_code, first);
+    assert_eq!(
+        mine["url"],
+        format!("https://noxxie.example/?invite={bia_code}")
+    );
+    // Sharing reuses her own invite instead of making another.
+    let shared = call(
+        &app,
+        "GET",
+        &format!("{server_path}/invite"),
+        Some(&bia),
+        None,
+    )
+    .await
+    .1;
+    assert_eq!(shared["code"], bia_code);
+    let caio_code = call(&app, "POST", &invites_path, Some(&caio), None).await.1["code"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // Members see their own invites; Gerenciar servidor sees all of them.
+    let codes = |list: &Value| -> Vec<String> {
+        list.as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["code"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let (status, list) = call(&app, "GET", &invites_path, Some(&bia), None).await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    assert_eq!(codes(&list), vec![bia_code.clone()]);
+    let list = call(&app, "GET", &invites_path, Some(&ana), None).await.1;
+    assert_eq!(
+        codes(&list),
+        vec![caio_code.clone(), bia_code.clone(), first.clone()]
+    );
+    assert_eq!(list[2]["author"]["id"], ana_id);
+    assert!(list[0]["author"].get("email").is_none());
+
+    // Only the author or Gerenciar servidor revokes, and only through the
+    // invite's own server.
+    let caio_revokes = format!("{invites_path}/{bia_code}");
+    let (status, body) = call(&app, "DELETE", &caio_revokes, Some(&caio), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert!(body["error"].as_str().is_some());
+    assert_eq!(
+        call(
+            &app,
+            "DELETE",
+            &format!("{invites_path}/{}", Uuid::new_v4()),
+            Some(&ana),
+            None
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    let other = call(
+        &app,
+        "POST",
+        "/servers",
+        Some(&dani),
+        Some(json!({ "name": "Outro" })),
+    )
+    .await
+    .1;
+    let other_id = other["server"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        call(
+            &app,
+            "DELETE",
+            &format!("/servers/{other_id}/invites/{bia_code}"),
+            Some(&dani),
+            None
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(&app, "DELETE", &caio_revokes, Some(&dani), None)
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        call(
+            &app,
+            "GET",
+            &format!("/invites/{bia_code}"),
+            Some(&dani),
+            None
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+
+    // Without Criar convite, members can't create, list or share invites,
+    // but can still revoke their own.
+    call(
+        &app,
+        "PATCH",
+        &format!("{server_path}/roles/{server_id}"),
+        Some(&ana),
+        Some(json!({ "permissions": 0 })),
+    )
+    .await;
+    for (method, path) in [
+        ("POST", invites_path.clone()),
+        ("GET", invites_path.clone()),
+        ("GET", format!("{server_path}/invite")),
+    ] {
+        let (status, body) = call(&app, method, &path, Some(&caio), None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{method} {path}: {body}");
+    }
+    assert_eq!(
+        call(&app, "DELETE", &caio_revokes, Some(&bia), None)
+            .await
+            .0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        call(
+            &app,
+            "GET",
+            &format!("/invites/{bia_code}"),
+            Some(&dani),
+            None
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(
+            &app,
+            "DELETE",
+            &format!("{invites_path}/{caio_code}"),
+            Some(&ana),
+            None
+        )
+        .await
+        .0,
+        StatusCode::NO_CONTENT
+    );
+
+    // An expired invite neither previews nor lets anyone in, and leaves the list.
+    db.execute(Statement::from_sql_and_values(
+        DbBackend::Postgres,
+        "UPDATE invites SET expires_at = now() - interval '1 minute' WHERE code = $1",
+        [Uuid::parse_str(&first).unwrap().into()],
+    ))
+    .await
+    .unwrap();
+    let (status, body) = call(&app, "GET", &format!("/invites/{first}"), Some(&dani), None).await;
+    assert_eq!(status, StatusCode::GONE, "{body}");
+    assert!(body["error"].as_str().unwrap().contains("expirado"));
+    let (status, body) = call(
+        &app,
+        "POST",
+        &format!("/invites/{first}/join"),
+        Some(&dani),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::GONE, "{body}");
+    assert!(call(&app, "GET", &invites_path, Some(&ana), None)
+        .await
+        .1
+        .as_array()
+        .unwrap()
+        .is_empty());
+
+    // The author picks how long an invite works, or that it never expires.
+    let (status, forever) = call(
+        &app,
+        "POST",
+        &invites_path,
+        Some(&ana),
+        Some(json!({ "expiresIn": "never" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{forever}");
+    assert!(forever["expiresAt"].is_null());
+    let forever_code = forever["code"].as_str().unwrap().to_owned();
+    let preview = call(
+        &app,
+        "GET",
+        &format!("/invites/{forever_code}"),
+        Some(&dani),
+        None,
+    )
+    .await;
+    assert_eq!(preview.0, StatusCode::OK, "{}", preview.1);
+    assert!(preview.1["expiresAt"].is_null());
+    let hour = call(
+        &app,
+        "POST",
+        &invites_path,
+        Some(&ana),
+        Some(json!({ "expiresIn": "1h" })),
+    )
+    .await
+    .1;
+    let expires: chrono::DateTime<chrono::Utc> =
+        hour["expiresAt"].as_str().unwrap().parse().unwrap();
+    let minutes = (expires - chrono::Utc::now()).num_minutes();
+    assert!((58..=60).contains(&minutes), "{minutes}");
+    let (status, body) = call(
+        &app,
+        "POST",
+        &invites_path,
+        Some(&ana),
+        Some(json!({ "expiresIn": "2y" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(
+        codes(&call(&app, "GET", &invites_path, Some(&ana), None).await.1),
+        vec![
+            hour["code"].as_str().unwrap().to_owned(),
+            forever_code.clone()
+        ]
+    );
+    for code in [hour["code"].as_str().unwrap(), forever_code.as_str()] {
+        assert_eq!(
+            call(
+                &app,
+                "DELETE",
+                &format!("{invites_path}/{code}"),
+                Some(&ana),
+                None
+            )
+            .await
+            .0,
+            StatusCode::NO_CONTENT
+        );
+    }
+
+    // An invite with a use limit lets in that many new people; members who
+    // open it again don't spend a use.
+    let (status, single) = call(
+        &app,
+        "POST",
+        &invites_path,
+        Some(&ana),
+        Some(json!({ "expiresIn": "7d", "maxUses": 1 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{single}");
+    assert_eq!(
+        (&single["maxUses"], &single["uses"]),
+        (&json!(1), &json!(0))
+    );
+    let single_code = single["code"].as_str().unwrap().to_owned();
+    let join_single = format!("/invites/{single_code}/join");
+    assert_eq!(
+        call(&app, "POST", &join_single, Some(&bia), None).await.0,
+        StatusCode::OK
+    );
+    let listed = call(&app, "GET", &invites_path, Some(&ana), None).await.1;
+    assert_eq!(listed[0]["code"], single_code);
+    assert_eq!(listed[0]["uses"], 0);
+    let joined = call(&app, "POST", &join_single, Some(&eva), None).await;
+    assert_eq!(joined.0, StatusCode::OK, "{}", joined.1);
+    // Used up: it neither previews nor lets anyone else in, and leaves the list.
+    let (status, body) = call(
+        &app,
+        "GET",
+        &format!("/invites/{single_code}"),
+        Some(&dani),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::GONE, "{body}");
+    assert!(body["error"].as_str().unwrap().contains("limite de usos"));
+    assert_eq!(
+        call(&app, "POST", &join_single, Some(&dani), None).await.0,
+        StatusCode::GONE
+    );
+    assert!(
+        !codes(&call(&app, "GET", &invites_path, Some(&ana), None).await.1).contains(&single_code)
+    );
+    for max_uses in [0, 101] {
+        let (status, body) = call(
+            &app,
+            "POST",
+            &invites_path,
+            Some(&ana),
+            Some(json!({ "maxUses": max_uses })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    }
+
+    // A server has a limited number of working invites.
+    db.execute(Statement::from_sql_and_values(
+        DbBackend::Postgres,
+        "INSERT INTO invites (code, server_id, created_by, created_at, expires_at) \
+         SELECT gen_random_uuid(), $1, $2, now(), now() + interval '1 day' \
+         FROM generate_series(1, 100)",
+        [
+            Uuid::parse_str(&server_id).unwrap().into(),
+            Uuid::parse_str(&ana_id).unwrap().into(),
+        ],
+    ))
+    .await
+    .unwrap();
+    let (status, body) = call(&app, "POST", &invites_path, Some(&ana), None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    // Sharing still gives a working link.
+    call(
+        &app,
+        "PATCH",
+        &format!("{server_path}/roles/{server_id}"),
+        Some(&ana),
+        Some(json!({ "permissions": 8 })),
+    )
+    .await;
+    let (status, shared) = call(
+        &app,
+        "GET",
+        &format!("{server_path}/invite"),
+        Some(&caio),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{shared}");
+    let joined = call(
+        &app,
+        "POST",
+        &format!("/invites/{}/join", shared["code"].as_str().unwrap()),
+        Some(&dani),
+        None,
+    )
+    .await;
+    assert_eq!(joined.0, StatusCode::OK, "{}", joined.1);
+
+    for (token, server) in [(&ana, &server_id), (&dani, &other_id)] {
+        call(
+            &app,
+            "DELETE",
+            &format!("/servers/{server}"),
+            Some(token),
+            None,
+        )
+        .await;
+    }
+    for id in [ana_id, bia_id, caio_id, dani_id, eva_id] {
+        db.execute(Statement::from_sql_and_values(
+            DbBackend::Postgres,
+            "DELETE FROM users WHERE id = $1",
+            [Uuid::parse_str(&id).unwrap().into()],
+        ))
+        .await
+        .unwrap();
+    }
+}
