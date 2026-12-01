@@ -755,12 +755,13 @@ describe("VoiceChannel participant menu", () => {
     fireEvent.contextMenu(tile("Bia"));
     const menu = screen.getByRole("menu", { name: "Ações de Bia" });
     const slider = within(menu).getByRole("slider");
-    expect(slider).toHaveAttribute("max", "200");
-    expect(slider).toHaveValue("150");
+    expect(slider).toHaveAttribute("aria-valuemax", "200");
+    expect(slider).toHaveAttribute("aria-valuenow", "150");
     expect(within(menu).getByText("150%")).toBeVisible();
-    fireEvent.change(slider, { target: { value: "80" } });
-    expect(controls.setVoiceVolume).toHaveBeenCalledWith("user-2", 0.8);
-    expect(within(menu).getByText("80%")).toBeVisible();
+    // A step of 5%.
+    fireEvent.keyDown(slider, { key: "ArrowLeft" });
+    expect(controls.setVoiceVolume).toHaveBeenCalledWith("user-2", 1.45);
+    expect(within(menu).getByText("145%")).toBeVisible();
     // Without the permissions, no moderation.
     expect(within(menu).queryByRole("menuitem", { name: "Silenciar no servidor" })).not.toBeInTheDocument();
     expect(within(menu).queryByRole("menuitem", { name: "Desconectar da chamada" })).not.toBeInTheDocument();

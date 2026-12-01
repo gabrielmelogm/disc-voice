@@ -14,6 +14,7 @@ import type { Voice, VoiceState } from "@/lib/voice";
 import { requestDesktopPermission, useNotificationPrefs } from "@/lib/notifications";
 import { useTraySupported, useWindowPrefs } from "@/lib/tray";
 import { useShowCallOnDiscord } from "@/lib/discordPresence";
+import { useAnimations } from "@/lib/motion";
 import { lookForUpdates, UPDATE_CHANNELS, useAppVersion, useUpdateChannel, useUpdaterSupported, useUpdateState } from "@/lib/updater";
 import {
   addTheme, fetchTheme, MAX_THEME_BYTES, parseTheme, removeTheme, resolveTheme, THEME_EXAMPLE, THEME_TOKENS, ThemeError,
@@ -145,6 +146,7 @@ function Overview({ user, onUserChange, onEditProfile, onThemes }: { user: User;
   const [showEmail, setShowEmail] = useState(false);
   const [notifications, setNotifications] = useNotificationPrefs();
   const [windowPrefs, setWindowPrefs] = useWindowPrefs();
+  const [animations, setAnimations] = useAnimations();
   const traySupported = useTraySupported();
   return <>
     <section className={styles.accountCard}>
@@ -166,6 +168,9 @@ function Overview({ user, onUserChange, onEditProfile, onThemes }: { user: User;
       <RadioCards name="appearance" value={appearance} options={appearanceOptions.map(option => ({ value: option.value, label: t(option.label) }))} onChange={setAppearance} />
       {custom && <p className="field-help">{t.rich("importedThemeInUse", { name: custom.name, link: <button className="link-button" onClick={onThemes}>{t("seeThemes")}</button> })}</p>}
       <LanguageField onUserChange={onUserChange} />
+      <div className="switch-list">
+        <Switch id="animations" checked={animations} onChange={setAnimations} label={t("animations")} description={t("animationsHelp")} />
+      </div>
     </section>
 
     <section aria-labelledby="notifications-title">

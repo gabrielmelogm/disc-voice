@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "@/App";
 import { sessionToken } from "@/lib/api";
 import { CHANGELOG } from "@/lib/changelog";
+import { setAnimations } from "@/lib/motion";
 import { removeTheme, setAppearance, THEME_EXAMPLE, THEME_TOKENS, themeById } from "@/lib/theme";
 
 const tauri = vi.hoisted(() => ({ isTauri: vi.fn(() => false), invoke: vi.fn(async (..._args: unknown[]): Promise<unknown> => undefined) }));
@@ -42,6 +43,7 @@ beforeEach(() => {
     if (themeById(`theme:${stored.id}`)) removeTheme(stored.id);
   }
   setAppearance("system");
+  setAnimations(true);
   localStorage.clear();
   document.documentElement.removeAttribute("style");
   sessionToken.set("session-token");
@@ -78,6 +80,22 @@ describe("settings dialog", () => {
     expect(within(settings()).getByRole("heading", { name: "Voz e vídeo" })).toBeVisible();
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Configurações" })).not.toBeInTheDocument());
+  });
+});
+
+describe("animations", () => {
+  it("turns the app's animations off and on, and remembers the choice", async () => {
+    mockApi(() => undefined);
+    const user = await openSettings("Visão geral");
+    const toggle = within(settings()).getByRole("switch", { name: /^Animações/ });
+    expect(toggle).toBeChecked();
+    await user.click(toggle);
+    expect(toggle).not.toBeChecked();
+    expect(document.documentElement.dataset.motion).toBe("reduced");
+    expect(localStorage.getItem("noxxie.animations")).toBe("off");
+    await user.click(toggle);
+    expect(document.documentElement.dataset.motion).toBeUndefined();
+    expect(localStorage.getItem("noxxie.animations")).toBeNull();
   });
 });
 

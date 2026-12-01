@@ -38,6 +38,8 @@ export default {
   login: "Login",
   connected: "Connected",
   appearance: "Appearance",
+  animations: "Animations",
+  animationsHelp: "Interface motion, like the elastic sliders, sliding menus and GIFs that play on their own. Turn it off to make noxxie lighter.",
   appearanceLight: "Light",
   appearanceDark: "Dark",
   appearanceSystem: "Same as system",

@@ -1,0 +1,69 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
+import { describe, expect, it, vi } from "vitest";
+import { ElasticSlider } from "./ElasticSlider";
+
+describe("ElasticSlider", () => {
+  it("is a slider with its range, value and text", () => {
+    render(<ElasticSlider defaultValue={30} maxValue={200} ariaLabel="Volume" formatValue={value => `${value}%`} />);
+    const slider = screen.getByRole("slider", { name: "Volume" });
+    expect(slider).toHaveAttribute("aria-valuemin", "0");
+    expect(slider).toHaveAttribute("aria-valuemax", "200");
+    expect(slider).toHaveAttribute("aria-valuenow", "30");
+    expect(slider).toHaveAttribute("aria-valuetext", "30%");
+  });
+
+  it("moves by steps with the keys and stops at the ends", () => {
+    const change = vi.fn();
+    const end = vi.fn();
+    render(<ElasticSlider defaultValue={90} isStepped stepSize={5} ariaLabel="Volume" onChange={change} onChangeEnd={end} />);
+    const slider = screen.getByRole("slider", { name: "Volume" });
+    fireEvent.keyDown(slider, { key: "ArrowRight" });
+    expect(change).toHaveBeenLastCalledWith(95);
+    expect(end).toHaveBeenLastCalledWith(95);
+    fireEvent.keyDown(slider, { key: "PageUp" });
+    expect(change).toHaveBeenLastCalledWith(100);
+    // Already at the end: the track bounces, the value stays.
+    fireEvent.keyDown(slider, { key: "ArrowRight" });
+    expect(change).toHaveBeenCalledTimes(2);
+    fireEvent.keyDown(slider, { key: "Home" });
+    expect(change).toHaveBeenLastCalledWith(0);
+  });
+
+  it("leaves ↑ ↓ Home End to a menu around it", () => {
+    const change = vi.fn();
+    const outer = vi.fn();
+    render(<div onKeyDown={event => outer(event.key, event.defaultPrevented)}>
+      <ElasticSlider defaultValue={50} ariaLabel="Volume" containerKeys tabIndex={-1} onChange={change} />
+    </div>);
+    const slider = screen.getByRole("slider", { name: "Volume" });
+    expect(slider).toHaveAttribute("tabindex", "-1");
+    for (const key of ["ArrowDown", "ArrowUp", "Home", "End"]) fireEvent.keyDown(slider, { key });
+    expect(change).not.toHaveBeenCalled();
+    expect(outer.mock.calls.every(([, prevented]) => !prevented)).toBe(true);
+    fireEvent.keyDown(slider, { key: "ArrowLeft" });
+    expect(change).toHaveBeenLastCalledWith(49);
+  });
+
+  it("follows a controlled value", () => {
+    function Controlled() {
+      const [value, setValue] = useState(10);
+      return <><ElasticSlider value={value} ariaLabel="Volume" onChange={setValue} /><button onClick={() => setValue(70)}>set</button></>;
+    }
+    render(<Controlled />);
+    const slider = screen.getByRole("slider", { name: "Volume" });
+    fireEvent.keyDown(slider, { key: "ArrowUp" });
+    expect(slider).toHaveAttribute("aria-valuenow", "11");
+    fireEvent.click(screen.getByRole("button", { name: "set" }));
+    expect(slider).toHaveAttribute("aria-valuenow", "70");
+  });
+
+  it("does nothing while disabled", () => {
+    const change = vi.fn();
+    render(<ElasticSlider disabled ariaLabel="Volume" onChange={change} />);
+    const slider = screen.getByRole("slider", { name: "Volume" });
+    expect(slider).toHaveAttribute("aria-disabled", "true");
+    fireEvent.keyDown(slider, { key: "ArrowRight" });
+    expect(change).not.toHaveBeenCalled();
+  });
+});
