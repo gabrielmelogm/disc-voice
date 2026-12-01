@@ -346,7 +346,8 @@ function Tile({ participant, speaking, self, camera, feed, ping, reorder, localM
   const name = participant.user.name;
   const video = camera && feed;
   const menu = useUserMenu();
-  const classes = [styles.callTile, speaking && "is-speaking", video && styles.hasVideo, reorder.dragging && styles.isDragging, reorder.target && styles.dropTarget];
+  // Speaking while we silenced them: the ring blinks red instead of green.
+  const classes = [styles.callTile, speaking && "is-speaking", speaking && localMuted && "is-muted-speaking", video && styles.hasVideo, reorder.dragging && styles.isDragging, reorder.target && styles.dropTarget];
   return <li className={classes.filter(Boolean).join(" ")} tabIndex={0} onContextMenu={event => menu.open(event, participant.user, { actions })}
     aria-label={`${name}${self ? " (você)" : ""}. Arraste ou use Alt e as setas para mudar a posição.`}
     {...reorderProps(reorder, participant.user.id, event => event.target === event.currentTarget)}>
@@ -365,7 +366,7 @@ function Tile({ participant, speaking, self, camera, feed, ping, reorder, localM
       {localMuted && <VolumeOff size={14} aria-label="Silenciado para você"><title>Silenciado para você</title></VolumeOff>}
       <span><ProfileButton user={participant.user} />{self ? " (você)" : ""}</span>
     </span>
-    {speaking && <span className="sr-only">Falando</span>}
+    {speaking && <span className="sr-only">{localMuted ? "Falando, silenciado para você" : "Falando"}</span>}
     {menu.element}
   </li>;
 }

@@ -545,7 +545,7 @@ describe("VoiceChannel participant menu", () => {
   const moderation = { id: "mod", name: "Voz", color: null, position: 1, permissions: 512 | 1024, everyone: false };
   const everyoneRole = { id: "server", name: "@everyone", color: null, position: 0, permissions: 8, everyone: true };
 
-  function open(options: { moderator?: boolean; participants?: VoiceParticipant[]; volumes?: VoiceState["voiceVolumes"] } = {}) {
+  function open(options: { moderator?: boolean; participants?: VoiceParticipant[]; volumes?: VoiceState["voiceVolumes"]; speaking?: string[] } = {}) {
     const controls = { ...voice(), setVoiceVolume: vi.fn(), toggleVoiceMute: vi.fn() };
     const roles = serverRoles(user.id, [
       { user: owner, owner: true, roles: [] },
@@ -553,7 +553,7 @@ describe("VoiceChannel participant menu", () => {
       { user: bia, owner: false, roles: [] },
     ], [moderation, everyoneRole]);
     render(<ServerRolesProvider value={roles}>
-      <VoiceChannel channel={channel} voice={controls as unknown as Voice} state={state({ voiceVolumes: options.volumes ?? {} })}
+      <VoiceChannel channel={channel} voice={controls as unknown as Voice} state={state({ voiceVolumes: options.volumes ?? {}, speaking: options.speaking ?? [] })}
         participants={options.participants ?? [self, friend]} online {...chat()} self={user} rooms={[channel, stage]} />
     </ServerRolesProvider>);
     return controls;
@@ -588,6 +588,15 @@ describe("VoiceChannel participant menu", () => {
     expect(within(tile("Bia")).queryByLabelText("Microfone desligado")).not.toBeInTheDocument();
     // Our own volume settings never mark us.
     expect(within(tile("Amigo")).queryByLabelText("Silenciado para você")).not.toBeInTheDocument();
+  });
+
+  it("blinks the speaking ring red for whoever we silenced", () => {
+    open({ speaking: ["self", "friend"], volumes: { "user-2": { volume: 1, muted: true }, "user-1": { volume: 1, muted: true } } });
+    expect(tile("Bia")).toHaveClass("is-speaking", "is-muted-speaking");
+    expect(within(tile("Bia")).getByText("Falando, silenciado para você")).toBeInTheDocument();
+    // We never silence ourselves: our ring stays green.
+    expect(tile("Amigo")).toHaveClass("is-speaking");
+    expect(tile("Amigo")).not.toHaveClass("is-muted-speaking");
   });
 
   it("silences, moves and disconnects for whoever has the permissions", async () => {

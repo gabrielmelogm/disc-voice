@@ -69,11 +69,14 @@ describe("voice rooms", () => {
   it("says who is silenced by the moderation or for us in the room's list", async () => {
     const user = userEvent.setup();
     const silenced = { "voice-1": [person("user-3", "Ana", { muted: true, serverMuted: true }), person("user-4", "Bruno")] };
-    const state = { ...voiceState, voiceVolumes: { "user-4": { volume: 1, muted: true } } } as unknown as VoiceState;
+    const state = { ...voiceState, speaking: ["peer-user-3", "peer-user-4"], voiceVolumes: { "user-4": { volume: 1, muted: true } } } as unknown as VoiceState;
     sidebar({ channels: rooms, participants: silenced, voiceState: state });
+    // Speaking while silenced for us: only Bruno's ring blinks red.
+    expect(document.querySelectorAll(".avatar.is-speaking")).toHaveLength(2);
+    expect(document.querySelectorAll(".avatar.is-muted-speaking")).toHaveLength(1);
     await user.click(screen.getByRole("button", { name: "Mostrar quem está em sala" }));
-    expect(screen.getByRole("button", { name: "Ana, silenciado pela moderação. Abrir opções" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Bruno, silenciado para você. Abrir opções" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ana, falando, silenciado pela moderação. Abrir opções" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Bruno, falando, silenciado para você. Abrir opções" })).toBeInTheDocument();
   });
 
   it("keeps the live tag beside the name, or at the bottom in the user's own room", () => {

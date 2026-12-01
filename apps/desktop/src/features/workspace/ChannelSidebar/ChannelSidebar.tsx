@@ -130,7 +130,12 @@ export function ChannelSidebar({ server, channels, channelId, unread = {}, parti
             {!here && <button type="button" className={`button small full ${styles.roomJoin}`} aria-label={`Entrar em ${item.name}`} onClick={() => onJoin(item)}>Entrar na sala</button>}
           </> : <div className={styles.roomMeta}>
             {people.length > 0 && <span className="avatar-stack" aria-label={people.map(p => p.user.name).join(", ")}>
-              {people.slice(0, ROOM_FACES).map(p => <Avatar key={p.peerId} name={p.user.name} src={p.user.avatar} still={p.user.avatarStill} size="xs" speaking={voiceState.speaking.includes(p.peerId)} />)}
+              {people.slice(0, ROOM_FACES).map(p => {
+                const speaking = voiceState.speaking.includes(p.peerId);
+                // Speaking while we silenced them: the ring blinks red instead of green.
+                const blink = speaking && p.user.id !== selfId && !!voiceState.voiceVolumes[p.user.id]?.muted;
+                return <Avatar key={p.peerId} name={p.user.name} src={p.user.avatar} still={p.user.avatarStill} size="xs" speaking={speaking} className={blink ? "is-muted-speaking" : ""} />;
+              })}
               {people.length > ROOM_FACES && <span className={`avatar avatar-xs ${styles.moreFaces}`} aria-hidden="true">+{people.length - ROOM_FACES}</span>}
             </span>}
             <span className={styles.roomCount}>{people.length ? "" : "Ninguém por aqui"}</span>
@@ -160,7 +165,7 @@ function RoomPerson({ person, room, self, speaking, localMuted = false }: {
   return <li>
     <button type="button" className={styles.roomPerson} aria-haspopup="menu" aria-label={`${user.name}${self ? " (você)" : ""}${state ? `, ${state}` : ""}. Abrir opções`}
       onClick={open} onContextMenu={open}>
-      <Avatar name={user.name} src={user.avatar} still={user.avatarStill} size="sm" speaking={speaking} />
+      <Avatar name={user.name} src={user.avatar} still={user.avatarStill} size="sm" speaking={speaking} className={speaking && localMuted ? "is-muted-speaking" : ""} />
       <span className={styles.personName}>{user.name}{self && " (você)"}</span>
       {person.screen && <LiveTag />}
       {person.serverMuted
