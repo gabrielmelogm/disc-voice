@@ -245,91 +245,27 @@ impl Latest {
 }
 
 /// Receives one peer's screen or camera until its track ends.
+///
+/// The track outlives the video: a peer that stops sharing (or a screen we
+/// paused) just stops sending, and the track only ends with the call. So the
+/// decoder, its buffers and both threads are let go after [`IDLE`] without
+/// pictures, and started again when pictures come back.
 pub(crate) async fn receive(
     peer: String,
     source: VideoSource,
     track: Arc<dyn TrackRemote>,
     shared: Arc<Shared>,
 ) {
-    let owner = NEXT_OWNER.fetch_add(1, Ordering::Relaxed);
-    let slot = frames::slot(&peer, source);
-    let (units, decode) = mpsc::channel::<Bytes>();
-    let (wants_keyframe, mut keyframe_requests) = tokio::sync::mpsc::unbounded_channel::<()>();
-    let pictures = Arc::new(Latest::default());
-    let compressor = {
-        let (pictures, shared, slot) = (pictures.clone(), shared.clone(), slot.clone());
-        thread::Builder::new()
-            .name("disc-call-jpeg".into())
-            .spawn(move || {
-                while let Some(picture) = pictures.take() {
-                    if let Some(jpeg) = jpeg(&picture) {
-                        shared.frames.publish(&slot, owner, jpeg);
-                    }
-                }
-            })
+    let receiver = Receiver {
+        slot: frames::slot(&peer, source),
+        peer,
+        source,
+        owner: NEXT_OWNER.fetch_add(1, Ordering::Relaxed),
+        shared,
+        active: Arc::new(AtomicBool::new(false)),
     };
-    if compressor.is_err() {
-        return;
-    }
-    let decoder_pictures = pictures.clone();
-    let decoder_shared = shared.clone();
-    let decoder_peer = peer.clone();
-    // Decoding runs on its own thread so it never stalls the network tasks.
-    let decoder = thread::Builder::new()
-        .name("disc-call-decode".into())
-        .spawn(move || {
-            let shared = decoder_shared;
-            let Ok(mut decoder) = Decoder::new() else {
-                return;
-            };
-            let mut active = false;
-            let mut asked: Option<Instant> = None;
-            let ask = |asked: &mut Option<Instant>| {
-                if asked.is_none_or(|at| at.elapsed() >= PLI_EVERY) {
-                    *asked = Some(Instant::now());
-                    let _ = wants_keyframe.send(());
-                }
-            };
-            while let Ok(unit) = decode.recv() {
-                match decoder.decode(&unit) {
-                    Ok(Some(yuv)) => {
-                        let (width, height) = yuv.dimensions();
-                        let mut pixels = vec![0; width * height * 3];
-                        yuv.write_rgb8(&mut pixels);
-                        // Replaces a picture the compressor has not taken
-                        // yet: a slow UI skips frames instead of lagging.
-                        decoder_pictures.put(Picture {
-                            width,
-                            height,
-                            pixels,
-                        });
-                        if !active {
-                            active = true;
-                            shared.emit(CallEvent::Video {
-                                peer_id: decoder_peer.clone(),
-                                source,
-                                active: true,
-                            });
-                        }
-                    }
-                    Ok(None) if !active => ask(&mut asked),
-                    Ok(None) => {}
-                    Err(_) => ask(&mut asked),
-                }
-            }
-            decoder_pictures.close();
-            if shared.frames.release(&slot, owner) && active {
-                shared.emit(CallEvent::Video {
-                    peer_id: decoder_peer,
-                    source,
-                    active: false,
-                });
-            }
-        });
-    if decoder.is_err() {
-        return;
-    }
-
+    let (wants_keyframe, mut keyframe_requests) = tokio::sync::mpsc::unbounded_channel::<()>();
+    let mut decoding: Option<Decoding> = None;
     let mut builder = SampleBuilder::new(512, H264Packet::default(), 90_000)
         .with_max_time_delay(Duration::from_millis(400));
     let mut media_ssrc = 0;
@@ -342,7 +278,7 @@ pub(crate) async fn receive(
                         let now = Instant::now();
                         builder.push(now, packet);
                         while let Some(sample) = builder.pop(now) {
-                            if units.send(sample.data).is_err() {
+                            if !receiver.decode(&mut decoding, sample.data, &wants_keyframe) {
                                 return;
                             }
                         }
@@ -362,12 +298,186 @@ pub(crate) async fn receive(
                 }
             }
         }
-        if !shared.alive() {
+        if !receiver.shared.alive() {
             break;
         }
     }
-    // Dropping the sender ends the decoder thread, which releases the slot.
-    drop(units);
+    // Dropping the sender ends the threads; the slot goes once they are done.
+    if let Some(decoding) = decoding.take() {
+        drop(decoding.units);
+        let _ = tokio::task::spawn_blocking(move || decoding.thread.join()).await;
+    }
+    receiver.end();
+}
+
+/// How long a video may send nothing before its decoder is let go. Longer
+/// than [`REPEAT`], so a still screen keeps its decoder.
+pub(crate) const IDLE: Duration = if cfg!(test) {
+    Duration::from_millis(500)
+} else {
+    Duration::from_secs(5)
+};
+
+/// One peer's screen or camera, as the UI knows it.
+struct Receiver {
+    peer: String,
+    source: VideoSource,
+    owner: u64,
+    slot: String,
+    shared: Arc<Shared>,
+    /// Whether the UI was told the video is on; kept while the decoder
+    /// rests, so a paused or still video does not blink off and on.
+    active: Arc<AtomicBool>,
+}
+
+/// A running decoder and JPEG compressor, fed through `units`.
+struct Decoding {
+    units: mpsc::Sender<Bytes>,
+    /// The decoder thread, which joins the compressor before it ends.
+    thread: JoinHandle<()>,
+}
+
+impl Receiver {
+    /// Hands `unit` to the decoder, starting one if there is none or the last
+    /// went idle. False when no decoder can be started.
+    fn decode(
+        &self,
+        decoding: &mut Option<Decoding>,
+        unit: Bytes,
+        wants_keyframe: &UnboundedSender<()>,
+    ) -> bool {
+        let unit = match decoding.as_ref() {
+            Some(running) => match running.units.send(unit) {
+                Ok(()) => return true,
+                Err(mpsc::SendError(unit)) => unit,
+            },
+            None => unit,
+        };
+        // The last decoder went idle and dropped its receiver; it is only
+        // joining its compressor, so this wait is short.
+        if let Some(idle) = decoding.take() {
+            let _ = idle.thread.join();
+        }
+        let Some(started) = self.start(wants_keyframe.clone()) else {
+            return false;
+        };
+        let _ = started.units.send(unit);
+        *decoding = Some(started);
+        true
+    }
+
+    fn start(&self, wants_keyframe: UnboundedSender<()>) -> Option<Decoding> {
+        let (units, decode) = mpsc::channel::<Bytes>();
+        let pictures = Arc::new(Latest::default());
+        let compressor = {
+            let (pictures, shared, slot, owner) = (
+                pictures.clone(),
+                self.shared.clone(),
+                self.slot.clone(),
+                self.owner,
+            );
+            thread::Builder::new()
+                .name("disc-call-jpeg".into())
+                .spawn(move || {
+                    while let Some(picture) = pictures.take() {
+                        if let Some(jpeg) = jpeg(&picture) {
+                            shared.frames.publish(&slot, owner, jpeg);
+                        }
+                    }
+                })
+                .ok()?
+        };
+        let (shared, peer, source, active) = (
+            self.shared.clone(),
+            self.peer.clone(),
+            self.source,
+            self.active.clone(),
+        );
+        let mailbox = pictures.clone();
+        // Decoding runs on its own thread so it never stalls the network tasks.
+        let thread = thread::Builder::new()
+            .name("disc-call-decode".into())
+            .spawn(move || {
+                if let Ok(mut decoder) = Decoder::new() {
+                    let mut asked: Option<Instant> = None;
+                    let mut decoded = false;
+                    let ask = |asked: &mut Option<Instant>| {
+                        if asked.is_none_or(|at| at.elapsed() >= PLI_EVERY) {
+                            *asked = Some(Instant::now());
+                            let _ = wants_keyframe.send(());
+                        }
+                    };
+                    // Ends when the track ends or the video goes idle.
+                    while let Ok(unit) = decode.recv_timeout(IDLE) {
+                        match decoder.decode(&unit) {
+                            Ok(Some(yuv)) => {
+                                let (width, height) = yuv.dimensions();
+                                let mut pixels = vec![0; width * height * 3];
+                                yuv.write_rgb8(&mut pixels);
+                                // Replaces a picture the compressor has not taken
+                                // yet: a slow UI skips frames instead of lagging.
+                                mailbox.put(Picture {
+                                    width,
+                                    height,
+                                    pixels,
+                                });
+                                decoded = true;
+                                if !active.swap(true, Ordering::AcqRel) {
+                                    shared.emit(CallEvent::Video {
+                                        peer_id: peer.clone(),
+                                        source,
+                                        active: true,
+                                    });
+                                }
+                            }
+                            // A fresh decoder (the first, or after an idle
+                            // spell) waits for a keyframe.
+                            Ok(None) if !decoded => ask(&mut asked),
+                            Ok(None) => {}
+                            Err(_) => ask(&mut asked),
+                        }
+                    }
+                }
+                drop(decode);
+                mailbox.close();
+                let _ = compressor.join();
+                release_memory();
+            })
+            .ok();
+        let Some(thread) = thread else {
+            pictures.close();
+            return None;
+        };
+        Some(Decoding { units, thread })
+    }
+
+    /// The track ended: the UI drops the video.
+    fn end(&self) {
+        if self.shared.frames.release(&self.slot, self.owner) && self.active.load(Ordering::Acquire)
+        {
+            self.shared.emit(CallEvent::Video {
+                peer_id: self.peer.clone(),
+                source: self.source,
+                active: false,
+            });
+        }
+    }
+}
+
+/// Gives the memory a decoder freed back to the system: each decoder thread
+/// gets its own malloc arena, which otherwise keeps its peak (tens of MB for
+/// a 1080p video) for as long as the app runs.
+fn release_memory() {
+    #[cfg(target_env = "gnu")]
+    {
+        extern "C" {
+            fn malloc_trim(pad: usize) -> i32;
+        }
+        // SAFETY: glibc's malloc_trim only hands free pages back to the system.
+        unsafe {
+            malloc_trim(0);
+        }
+    }
 }
 
 #[cfg(test)]
