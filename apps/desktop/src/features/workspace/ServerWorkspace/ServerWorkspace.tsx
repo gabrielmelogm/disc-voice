@@ -18,6 +18,7 @@ import { useNotifications } from "@/hooks/useNotifications";
 import { useRealtime } from "@/hooks/useRealtime";
 import { useUnread } from "@/hooks/useUnread";
 import { useVoice } from "@/hooks/useVoice";
+import { useVoiceRings, type IncomingRing } from "@/hooks/useVoiceRings";
 import { AppBar } from "@/features/workspace/AppBar";
 import { ChannelDetails, ChannelHeader, DETAILS_MAX, DETAILS_MIN, roomPresence, voiceOccupants } from "@/features/workspace/ChannelDetails";
 import { usePanelWidth } from "@/shared/FloatingPanel";
@@ -30,7 +31,8 @@ import { PipView } from "@/features/voice/PipView";
 import { FriendsPage, friendshipWith } from "@/features/dms/Friends";
 import { DiscordImportDialog } from "@/features/discord/DiscordImportDialog";
 import { DiscordOnboarding } from "@/features/discord/DiscordOnboarding";
-import { ProfileCardProvider, useProfileCard } from "@/features/profile/ProfileCard";
+import { ProfileCardProvider, useProfileCard, type CallAction } from "@/features/profile/ProfileCard";
+import { IncomingCall, RingNoticeToast } from "@/features/voice/IncomingCall";
 import { SearchDialog, type CommandContext, type SearchPick } from "@/features/workspace/SearchDialog";
 import { ServerRolesProvider, type ServerRoles } from "@/features/servers/ServerRoles";
 import { ServerSettings, settingsPages } from "@/features/servers/ServerSettings";
@@ -168,6 +170,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
   const conversation = dms.conversations.find(c => c.channel.id === dmId);
   const inCall = !!voiceState.channel && voiceState.status !== "error";
   const voiceChannels = channels.filter(c => c.type === "voice");
+  const rings = useVoiceRings({ realtime: realtime.client, connected: realtime.status === "connected", user, status: myStatus.status });
   useUpdateChecks(realtime.client);
   useNotifications({
     realtime: realtime.client,
@@ -379,6 +382,17 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
     if (voiceState.channel?.id !== next.id || voiceState.status === "error") void voice.join(next);
   }
 
+  /** Answers a call: opens the caller's room, in whatever server it is, and joins it. */
+  function answerRing(ring: IncomingRing) {
+    rings.dismiss(ring);
+    const room: Channel = channels.find(c => c.id === ring.channelId)
+      ?? { id: ring.channelId, serverId: ring.serverId, name: ring.channelName, type: "voice" };
+    setSettingsOpen(false);
+    setSearching(false);
+    goToChannel(ring.serverId, ring.channelId);
+    if (voiceState.channel?.id !== room.id || voiceState.status === "error") void voice.join(room);
+  }
+
   function goToVoice() {
     if (inCall && voiceState.channel) {
       if (voiceState.channel.serverId !== selected) {
@@ -451,11 +465,23 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
     void messagePerson(person).catch(cause => { setDmError(message(cause)); show("dms"); });
   };
 
-  return <ServerRolesProvider value={rolesValue}><ProfileCardProvider profiles={visibleProfiles} activities={activities} selfId={user.id} onMessage={profileMessage} friends={friends}><div className={`${styles.appShell} ${styles.workspaceShell}`}
+  // Calling people into the room needs to be in one; who can be called is
+  // known for the server on screen (its members), and checked again by the API.
+  const joinedCall = inCall && voiceState.participants.some(p => p.user.id === user.id);
+  const callRoom = joinedCall && voiceState.channel?.serverId === selected ? voiceState.channel : null;
+  const callAction: CallAction | undefined = callRoom ? {
+    roomName: callRoom.name,
+    canCall: person => person.id !== user.id
+      && members.members.some(m => m.user.id === person.id)
+      && !voiceState.participants.some(p => p.user.id === person.id),
+    onCall: rings.call,
+  } : undefined;
+
+  return <ServerRolesProvider value={rolesValue}><ProfileCardProvider profiles={visibleProfiles} activities={activities} selfId={user.id} onMessage={profileMessage} friends={friends} call={callAction}><div className={`${styles.appShell} ${styles.workspaceShell}`}
     style={panelWidth !== null ? { "--panel-width": `${panelWidth}px` } as CSSProperties : undefined}>
     <div className={styles.workspaceBody} inert={dmsOpen}>
     {server ? <ChannelSidebar server={server} channels={channels} channelId={channelId} unread={unread.counts}
-      participants={participants} voiceState={voiceState} loading={channelLoading} error={channelError}
+      participants={participants} voiceState={voiceState} selfId={user.id} loading={channelLoading} error={channelError}
       onSelect={openChannel} onJoin={joinVoice}
       onCreate={managesChannels ? type => setDialog({ kind: "channel", server, channelType: type }) : undefined}
       onEdit={managesChannels ? next => setDialog({ kind: "edit-channel", server, channel: next }) : undefined}
@@ -575,6 +601,8 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
     {deletingChannel && <DeleteChannelDialog channel={deletingChannel.channel} busy={deletingChannel.busy} error={deletingChannel.error}
       onConfirm={() => void deleteChannel(deletingChannel.channel)} onClose={() => setDeletingChannel(null)} />}
     {pip.active && pip.screen && <PipView voice={voice} state={voiceState} screen={pip.screen} />}
+    <IncomingCall rings={rings.incoming} onAccept={answerRing} onDecline={rings.decline} />
+    <RingNoticeToast notice={rings.notice} />
   </div></ProfileCardProvider></ServerRolesProvider>;
 }
 

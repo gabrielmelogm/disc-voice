@@ -379,6 +379,7 @@ describe("VoiceChannel tile order", () => {
 });
 
 describe("VoiceChannel room chat", () => {
+  beforeEach(() => localStorage.removeItem("noxxie.roomChatOpen"));
   afterEach(() => vi.restoreAllMocks());
   const owner = { ...user, id: "user-2", name: "Bia" };
   const sent = (id: string, content: string, author = user): ChatMessage => ({
@@ -425,5 +426,19 @@ describe("VoiceChannel room chat", () => {
     expect(controls.hangUp).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Abrir chat da sala" }));
     expect(screen.getByRole("textbox", { name: "Mensagem para o chat da sala" })).toBeVisible();
+  });
+
+  it("remembers whether the chat was open after leaving the room", async () => {
+    const room = () => <VoiceChannel {...chat()} channel={channel} voice={voice() as unknown as Voice} state={state()} participants={[self, friend]} online />;
+    const first = render(room());
+    await userEvent.click(screen.getByRole("button", { name: "Fechar chat da sala" }));
+    // Opening a text channel unmounts the room; coming back mounts it again.
+    first.unmount();
+    const second = render(room());
+    expect(screen.queryByRole("complementary", { name: "Chat da chamada" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Abrir chat da sala" }));
+    second.unmount();
+    render(room());
+    expect(screen.getByRole("complementary", { name: "Chat da chamada" })).toBeInTheDocument();
   });
 });

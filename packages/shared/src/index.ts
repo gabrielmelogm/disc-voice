@@ -619,6 +619,12 @@ export type RealtimeEvent =
   | { type: "voice.signal"; channelId: string; peerId: string; data: SignalPayload }
   /** Someone entered a voice room of one of the user's servers (sent to every online member). */
   | { type: "voice.member.joined"; serverId: string; serverName: string; channelId: string; channelName: string; user: User }
+  /** Someone in a voice room is calling the user into it; it rings for `expiresInMs`. */
+  | { type: "voice.ring"; caller: User; serverId: string; serverName: string; channelId: string; channelName: string; expiresInMs: number }
+  /** The user's call to `user` is ringing (sent to the caller's devices). */
+  | { type: "voice.ring.started"; user: User; channelId: string }
+  /** A call from `caller` to `user` stopped ringing (sent to both). */
+  | { type: "voice.ring.ended"; caller: User; user: User; channelId: string; reason: VoiceRingEnd }
   | { type: "activity.updated"; userId: string; activity: Activity | null }
   /** The user's Discord account or a server's Discord connections changed. */
   | { type: "discord.updated"; serverId: string | null }
@@ -650,6 +656,9 @@ export type RealtimeEvent =
   /** The user left a server, possibly on another device. */
   | { type: "server.left"; serverId: string; serverName: string };
 
+/** Why a call stopped ringing: the person joined, declined or did not answer, or the caller left the room. */
+export type VoiceRingEnd = "accepted" | "declined" | "timeout" | "cancelled";
+
 export type RealtimeCommand =
   | { type: "ping" }
   | { type: "server.watch"; serverId: string | null }
@@ -658,4 +667,7 @@ export type RealtimeCommand =
   | { type: "voice.state"; muted: boolean; deafened: boolean; screen: boolean; camera: boolean; screenAudio?: boolean }
   | { type: "voice.signal"; peerId: string; data: SignalPayload }
   | { type: "typing.start"; channelId: string }
-  | { type: "presence.set"; status: ChosenStatus };
+  | { type: "presence.set"; status: ChosenStatus }
+  /** Calls a member of the server into the voice room the user is in. */
+  | { type: "voice.ring"; userId: string }
+  | { type: "voice.ring.decline"; callerId: string };
