@@ -14,6 +14,30 @@ const INVITE_KEY = "noxxie.invite";
 const env = (import.meta as ImportMeta & { env: Record<string, string | undefined> }).env;
 const native = "__TAURI_INTERNALS__" in window;
 const baseUrl = native ? (env.VITE_API_URL || "https://api.noxxie.io/api").replace(/\/$/, "") : "/api";
+/** Only links from the web app may trigger the in-app invite flow. */
+export function inviteLinkCode(value: string): string | null {
+  try {
+    const url = new URL(value);
+    const site = new URL(native ? (env.VITE_WEB_URL || "https://app.noxxie.io") : window.location.origin);
+    if (!["http:", "https:"].includes(url.protocol) || url.origin !== site.origin || url.pathname !== "/") return null;
+    return parseInvite(url.searchParams.get("invite") || "");
+  } catch { return null; }
+}
+
+const invitePreviews = new Map<string, Promise<Invite>>();
+/** Share in-flight and completed previews across messages during this account's session. */
+export function cachedInvite(code: string): Promise<Invite> {
+  const key = code.toLowerCase();
+  let preview = invitePreviews.get(key);
+  if (!preview) {
+    preview = api.previewInvite(key).catch(error => {
+      if (!(error instanceof ApiError && error.status === 404)) invitePreviews.delete(key);
+      throw error;
+    });
+    invitePreviews.set(key, preview);
+  }
+  return preview;
+}
 
 export function realtimeUrl() {
   const url = new URL(`${baseUrl}/realtime`, window.location.href);
@@ -37,8 +61,9 @@ export const sessionToken = {
     }
     return localStorage.getItem(TOKEN_KEY);
   },
-  set: (token: string) => localStorage.setItem(TOKEN_KEY, token),
+  set: (token: string) => { invitePreviews.clear(); localStorage.setItem(TOKEN_KEY, token); },
   clear: () => {
+    invitePreviews.clear();
     localStorage.removeItem(TOKEN_KEY);
     sessionStorage.removeItem(TOKEN_KEY);
   },

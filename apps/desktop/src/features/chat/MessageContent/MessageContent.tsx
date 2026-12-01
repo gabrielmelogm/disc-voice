@@ -1,10 +1,11 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
-import { Download, ExternalLink, FileText, FileX, X } from "lucide-react";
-import type { Attachment, User } from "@noxxie/shared";
-import { mediaUrl, message } from "@/lib/api";
+import { Ban, Download, ExternalLink, FileText, FileX, Link2Off, X } from "lucide-react";
+import type { Attachment, Invite, Server, User } from "@noxxie/shared";
+import { ApiError, api, cachedInvite, inviteLinkCode, mediaUrl, message } from "@/lib/api";
 import { openExternal } from "@/lib/external";
 import { downloadFile, saveMedia } from "@/lib/files";
 import { useContextMenu } from "@/shared/ContextMenu";
+import { Avatar } from "@/shared/ui";
 import { GifImage } from "@/features/chat/GifPicker";
 import styles from "./MessageContent.module.css";
 
@@ -172,10 +173,24 @@ export function imageLinks(text: string) {
   return [...links].slice(0, 4);
 }
 
+/** Only link segments from this app, not code, external sites or repeated invites. */
+export function inviteLinks(text: string) {
+  const links = new Map<string, string>();
+  const walk = (segments: Segment[]) => segments.forEach(segment => {
+    if (segment.kind === "link") {
+      const code = inviteLinkCode(segment.url);
+      if (code && !links.has(code.toLowerCase())) links.set(code.toLowerCase(), code);
+    } else if ("children" in segment) walk(segment.children);
+    else if (segment.kind === "list") segment.items.forEach(walk);
+  });
+  walk(parseMessage(text));
+  return [...links.values()].slice(0, 3);
+}
+
 /** Who the message mentions, to show their names; `selfId` stands out. */
 interface MentionContext { mentions?: User[]; selfId?: string }
 
-function render(segments: Segment[], context: MentionContext): ReactNode {
+function render(segments: Segment[], context: MentionContext & { onInviteOpen?: (code: string) => void }): ReactNode {
   return segments.map((segment, index) => {
     switch (segment.kind) {
       case "mention": {
@@ -204,14 +219,81 @@ function render(segments: Segment[], context: MentionContext): ReactNode {
           : <ul key={index} className={styles.list}>{items}</ul>;
       }
       case "link": return <a key={index} href={segment.url} className={styles.messageLink} title={segment.url} target="_blank" rel="noopener noreferrer"
-        onClick={event => { event.preventDefault(); void openExternal(segment.url); }}>{segment.url}</a>;
+        onClick={event => {
+          event.preventDefault();
+          const code = inviteLinkCode(segment.url);
+          if (code && context.onInviteOpen) context.onInviteOpen(code);
+          else void openExternal(segment.url);
+        }}>{segment.url}</a>;
     }
   });
 }
 
 /** `suffix` follows the last line, like the "(editado)" marker. */
-export function MessageText({ text, mentions, selfId, suffix }: { text: string; suffix?: ReactNode } & MentionContext) {
-  return <div className={styles.messageText}>{render(parseMessage(text), { mentions, selfId })}{suffix}</div>;
+export function MessageText({ text, mentions, selfId, suffix, onInviteOpen }: { text: string; suffix?: ReactNode; onInviteOpen?: (code: string) => void } & MentionContext) {
+  return <div className={styles.messageText}>{render(parseMessage(text), { mentions, selfId, onInviteOpen })}{suffix}</div>;
+}
+
+/** The preview is loaded only when a message enters the viewport. */
+export function InviteCard({ code, servers, onJoined }: { code: string; servers: Server[]; onJoined: (server: Server) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+  const [invite, setInvite] = useState<Invite | null>(null);
+  const [invalid, setInvalid] = useState(false);
+  const [previewError, setPreviewError] = useState("");
+  const [joinError, setJoinError] = useState("");
+  const [joining, setJoining] = useState(false);
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (!ref.current) return;
+    if (!("IntersectionObserver" in window)) { setVisible(true); return; }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) { setVisible(true); observer.disconnect(); }
+    }, { rootMargin: "200px" });
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    if (!visible) return;
+    let active = true;
+    void cachedInvite(code).then(result => { if (active) setInvite(result); })
+      .catch(cause => {
+        if (!active) return;
+        if (cause instanceof ApiError && cause.status === 404) setInvalid(true);
+        else setPreviewError(message(cause));
+      });
+    return () => { active = false; };
+  }, [code, visible, retry]);
+
+  async function join() {
+    if (!invite || joining) return;
+    setJoining(true);
+    setJoinError("");
+    try { onJoined(await api.join(code)); }
+    catch (cause) { setJoinError(message(cause)); }
+    finally { setJoining(false); }
+  }
+
+  const member = invite && servers.some(server => server.id === invite.server.id);
+  const icon = invite?.server.icon;
+  const safeIcon = icon && (icon.startsWith("/api/files/") || /^https?:\/\//i.test(icon)) ? icon : undefined;
+  return <div ref={ref} className={styles.inviteCard} aria-label="Convite para servidor">
+    <small className={styles.inviteLabel}>Você recebeu um convite para um servidor</small>
+    {!invite && !invalid && !previewError && <div className={styles.inviteSkeleton} role="status" aria-label="Carregando convite">
+      <span /><div><span /><span /></div><span /></div>}
+    {invite && <><div className={styles.inviteDetails}>
+      <Avatar name={invite.server.name} src={safeIcon} size="md" square />
+      <strong>{invite.server.name}</strong>
+      <button type="button" className={`button ${member ? "secondary" : "primary"} small`} disabled={joining}
+        onClick={() => member ? onJoined(servers.find(server => server.id === invite.server.id)!) : void join()}>
+        {joining ? "Entrando…" : member ? "Abrir" : "Entrar"}</button>
+    </div>
+      {member && <small className={styles.inviteMember}>✓ Você já faz parte desse servidor</small>}
+      {joinError && <p className={styles.inviteError} role="alert"><Ban size={14} />{joinError}</p>}
+    </>}
+    {invalid && <div className={styles.inviteInvalid}><Link2Off size={24} /><span><strong>Convite inválido</strong><small>Esse convite expirou ou não existe mais. Peça um novo para quem enviou.</small></span></div>}
+    {previewError && <p className={styles.inviteError} role="alert">{previewError} <button type="button" className="link-button" onClick={() => { setPreviewError(""); setRetry(n => n + 1); }}>Tentar novamente</button></p>}
+  </div>;
 }
 
 export function mediaKind(file: Attachment): "image" | "video" | "audio" | "file" {

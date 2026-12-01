@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, Check, ChevronRight, Copy, ExternalLink, LinkIcon, MessageSquareText, PenLine, Plus, Search, Volume2, X } from "lucide-react";
-import type { Channel, DiscordStatus, Invite, Server } from "@noxxie/shared";
+import type { Channel, DiscordStatus, Friend, Invite, Server, User } from "@noxxie/shared";
 import { api, message, parseInvite } from "@/lib/api";
 import { openExternal } from "@/lib/external";
 import type { Realtime } from "@/lib/realtime";
@@ -19,7 +19,7 @@ export type DialogMode =
   /** Renaming a text or voice channel. */
   | { kind: "edit-channel"; server: Server; channel: Channel };
 
-export function ServerDialog({ mode, onClose, onServer, onChannel, onOpenServer, realtime }: {
+export function ServerDialog({ mode, onClose, onServer, onChannel, onOpenServer, realtime, friends = [], memberIds = [], onInviteFriend }: {
   mode: DialogMode;
   onClose: () => void;
   onServer: (server: Server) => void;
@@ -27,6 +27,9 @@ export function ServerDialog({ mode, onClose, onServer, onChannel, onOpenServer,
   /** Opens one of the user's servers (e.g. one imported earlier). */
   onOpenServer?: (serverId: string) => void;
   realtime?: Realtime;
+  friends?: Friend[];
+  memberIds?: string[];
+  onInviteFriend?: (user: User, url: string) => Promise<void>;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [value, setValue] = useState(mode.kind === "join" ? mode.code || "" : mode.kind === "edit-channel" ? mode.channel.name : "");
@@ -38,6 +41,9 @@ export function ServerDialog({ mode, onClose, onServer, onChannel, onOpenServer,
   const [step, setStep] = useState<CreateStep>(mode.kind === "create" ? mode.step || "choose" : "choose");
   const [discord, setDiscord] = useState<DiscordStatus | null>(null);
   const [linking, setLinking] = useState(false);
+  const [friendQuery, setFriendQuery] = useState("");
+  const [sendingTo, setSendingTo] = useState<string | null>(null);
+  const [sentTo, setSentTo] = useState<string[]>([]);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -122,6 +128,19 @@ export function ServerDialog({ mode, onClose, onServer, onChannel, onOpenServer,
     }
   }
 
+  async function sendToFriend(person: User) {
+    if (!onInviteFriend || sendingTo) return;
+    setSendingTo(person.id);
+    setError("");
+    try {
+      const link = invite ?? await api.invite(mode.kind === "invite" ? mode.server.id : "");
+      setInvite(link);
+      await onInviteFriend(person, link.url);
+      setSentTo(current => [...current, person.id]);
+    } catch (cause) { setError(message(cause)); }
+    finally { setSendingTo(null); }
+  }
+
   const sharing = !!invite && (mode.kind === "create" || mode.kind === "invite");
   const importing = mode.kind === "create" && step === "discord";
   const choosing = mode.kind === "create" && step === "choose" && !sharing;
@@ -140,9 +159,16 @@ export function ServerDialog({ mode, onClose, onServer, onChannel, onOpenServer,
     <div className="dialog-heading"><h2 id="dialog-title">{title}</h2><button type="button" className="icon-button" aria-label="Fechar" disabled={busy} onClick={onClose}><X size={20} /></button></div>
 
     {mode.kind === "invite" && <>
-      {/* Inviting friends directly needs the friends feature; layout only for now. */}
-      <div className="search-field"><Search size={16} /><label className="sr-only" htmlFor="friend-search">Buscar amigos</label><input id="friend-search" className="search-input" disabled placeholder="Buscar amigos" /></div>
-      <p className="dialog-empty">Convidar amigos direto pelo nome chega em breve.</p>
+       <div className="search-field"><Search size={16} /><label className="sr-only" htmlFor="friend-search">Buscar amigos</label>
+         <input id="friend-search" className="search-input" maxLength={100} placeholder="Buscar amigos" value={friendQuery} onChange={event => setFriendQuery(event.target.value)} /></div>
+       {(() => {
+         const available = friends.filter(friend => !memberIds.includes(friend.user.id) && friend.user.name.toLocaleLowerCase("pt-BR").includes(friendQuery.trim().toLocaleLowerCase("pt-BR")));
+         return available.length ? <ul className={styles.friendResults} aria-label="Amigos para convidar">{available.map(({ user }) =>
+           <li key={user.id}><Avatar name={user.name} src={user.avatar} still={user.avatarStill} size="sm" /><span>{user.name}</span>
+             <button type="button" className="button secondary small" disabled={!!sendingTo || sentTo.includes(user.id) || !onInviteFriend}
+               onClick={() => void sendToFriend(user)}>{sentTo.includes(user.id) ? "Enviado" : sendingTo === user.id ? "Enviando…" : "Convidar"}</button>
+           </li>)}</ul> : <p className="dialog-empty">{friends.length ? "Nenhum amigo disponível para convidar." : "Você ainda não tem amigos para convidar."}</p>;
+       })()}
       <hr />
       {!invite && <form onSubmit={submit} className="stack-form">
         <h3 className="eyebrow">Ou crie um link de convite</h3>

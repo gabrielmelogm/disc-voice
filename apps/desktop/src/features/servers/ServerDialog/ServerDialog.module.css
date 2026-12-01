@@ -15,3 +15,7 @@
 .create-choice small { color: var(--ink-muted); font-size: 13px; }
 .create-choice-icon { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: var(--radius-md); background: var(--brand-soft); color: var(--brand-text); }
 .create-choice-icon:global(.discord) { background: #5865f2; color: #ffffff; }
+.friend-results { display: grid; gap: 4px; max-height: 200px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.friend-results li { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 6px; border-radius: var(--radius-md); }
+.friend-results li:hover { background: var(--fill); }
+.friend-results li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
