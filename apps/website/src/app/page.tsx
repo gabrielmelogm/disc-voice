@@ -4,6 +4,7 @@ import { AppIcon, NoxxieMark, Wordmark } from "@/components/Brand";
 import { DownloadCards, HeroDownload } from "@/components/Download";
 import { MotionVars } from "@/components/MotionVars";
 import { Reveal } from "@/components/Reveal";
+import { SiteFooter } from "@/components/SiteFooter";
 import { TiltCard } from "@/components/TiltCard";
 
 const depth = (d: number) => ({ "--d": d }) as CSSProperties;
@@ -216,14 +217,7 @@ export default function Home() {
         </section>
       </main>
 
-      <footer className="border-t border-line/60">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 py-8 text-sm text-ink-subtle sm:flex-row sm:px-6">
-          <span className="flex items-center gap-2 text-ink-muted">
-            <NoxxieMark className="size-4" />
-            <Wordmark />
-          </span>
-        </div>
-      </footer>
+      <SiteFooter />
     </>
   );
 }

@@ -194,6 +194,15 @@ body {
     transition-delay: var(--delay, 0ms);
   }
   .reveal[data-visible="true"] { opacity: 1; transform: none; }
+  /* Body text of the privacy and terms pages (components/LegalPage.tsx). */
+  .legal-prose { display: flex; flex-direction: column; gap: 1rem; line-height: 1.75; color: var(--color-ink-muted); }
+  .legal-prose h3 { margin-top: 0.5rem; font-size: 1.05rem; font-weight: 700; color: var(--color-ink); }
+  .legal-prose strong { font-weight: 700; color: var(--color-ink); }
+  .legal-prose ul { display: flex; flex-direction: column; gap: 0.5rem; padding-left: 1.25rem; list-style: disc; }
+  .legal-prose li::marker { color: var(--color-brand-text); }
+  .legal-prose a { font-weight: 600; color: var(--color-brand-text); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+  .legal-prose code { border-radius: 0.375rem; background: var(--color-fill); padding: 0.1rem 0.35rem; font-size: 0.9em; }
+
   /* The noxxie "x" drawn from two chevrons (components/Brand.tsx). */
   .mark-left { stroke: var(--color-ink); }
   .mark-right { stroke: var(--color-brand-text); }
