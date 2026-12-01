@@ -2,6 +2,9 @@
 :global(.profile-avatar) { box-shadow: 0 0 0 6px var(--surface-sunken); --avatar-cutout: var(--surface-sunken); }
 :global(.profile-preview) { display: flex; flex-direction: column; gap: 2px; padding-bottom: 16px; overflow: hidden; border-radius: var(--radius-lg); background: var(--surface-sunken); box-shadow: var(--shadow-md); }
 :global(.profile-preview) :global(.profile-avatar) { margin: -44px 16px 8px; }
+.avatar-view { align-self: flex-start; margin: -44px 16px 8px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: zoom-in; }
+:global(.profile-preview) .avatar-view :global(.profile-avatar) { margin: 0; }
+.avatar-view:focus-visible { outline: 2px solid var(--brand); outline-offset: 6px; }
 :global(.profile-preview) > strong { padding: 0 16px; font-size: 20px; font-weight: 800; }
 :global(.profile-preview) > span:not(:global(.avatar)) { padding: 0 16px 12px; color: var(--ink-muted); font-size: 13px; }
 :global(.profile-preview) :global(.detail-card) { margin: 0 16px; }

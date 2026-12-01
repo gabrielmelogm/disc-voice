@@ -4,8 +4,9 @@ import { Ban, Gamepad2, MessageCircle, UserCheck, UserPlus, UserRound, UserX } f
 import type { Activity, BannerColor, User } from "@noxxie/shared";
 import type { FriendsState } from "@/hooks/useFriends";
 import { activityDetail, activityLabel } from "@/lib/activity";
-import { message } from "@/lib/api";
+import { mediaUrl, message } from "@/lib/api";
 import { motionSrc, useReducedMotion } from "@/lib/motion";
+import { MediaViewer, type Media } from "@/features/chat/MessageContent";
 import { SEPARATOR, useContextMenu } from "@/shared/ContextMenu";
 import { friendshipWith } from "@/features/dms/Friends";
 import { BanDialog, canBanUser, RoleBadges, useCanBan, useServerRoles } from "@/features/servers/ServerRoles";
@@ -52,13 +53,19 @@ export function ProfileBanner({ user }: { user: Pick<User, "banner" | "bannerGif
 }
 
 /** Banner, avatar, name, pronouns and "Sobre mim". */
-export function ProfileSummary({ user, subtitle }: { user: User; subtitle?: string }) {
+export function ProfileSummary({ user, subtitle, onAvatarClick }: { user: User; subtitle?: string; onAvatarClick?: () => void }) {
   const activity = useActivity(user.id);
+  const avatar = (status?: "online") => {
+    const image = <Avatar name={user.name} src={user.avatar} still={user.avatarStill} size="xl" status={status} className="profile-avatar" />;
+    return onAvatarClick && user.avatar
+      ? <button type="button" className={styles.avatarView} aria-label={`Ver foto de perfil de ${user.name}`} onClick={onAvatarClick}>{image}</button>
+      : image;
+  };
   // Authors known only from imported Discord messages have no noxxie profile.
   if (user.discord) {
     return <>
       <div className="profile-banner" style={{ background: bannerColor("graphite") }} />
-      <Avatar name={user.name} src={user.avatar} still={user.avatarStill} size="xl" className="profile-avatar" />
+      {avatar()}
       <strong>{user.name}</strong>
       <span>@{user.discord} · Discord</span>
       <div className="detail-card"><p className="muted">Pessoa das mensagens importadas do Discord. Quando ela vincular a conta do Discord ao noxxie, as mensagens passam a mostrar o perfil dela.</p></div>
@@ -66,7 +73,7 @@ export function ProfileSummary({ user, subtitle }: { user: User; subtitle?: stri
   }
   return <>
     <ProfileBanner user={user} />
-    <Avatar name={user.name} src={user.avatar} still={user.avatarStill} size="xl" status="online" className="profile-avatar" />
+    {avatar("online")}
     <strong>{user.name}</strong>
     {(subtitle ?? user.pronouns) && <span>{subtitle ?? user.pronouns}</span>}
     {activity && <div className="detail-card"><h3 className="eyebrow">Agora</h3><ActivityLine activity={activity} /></div>}
@@ -105,6 +112,8 @@ export function ProfileCardProvider({ profiles, activities = {}, selfId, onMessa
   children: ReactNode;
 }) {
   const [open, setOpen] = useState<{ user: User; anchor: HTMLElement } | null>(null);
+  const [viewing, setViewing] = useState<Media | null>(null);
+  const reduced = useReducedMotion();
   const close = useCallback(() => setOpen(null), []);
   const user = open && (profiles[open.user.id] || open.user);
   const canMessage = !!onMessage && !!user && user.id !== selfId && !user.discord;
@@ -112,7 +121,13 @@ export function ProfileCardProvider({ profiles, activities = {}, selfId, onMessa
   return <ActivityContext.Provider value={activities}><ProfileContext.Provider value={show}><UserActionsContext.Provider value={{ selfId, friends, onMessage }}>
     {children}
     {open && user && <ProfilePopover user={user} anchor={open.anchor} onClose={close}
+      onAvatarClick={() => {
+        if (!user.avatar) return;
+        setViewing({ url: mediaUrl(motionSrc(user.avatar, user.avatarStill, reduced)), name: `Foto de perfil de ${user.name}`, kind: "image" });
+        close();
+      }}
       onMessage={canMessage ? () => { close(); onMessage(user); } : undefined} />}
+    {viewing && <MediaViewer media={viewing} onClose={() => setViewing(null)} />}
   </UserActionsContext.Provider></ProfileContext.Provider></ActivityContext.Provider>;
 }
 
@@ -159,7 +174,7 @@ export function useUserMenu() {
   return { open, element };
 }
 
-function ProfilePopover({ user, anchor, onClose, onMessage }: { user: User; anchor: HTMLElement; onClose: () => void; onMessage?: () => void }) {
+function ProfilePopover({ user, anchor, onClose, onMessage, onAvatarClick }: { user: User; anchor: HTMLElement; onClose: () => void; onMessage?: () => void; onAvatarClick: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
   const { serverId, serverName, badges } = useServerRoles();
@@ -204,7 +219,7 @@ function ProfilePopover({ user, anchor, onClose, onMessage }: { user: User; anch
   // so a card opened from inside one has to live in it to show above it.
   return createPortal(<div ref={ref} className={`profile-preview ${styles.profileCard}`} role="dialog" aria-label={`Perfil de ${user.name}`} tabIndex={-1}
     style={position ? { left: position.left, top: position.top } : { visibility: "hidden" }}>
-    <ProfileSummary user={user} />
+    <ProfileSummary user={user} onAvatarClick={onAvatarClick} />
     {badge && (badge.owner || badge.roles.length > 0) && <div className="detail-card"><h3 className="eyebrow">Cargos em {serverName}</h3><RoleBadges badge={badge} /></div>}
     {onMessage && <button type="button" className="button primary small full" onClick={onMessage}><MessageCircle size={16} />Enviar mensagem</button>}
     {canBan && serverId && <button type="button" className="button danger-soft small full" onClick={() => setBanning(true)}><Ban size={16} />Banir de {serverName}</button>}
