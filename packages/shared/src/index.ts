@@ -586,6 +586,11 @@ export interface SignalPayload {
   description?: RTCSessionDescriptionInit;
   candidate?: RTCIceCandidateInit;
   streams?: Record<string, "screen" | "camera">;
+  /**
+   * From a receiver to whoever shares a screen: stop (`true`) or resume
+   * (`false`) sending it the screen and its audio, to save its connection.
+   */
+  screenPaused?: boolean;
 }
 
 export type RealtimeEvent =

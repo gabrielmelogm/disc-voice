@@ -304,9 +304,13 @@ describe("screen sharing in a call", () => {
     signalingState = "stable";
     connectionState = "new";
     ontrack: ((event: { track: { kind: string; onended?: () => void }; streams: MediaStream[] }) => void) | null = null;
-    senders: { track: unknown; setParameters: ReturnType<typeof vi.fn> }[] = [];
+    onconnectionstatechange: (() => void) | null = null;
+    senders: { track: unknown; setParameters: ReturnType<typeof vi.fn>; replaceTrack: ReturnType<typeof vi.fn> }[] = [];
     addTrack = vi.fn((track: unknown) => {
-      const sender = { track, getParameters: () => ({ encodings: [{}] }), setParameters: vi.fn().mockResolvedValue(undefined) };
+      const sender = {
+        track, getParameters: () => ({ encodings: [{}] }), setParameters: vi.fn().mockResolvedValue(undefined),
+        replaceTrack: vi.fn(async (next: unknown) => { sender.track = next; }),
+      };
       this.senders.push(sender);
       return sender;
     });
@@ -384,6 +388,51 @@ describe("screen sharing in a call", () => {
     expect(stop).toHaveBeenCalledOnce();
     expect(voice.getSnapshot()).toMatchObject({ screen: "idle", localScreen: null });
     expect(send).toHaveBeenLastCalledWith({ type: "voice.state", muted: false, deafened: false, screen: false, camera: false, screenAudio: false });
+    voice.dispose();
+  });
+
+  it("stops receiving someone's screen by asking them to stop sending it, until it ends", async () => {
+    const { voice, send, event } = await inCall();
+    const sharing = { ...participant, peerId: "remote", screen: true };
+    event({ type: "voice.participants", serverId: "server-1", channelId: channel.id, participants: [participant, sharing] });
+    voice.setScreenPaused("remote", true);
+    expect(send).toHaveBeenLastCalledWith({ type: "voice.signal", peerId: "remote", data: { screenPaused: true } });
+    expect(voice.getSnapshot().pausedScreens).toEqual({ remote: true });
+    send.mockClear();
+    voice.setScreenPaused("remote", true);
+    expect(send).not.toHaveBeenCalled();
+
+    // A reconnection on their side forgets it: said again once connected.
+    const [peer] = ScreenPeer.all;
+    peer.connectionState = "connected";
+    peer.onconnectionstatechange?.();
+    expect(send).toHaveBeenLastCalledWith({ type: "voice.signal", peerId: "remote", data: { screenPaused: true } });
+
+    // The screen ended: the next one arrives as usual.
+    event({ type: "voice.participants", serverId: "server-1", channelId: channel.id, participants: [participant, { ...sharing, screen: false }] });
+    expect(send).toHaveBeenLastCalledWith({ type: "voice.signal", peerId: "remote", data: { screenPaused: false } });
+    expect(voice.getSnapshot().pausedScreens).toEqual({});
+    voice.dispose();
+  });
+
+  it("stops sending our screen to whoever stopped receiving it, and counts them", async () => {
+    const { voice, event } = await inCall(true);
+    await voice.startScreen();
+    await vi.waitFor(() => expect(voice.getSnapshot().screenAudio).toBe(true));
+    const [peer] = ScreenPeer.all;
+    const video = peer.senders.find(sender => sender.track === share.track)!;
+    const audio = peer.senders.find(sender => sender.track === systemAudio.track)!;
+
+    event({ type: "voice.signal", channelId: channel.id, peerId: "remote", data: { screenPaused: true } });
+    await vi.waitFor(() => expect(video.replaceTrack).toHaveBeenLastCalledWith(null));
+    expect(audio.replaceTrack).toHaveBeenLastCalledWith(null);
+    expect(peer.removeTrack).not.toHaveBeenCalled();
+    expect(voice.getSnapshot().screenPausedBy).toEqual({ remote: true });
+
+    event({ type: "voice.signal", channelId: channel.id, peerId: "remote", data: { screenPaused: false } });
+    await vi.waitFor(() => expect(video.replaceTrack).toHaveBeenLastCalledWith(share.track));
+    expect(audio.replaceTrack).toHaveBeenLastCalledWith(systemAudio.track);
+    expect(voice.getSnapshot().screenPausedBy).toEqual({});
     voice.dispose();
   });
 

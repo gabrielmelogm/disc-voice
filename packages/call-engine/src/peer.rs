@@ -11,6 +11,8 @@
 //! from the start. A video track is only written to while that video is on,
 //! so starting and stopping never needs a renegotiation from this side.
 //! Peers learn what is on from the API's participant list, not from tracks.
+//! A peer that stops receiving our screen says so (`screenPaused`), and its
+//! screen tracks are left unwritten until it resumes.
 //!
 //! Browser clients cannot name their streams, so their `voice.signal`
 //! descriptions carry `streams: { [streamId]: "screen" | "camera" }`; ours
@@ -346,7 +348,16 @@ struct Peer {
     candidates: Vec<RTCIceCandidateInit>,
     /// What the peer's video streams are, as its signaling named them.
     streams: HashMap<String, VideoSource>,
+    /// The peer stopped receiving our screen (to save its connection):
+    /// neither the picture nor its audio is written for it.
+    screen_paused: bool,
     receivers: Vec<JoinHandle<()>>,
+}
+
+/// `screenPaused` in a peer's signal: it stops (`true`) or resumes
+/// (`false`) receiving our screen.
+fn screen_paused(data: &Value) -> Option<bool> {
+    data.get("screenPaused").and_then(Value::as_bool)
 }
 
 /// The `streams` a browser client sends with its descriptions.
@@ -400,6 +411,17 @@ impl Peer {
     }
 
     async fn remote(&mut self, data: Value) -> Result<(), String> {
+        if let Some(paused) = screen_paused(&data) {
+            if paused != self.screen_paused {
+                self.screen_paused = paused;
+                self.refresh_sinks().await;
+                if !paused {
+                    // Back to receiving: a picture right away, not at the next keyframe.
+                    self.shared.screen_keyframe.store(true, Ordering::Relaxed);
+                }
+            }
+            return Ok(());
+        }
         if let Some(description) = data.get("description") {
             // Before the description, whose tracks open afterwards.
             self.streams.extend(named_streams(&data));
@@ -482,9 +504,15 @@ impl Peer {
         }
         let sinks = PeerSinks {
             audio: self.conn.audio.sink().await,
-            screen: self.conn.screen.sink().await,
+            screen: match self.screen_paused {
+                true => None,
+                false => self.conn.screen.sink().await,
+            },
             camera: self.conn.camera.sink().await,
-            screen_audio: self.conn.screen_audio.sink().await,
+            screen_audio: match self.screen_paused {
+                true => None,
+                false => self.conn.screen_audio.sink().await,
+            },
         };
         self.shared.hub.set(&self.id, sinks);
     }
@@ -650,6 +678,7 @@ async fn run(
         connected: false,
         candidates: Vec::new(),
         streams: HashMap::new(),
+        screen_paused: false,
         receivers: Vec::new(),
     };
     // The negotiation-needed event of the tracks just added waits in the
@@ -724,6 +753,17 @@ async fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_the_screen_pause_signal() {
+        assert_eq!(screen_paused(&json!({ "screenPaused": true })), Some(true));
+        assert_eq!(
+            screen_paused(&json!({ "screenPaused": false })),
+            Some(false)
+        );
+        assert_eq!(screen_paused(&json!({ "screenPaused": "yes" })), None);
+        assert_eq!(screen_paused(&json!({ "candidate": {} })), None);
+    }
 
     #[test]
     fn candidates_use_the_browser_json_names() {
