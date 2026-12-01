@@ -12,6 +12,8 @@ const PERMISSION_KEYS = {
   mentionEveryone: "permMentionEveryone",
   banMembers: "permBanMembers",
   callMembers: "permCallMembers",
+  muteMembers: "permMuteMembers",
+  moveMembers: "permMoveMembers",
 } as const satisfies Record<Permission, string>;
 
 export interface PermissionOption {

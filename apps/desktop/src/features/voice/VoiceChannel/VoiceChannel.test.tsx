@@ -23,7 +23,7 @@ function state(overrides: Partial<VoiceState> = {}): VoiceState {
     status: "connected", channel, since: null, participants: [self, friend], muted: false, deafened: false, error: "", speaking: [],
     devices: [], inputId: "", outputId: "", playbackBlocked: false, deviceBusy: false, peerId: "self",
     screenSupported: true, native: false, screen: "idle", screenInfo: null, localScreen: null, remoteScreens: {}, focusedScreen: null, pausedScreens: {}, screenPausedBy: {},
-    shareAudio: true, screenAudio: false, screenVolumes: {}, screenQuality: "1080p", screenFrameRate: 30, screenShare: null,
+    shareAudio: true, screenAudio: false, screenVolumes: {}, voiceVolumes: {}, serverMuted: false, notice: "", screenQuality: "1080p", screenFrameRate: 30, screenShare: null,
     cameraSupported: true, camera: "idle", cameraId: "", cameraQuality: "360p", cameras: [], localCamera: null, remoteCameras: {},
     cameraError: "", cameraPresence: "unknown", cameraLabel: "",
     latency: {}, serverLatency: null, ...overrides,
@@ -526,5 +526,108 @@ describe("VoiceChannel room chat", () => {
     second.unmount();
     render(room());
     expect(screen.getByRole("complementary", { name: "Chat da chamada" })).toBeInTheDocument();
+  });
+});
+
+describe("VoiceChannel participant menu", () => {
+  beforeEach(() => {
+    Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
+      configurable: true, value: function (this: HTMLDialogElement) { this.setAttribute("open", ""); },
+    });
+    Object.defineProperty(HTMLDialogElement.prototype, "close", {
+      configurable: true, value: function (this: HTMLDialogElement) { this.removeAttribute("open"); },
+    });
+  });
+  afterEach(() => vi.restoreAllMocks());
+  const owner = { ...user, id: "user-3", name: "Dona" };
+  const bia = friend.user;
+  const stage = { ...channel, id: "voice-2", name: "palco" };
+  const moderation = { id: "mod", name: "Voz", color: null, position: 1, permissions: 512 | 1024, everyone: false };
+  const everyoneRole = { id: "server", name: "@everyone", color: null, position: 0, permissions: 8, everyone: true };
+
+  function open(options: { moderator?: boolean; participants?: VoiceParticipant[]; volumes?: VoiceState["voiceVolumes"]; speaking?: string[] } = {}) {
+    const controls = { ...voice(), setVoiceVolume: vi.fn(), toggleVoiceMute: vi.fn() };
+    const roles = serverRoles(user.id, [
+      { user: owner, owner: true, roles: [] },
+      { user, owner: false, roles: options.moderator ? ["mod"] : [] },
+      { user: bia, owner: false, roles: [] },
+    ], [moderation, everyoneRole]);
+    render(<ServerRolesProvider value={roles}>
+      <VoiceChannel channel={channel} voice={controls as unknown as Voice} state={state({ voiceVolumes: options.volumes ?? {}, speaking: options.speaking ?? [] })}
+        participants={options.participants ?? [self, friend]} online {...chat()} self={user} rooms={[channel, stage]} />
+    </ServerRolesProvider>);
+    return controls;
+  }
+  const tile = (name: string) => screen.getByRole("listitem", { name: new RegExp(`^${name}`) });
+
+  it("sets someone's voice volume and silences them for us only", async () => {
+    const controls = open({ volumes: { "user-2": { volume: 1.5, muted: false } } });
+    fireEvent.contextMenu(tile("Bia"));
+    const menu = screen.getByRole("menu", { name: "Ações de Bia" });
+    const slider = within(menu).getByRole("slider");
+    expect(slider).toHaveAttribute("max", "200");
+    expect(slider).toHaveValue("150");
+    expect(within(menu).getByText("150%")).toBeVisible();
+    fireEvent.change(slider, { target: { value: "80" } });
+    expect(controls.setVoiceVolume).toHaveBeenCalledWith("user-2", 0.8);
+    expect(within(menu).getByText("80%")).toBeVisible();
+    // Without the permissions, no moderation.
+    expect(within(menu).queryByRole("menuitem", { name: "Silenciar no servidor" })).not.toBeInTheDocument();
+    expect(within(menu).queryByRole("menuitem", { name: "Desconectar da chamada" })).not.toBeInTheDocument();
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Silenciar para mim" }));
+    expect(controls.toggleVoiceMute).toHaveBeenCalledWith("user-2");
+
+    // Our own tile has none of it.
+    fireEvent.contextMenu(tile("Amigo"));
+    expect(screen.queryByRole("slider")).not.toBeInTheDocument();
+  });
+
+  it("shows who is silenced, by the moderation or for us", () => {
+    open({ participants: [self, { ...friend, muted: true, serverMuted: true }], volumes: { "user-1": { volume: 1, muted: true } } });
+    expect(within(tile("Bia")).getByLabelText("Silenciado pela moderação")).toBeInTheDocument();
+    expect(within(tile("Bia")).queryByLabelText("Microfone desligado")).not.toBeInTheDocument();
+    // Our own volume settings never mark us.
+    expect(within(tile("Amigo")).queryByLabelText("Silenciado para você")).not.toBeInTheDocument();
+  });
+
+  it("blinks the speaking ring red for whoever we silenced", () => {
+    open({ speaking: ["self", "friend"], volumes: { "user-2": { volume: 1, muted: true }, "user-1": { volume: 1, muted: true } } });
+    expect(tile("Bia")).toHaveClass("is-speaking", "is-muted-speaking");
+    expect(within(tile("Bia")).getByText("Falando, silenciado para você")).toBeInTheDocument();
+    // We never silence ourselves: our ring stays green.
+    expect(tile("Amigo")).toHaveClass("is-speaking");
+    expect(tile("Amigo")).not.toHaveClass("is-muted-speaking");
+  });
+
+  it("silences, moves and disconnects for whoever has the permissions", async () => {
+    const mute = vi.spyOn(api, "voiceMute").mockResolvedValue(undefined);
+    const move = vi.spyOn(api, "voiceMove").mockResolvedValue(undefined);
+    const disconnect = vi.spyOn(api, "voiceDisconnect").mockRejectedValue(new Error("Você só pode moderar pessoas com cargos abaixo do seu."));
+    open({ moderator: true });
+    fireEvent.contextMenu(tile("Bia"));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Silenciar no servidor" }));
+    expect(mute).toHaveBeenCalledWith(channel.id, "user-2", true);
+
+    fireEvent.contextMenu(tile("Bia"));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Mover para outra sala" }));
+    const dialog = screen.getByRole("dialog", { name: "Mover Bia" });
+    expect(within(dialog).getByRole("combobox", { name: "Sala de voz" })).toHaveDisplayValue("palco");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Mover" }));
+    expect(move).toHaveBeenCalledWith(channel.id, "user-2", "voice-2");
+    expect(screen.queryByRole("dialog", { name: "Mover Bia" })).not.toBeInTheDocument();
+
+    fireEvent.contextMenu(tile("Bia"));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Desconectar da chamada" }));
+    expect(disconnect).toHaveBeenCalledWith(channel.id, "user-2");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Você só pode moderar pessoas com cargos abaixo do seu.");
+  });
+
+  it("offers no moderation over the owner", () => {
+    open({ moderator: true, participants: [self, { ...friend, peerId: "owner", user: owner }] });
+    fireEvent.contextMenu(tile("Dona"));
+    const menu = screen.getByRole("menu", { name: "Ações de Dona" });
+    expect(within(menu).getByRole("slider")).toBeInTheDocument();
+    expect(within(menu).queryByRole("menuitem", { name: "Silenciar no servidor" })).not.toBeInTheDocument();
+    expect(within(menu).queryByRole("menuitem", { name: "Mover para outra sala" })).not.toBeInTheDocument();
   });
 });

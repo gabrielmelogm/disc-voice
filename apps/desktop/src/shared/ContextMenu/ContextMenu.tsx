@@ -10,14 +10,29 @@ export interface MenuItem {
   danger?: boolean;
 }
 
+/** A slider inside the menu (like a person's volume); the menu stays open while it moves. */
+export interface MenuSlider {
+  slider: true;
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  /** How the value reads, like "120%". */
+  format: (value: number) => string;
+  onChange: (value: number) => void;
+}
+
 /** A line between groups of items. */
 export const SEPARATOR = "separator";
 
-/** Items left out (`false`, `null`) are dropped, as are separators at the ends or in a row. */
-export type MenuEntry = MenuItem | typeof SEPARATOR | false | null | undefined;
+type Kept = MenuItem | MenuSlider | typeof SEPARATOR;
 
-export function menuEntries(entries: MenuEntry[]): (MenuItem | typeof SEPARATOR)[] {
-  const kept: (MenuItem | typeof SEPARATOR)[] = [];
+/** Items left out (`false`, `null`) are dropped, as are separators at the ends or in a row. */
+export type MenuEntry = Kept | false | null | undefined;
+
+export function menuEntries(entries: MenuEntry[]): Kept[] {
+  const kept: Kept[] = [];
   for (const entry of entries) {
     if (!entry) continue;
     if (entry === SEPARATOR && (!kept.length || kept.at(-1) === SEPARATOR)) continue;
@@ -40,10 +55,24 @@ interface OpenMenu {
   x: number;
   y: number;
   label: string;
-  items: (MenuItem | typeof SEPARATOR)[];
+  items: Kept[];
   trigger: HTMLElement | null;
   /** Shown above the items, e.g. whose menu it is. */
   header?: ReactNode;
+}
+
+/** Menu items and sliders, as the arrow keys go through them. */
+const FOCUSABLE = "[role='menuitem'], .context-menu-slider input";
+
+function SliderRow({ item }: { item: MenuSlider }) {
+  const [value, setValue] = useState(item.value);
+  const text = item.format(value);
+  return <label className="context-menu-slider">
+    <span><span>{item.label}</span><output>{text}</output></span>
+    <input type="range" tabIndex={-1} min={item.min} max={item.max} step={item.step ?? 1} value={value} aria-valuetext={text}
+      onPointerEnter={event => event.currentTarget.focus()}
+      onChange={event => { const next = Number(event.currentTarget.value); setValue(next); item.onChange(next); }} />
+  </label>;
 }
 
 /**
@@ -85,7 +114,7 @@ function ContextMenu({ x, y, label, items, trigger, header, onClose }: OpenMenu 
   }, [x, y, items]);
 
   useEffect(() => {
-    ref.current?.querySelector<HTMLElement>("[role='menuitem']")?.focus();
+    ref.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
     const outside = (event: Event) => { if (!ref.current?.contains(event.target as Node)) onClose(); };
     const away = () => onClose();
     document.addEventListener("pointerdown", outside, true);
@@ -108,7 +137,7 @@ function ContextMenu({ x, y, label, items, trigger, header, onClose }: OpenMenu 
   }, [onClose, trigger]);
 
   function keys(event: KeyboardEvent) {
-    const buttons = Array.from(ref.current!.querySelectorAll<HTMLElement>("[role='menuitem']"));
+    const buttons = Array.from(ref.current!.querySelectorAll<HTMLElement>(FOCUSABLE));
     const index = buttons.indexOf(document.activeElement as HTMLElement);
     const go = (next: number) => { event.preventDefault(); buttons[(next + buttons.length) % buttons.length]?.focus(); };
     if (event.key === "ArrowDown") go(index + 1);
@@ -133,6 +162,7 @@ function ContextMenu({ x, y, label, items, trigger, header, onClose }: OpenMenu 
     {header && <><div className="context-menu-header">{header}</div><div role="separator" className="context-menu-separator" /></>}
     {items.map((item, index) => item === SEPARATOR
       ? <div key={`separator-${index}`} role="separator" className="context-menu-separator" />
+      : "slider" in item ? <SliderRow key={item.label} item={item} />
       : <button key={item.label} type="button" role="menuitem" tabIndex={-1} className={item.danger ? "danger" : ""}
         onPointerEnter={event => event.currentTarget.focus()}
         onClick={() => { dismiss(); item.onSelect(); }}>

@@ -285,10 +285,11 @@ impl Mixer {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// The local volume of one peer, from 0 (muted) to 1.
-    pub fn set_gain(&self, peer: &str, gain: f32) {
+    /// The local volume of one peer, from 0 (muted) to `max` (1 keeps the
+    /// original level; above it amplifies, and the mix still clips at full scale).
+    pub fn set_gain(&self, peer: &str, gain: f32, max: f32) {
         let gain = if gain.is_finite() {
-            gain.clamp(0.0, 1.0)
+            gain.clamp(0.0, max)
         } else {
             1.0
         };
@@ -494,15 +495,25 @@ mod tests {
     #[test]
     fn mixer_applies_each_peers_volume() {
         let mixer = Mixer::default();
-        mixer.set_gain("a", 0.5);
-        mixer.set_gain("muted", 0.0);
-        mixer.set_gain("loud", 7.0);
+        mixer.set_gain("a", 0.5, 1.0);
+        mixer.set_gain("muted", 0.0, 1.0);
+        mixer.set_gain("loud", 7.0, 1.0);
         mixer.push("a", &[0.4; PRIME]);
         mixer.push("muted", &[0.4; PRIME]);
         let mut out = [0.0; CHUNK];
         mixer.mix(&mut out);
         assert!(out.iter().all(|&sample| (sample - 0.2).abs() < 1e-6));
-        assert_eq!(mixer.gains()["loud"], 1.0, "never above the original");
+        assert_eq!(mixer.gains()["loud"], 1.0, "never above the cap");
+
+        // A voice can be amplified up to its cap.
+        let voices = Mixer::default();
+        voices.set_gain("quiet", 2.0, 2.0);
+        voices.set_gain("too loud", 9.0, 2.0);
+        voices.push("quiet", &[0.2; PRIME]);
+        let mut out = [0.0; CHUNK];
+        voices.mix(&mut out);
+        assert!(out.iter().all(|&sample| (sample - 0.4).abs() < 1e-6));
+        assert_eq!(voices.gains()["too loud"], 2.0);
 
         // The volume outlives the peer's audio, not the peer.
         mixer.remove("a");

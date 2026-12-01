@@ -157,6 +157,12 @@ pub mod native {
         engine.set_screen_volume(&peer_id, volume);
     }
 
+    /// Our local volume (0 to 2) for a peer's voice.
+    #[tauri::command]
+    pub fn call_voice_volume(engine: State<'_, CallEngine>, peer_id: String, volume: f32) {
+        engine.set_voice_volume(&peer_id, volume);
+    }
+
     /// Sends what the camera engine captures (after `camera_start_call`) to
     /// the call, at most `frame_rate` per second and `bitrate` bits per second
     /// for each peer. Our own tile is drawn from its JPEGs (`camera_frame`).
@@ -263,6 +269,9 @@ pub mod native {
 
     #[tauri::command]
     pub fn call_screen_volume() {}
+
+    #[tauri::command]
+    pub fn call_voice_volume() {}
 
     #[tauri::command]
     pub fn call_camera_start() -> Result<(), String> {

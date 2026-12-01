@@ -27,6 +27,7 @@ impl MigratorTrait for Migrator {
             Box::new(EveryoneWithoutManageChannels),
             Box::new(InviteManagement),
             Box::new(MessageKind),
+            Box::new(VoiceModeration),
             Box::new(UserLanguage),
         ]
     }
@@ -58,6 +59,38 @@ impl MigrationTrait for UserLanguage {
         manager
             .get_connection()
             .execute_unprepared("ALTER TABLE users DROP COLUMN language;")
+            .await?;
+        Ok(())
+    }
+}
+
+struct VoiceModeration;
+
+impl MigrationName for VoiceModeration {
+    fn name(&self) -> &str {
+        "m20261209_000022_voice_moderation"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for VoiceModeration {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        // Silenced in the server's voice rooms by someone who may "Silenciar
+        // membros": it lasts while the person stays in the server, in a call
+        // or not, until someone with the permission lifts it.
+        manager
+            .get_connection()
+            .execute_unprepared(
+                "ALTER TABLE members ADD COLUMN voice_muted boolean NOT NULL DEFAULT false;",
+            )
+            .await?;
+        Ok(())
+    }
+
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .get_connection()
+            .execute_unprepared("ALTER TABLE members DROP COLUMN voice_muted;")
             .await?;
         Ok(())
     }

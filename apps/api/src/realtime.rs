@@ -50,7 +50,11 @@ const MAX_CONNECTIONS_PER_USER: usize = 10;
 struct Voice {
     channel: Uuid,
     server: Uuid,
+    /// The participant's own microphone switch.
     muted: bool,
+    /// Silenced by the moderation (`members.voice_muted`): the microphone
+    /// stays off whatever `voice.state` says, until someone lifts it.
+    server_muted: bool,
     deafened: bool,
     /// Sharing the screen: the video arrives over the peer connections.
     screen: bool,
@@ -169,7 +173,10 @@ impl Hub {
     fn participants(clients: &HashMap<Uuid, Client>, channel: Uuid) -> Vec<Value> {
         let mut members: Vec<_> = clients.iter().filter_map(|(id, c)| {
             let voice = c.voice.as_ref().filter(|v| v.channel == channel)?;
-            Some(json!({ "peerId": id, "user": c.user, "muted": voice.muted, "deafened": voice.deafened, "screen": voice.screen, "camera": voice.camera, "screenAudio": voice.screen_audio }))
+            Some(json!({
+                "peerId": id, "user": c.user, "muted": voice.muted || voice.server_muted, "serverMuted": voice.server_muted,
+                "deafened": voice.deafened, "screen": voice.screen, "camera": voice.camera, "screenAudio": voice.screen_audio
+            }))
         }).collect();
         members.sort_by_key(|m| m["peerId"].as_str().unwrap_or_default().to_owned());
         members
@@ -642,6 +649,7 @@ impl Hub {
         channel: channel::Model,
         muted: bool,
         deafened: bool,
+        server_muted: bool,
     ) -> ApiResult<bool> {
         let mut clients = self.clients.lock().unwrap();
         let user = clients.get(&id).ok_or_else(ApiError::unauthorized)?.user.id;
@@ -673,6 +681,7 @@ impl Hub {
             channel: channel.id,
             server: server_of(&channel)?,
             muted,
+            server_muted,
             deafened,
             screen: false,
             camera: false,
@@ -713,6 +722,75 @@ impl Hub {
             let voice = voice.clone();
             self.changed(&clients, &voice);
         }
+    }
+
+    /// Whether this account is in this voice room, on any connection.
+    pub(crate) fn user_in_room(&self, user: Uuid, channel: Uuid) -> bool {
+        Self::in_room(&self.clients.lock().unwrap(), user, channel)
+    }
+
+    /// Silences (or lets speak again) this person in the server's voice
+    /// rooms; everyone in the room sees it.
+    pub(crate) fn set_server_muted(&self, server: Uuid, user: Uuid, muted: bool) {
+        let mut clients = self.clients.lock().unwrap();
+        let mut rooms = Vec::new();
+        for client in clients.values_mut().filter(|c| c.user.id == user) {
+            if let Some(voice) = client.voice.as_mut().filter(|v| v.server == server) {
+                voice.server_muted = muted;
+                rooms.push(voice.clone());
+            }
+        }
+        for voice in rooms {
+            self.changed(&clients, &voice);
+        }
+    }
+
+    /// Takes this person out of a voice room on the moderation's behalf:
+    /// moved to `to` (their app joins it next) or disconnected. `Ok(false)`
+    /// when they are not in the room.
+    pub(crate) fn take_out(
+        &self,
+        user: Uuid,
+        channel: Uuid,
+        by: &UserView,
+        to: Option<channel::Model>,
+    ) -> ApiResult<bool> {
+        let mut clients = self.clients.lock().unwrap();
+        if let Some(to) = &to {
+            let others = clients
+                .values()
+                .filter(|c| {
+                    c.user.id != user && c.voice.as_ref().is_some_and(|v| v.channel == to.id)
+                })
+                .count();
+            if others >= self.capacity {
+                return Err(ApiError::bad("A sala de destino está cheia."));
+            }
+        }
+        let left: Vec<_> = clients
+            .iter_mut()
+            .filter(|(_, c)| {
+                c.user.id == user && c.voice.as_ref().is_some_and(|v| v.channel == channel)
+            })
+            .map(|(id, c)| (*id, c.voice.take().unwrap()))
+            .collect();
+        let Some((_, voice)) = left.first().cloned() else {
+            return Ok(false);
+        };
+        let payload = match to {
+            Some(to) => json!({
+                "type": "voice.left", "channelId": channel, "reason": "moved",
+                "by": by, "to": ChannelView::from(to)
+            }),
+            None => {
+                json!({ "type": "voice.left", "channelId": channel, "reason": "disconnected", "by": by })
+            }
+        };
+        for (id, _) in left {
+            self.direct(id, payload.clone());
+        }
+        self.changed(&clients, &voice);
+        Ok(true)
     }
 
     /// Where a connection may already type in a channel (checked before).
@@ -919,7 +997,15 @@ async fn command(state: &AppState, id: Uuid, user: &UserView, command: Command) 
             deafened,
         } => {
             let channel = require_channel(&state.db, channel_id, user.id, "voice").await?;
-            if state.realtime.join(id, channel.clone(), muted, deafened)? {
+            // Silenced by the moderation: it lasts across calls.
+            let server_muted = member::Entity::find_by_id((server_of(&channel)?, user.id))
+                .one(&state.db)
+                .await?
+                .is_some_and(|m| m.voice_muted);
+            if state
+                .realtime
+                .join(id, channel.clone(), muted, deafened, server_muted)?
+            {
                 // The arrival is only a notification: a failure here must not undo the join.
                 if let Err(error) = announce_arrival(state, user, &channel).await {
                     eprintln!(
@@ -1274,10 +1360,16 @@ mod tests {
         let first = client(&hub, user);
         let second = client(&hub, Uuid::new_v4());
         let third = client(&hub, Uuid::new_v4());
-        assert!(hub.join(first, target.clone(), false, false).is_ok());
-        assert!(hub.join(second, target.clone(), false, false).is_ok());
-        assert!(hub.join(third, previous.clone(), false, false).is_ok());
-        assert!(hub.join(third, target.clone(), false, false).is_err());
+        assert!(hub.join(first, target.clone(), false, false, false).is_ok());
+        assert!(hub
+            .join(second, target.clone(), false, false, false)
+            .is_ok());
+        assert!(hub
+            .join(third, previous.clone(), false, false, false)
+            .is_ok());
+        assert!(hub
+            .join(third, target.clone(), false, false, false)
+            .is_err());
         assert_eq!(
             hub.clients.lock().unwrap()[&third]
                 .voice
@@ -1287,7 +1379,9 @@ mod tests {
             previous.id
         );
         let replacement = client(&hub, user);
-        assert!(hub.join(replacement, target.clone(), true, false).is_ok());
+        assert!(hub
+            .join(replacement, target.clone(), true, false, false)
+            .is_ok());
         {
             let clients = hub.clients.lock().unwrap();
             assert!(clients[&first].voice.is_none());
@@ -1374,14 +1468,83 @@ mod tests {
         let user = Uuid::new_v4();
         let desktop = client(&hub, user);
         assert_eq!(
-            hub.join(desktop, first_room.clone(), false, false).ok(),
+            hub.join(desktop, first_room.clone(), false, false, false)
+                .ok(),
             Some(true)
         );
         // Same account, same room, another connection: not someone new.
         let laptop = client(&hub, user);
-        assert_eq!(hub.join(laptop, first_room, false, false).ok(), Some(false));
+        assert_eq!(
+            hub.join(laptop, first_room, false, false, false).ok(),
+            Some(false)
+        );
         // Moving to another room is an arrival there.
-        assert_eq!(hub.join(laptop, second_room, false, false).ok(), Some(true));
+        assert_eq!(
+            hub.join(laptop, second_room, false, false, false).ok(),
+            Some(true)
+        );
+    }
+
+    #[test]
+    fn moderation_silence_outlasts_voice_state_and_take_out_reaches_only_the_room() {
+        let hub = Hub {
+            capacity: 2,
+            ..Hub::new()
+        };
+        let mut events = hub.events.subscribe();
+        let server = Uuid::new_v4();
+        let room_a = room(server);
+        let room_b = room(server);
+        let (alvo, mod_user) = (Uuid::new_v4(), Uuid::new_v4());
+        let target = client(&hub, alvo);
+        let moderator = client(&hub, mod_user);
+        let by = hub.clients.lock().unwrap()[&moderator].user.clone();
+        assert!(hub
+            .join(target, room_a.clone(), false, false, false)
+            .is_ok());
+        let muted = |hub: &Hub| {
+            let clients = hub.clients.lock().unwrap();
+            let entry = Hub::participants(&clients, room_a.id)[0].clone();
+            (entry["muted"].clone(), entry["serverMuted"].clone())
+        };
+        hub.set_server_muted(server, alvo, true);
+        assert_eq!(muted(&hub), (json!(true), json!(true)));
+        // The person's own switch can't turn the microphone back on.
+        hub.update(target, Controls::default());
+        assert_eq!(muted(&hub), (json!(true), json!(true)));
+        hub.set_server_muted(server, alvo, false);
+        assert_eq!(muted(&hub), (json!(false), json!(false)));
+        // Another server's silence changes nothing here.
+        hub.set_server_muted(Uuid::new_v4(), alvo, true);
+        assert_eq!(muted(&hub), (json!(false), json!(false)));
+
+        assert!(hub.user_in_room(alvo, room_a.id) && !hub.user_in_room(alvo, room_b.id));
+        // Not in that room: nothing happens.
+        assert_eq!(hub.take_out(alvo, room_b.id, &by, None).ok(), Some(false));
+        // A full destination keeps the person where they are.
+        let others: Vec<_> = (0..2).map(|_| client(&hub, Uuid::new_v4())).collect();
+        for other in &others {
+            assert!(hub
+                .join(*other, room_b.clone(), false, false, false)
+                .is_ok());
+        }
+        assert!(hub
+            .take_out(alvo, room_a.id, &by, Some(room_b.clone()))
+            .is_err());
+        assert!(hub.user_in_room(alvo, room_a.id));
+        hub.leave(others[0]);
+        while events.try_recv().is_ok() {}
+        assert_eq!(
+            hub.take_out(alvo, room_a.id, &by, Some(room_b.clone()))
+                .ok(),
+            Some(true)
+        );
+        assert!(!hub.user_in_room(alvo, room_a.id));
+        let left = events.try_recv().unwrap();
+        assert_eq!(left.recipients, vec![target]);
+        assert_eq!(left.payload["reason"], "moved");
+        assert_eq!(left.payload["to"]["id"], json!(room_b.id));
+        assert_eq!(left.payload["by"]["id"], json!(mod_user));
     }
 
     #[test]
@@ -1391,10 +1554,10 @@ mod tests {
         let b = client(&hub, Uuid::new_v4());
         let room_a = room(Uuid::new_v4());
         let room_b = room(Uuid::new_v4());
-        assert!(hub.join(a, room_a.clone(), false, false).is_ok());
-        assert!(hub.join(b, room_b, false, false).is_ok());
+        assert!(hub.join(a, room_a.clone(), false, false, false).is_ok());
+        assert!(hub.join(b, room_b, false, false, false).is_ok());
         assert!(hub.signal(a, b, json!({})).is_err());
-        assert!(hub.join(b, room_a.clone(), false, false).is_ok());
+        assert!(hub.join(b, room_a.clone(), false, false, false).is_ok());
         assert!(hub.signal(a, b, json!({})).is_ok());
         hub.revoke(&b.to_string());
         assert!(hub.signal(a, b, json!({})).is_err());
@@ -1443,7 +1606,7 @@ mod tests {
 
         // Only from inside the room.
         assert!(hub.ring(caller, person(bia), place, home).is_err());
-        hub.join(caller, call.clone(), false, false).unwrap();
+        hub.join(caller, call.clone(), false, false, false).unwrap();
         let mut events = hub.events.subscribe();
         hub.ring(caller, person(bia), place, home).unwrap();
         let rang = emitted(&mut events, "voice.ring");
@@ -1460,7 +1623,7 @@ mod tests {
         assert!(hub.ring(caller, person(ana), place, home).is_err());
 
         // Joining from one device answers the call on all of them.
-        hub.join(desktop, call, false, false).unwrap();
+        hub.join(desktop, call, false, false, false).unwrap();
         let ended = emitted(&mut events, "voice.ring.ended");
         assert_eq!(ended.len(), 1);
         assert_eq!(ended[0].0, sorted(vec![caller, phone, desktop]));
@@ -1485,7 +1648,7 @@ mod tests {
         client(&hub, duda);
         let place = (call.id, "voz");
         let home = (server, "Servidor");
-        hub.join(caller, call.clone(), false, false).unwrap();
+        hub.join(caller, call.clone(), false, false, false).unwrap();
         // Nobody to ring without a connection.
         assert!(hub
             .ring(caller, person(Uuid::new_v4()), place, home)
@@ -1534,7 +1697,7 @@ mod tests {
         let server = Uuid::new_v4();
         let call = room(server);
         let caller = client(&hub, Uuid::new_v4());
-        hub.join(caller, call.clone(), false, false).unwrap();
+        hub.join(caller, call.clone(), false, false, false).unwrap();
         for _ in 0..MAX_RINGS_PER_CALLER {
             let other = Uuid::new_v4();
             client(&hub, other);

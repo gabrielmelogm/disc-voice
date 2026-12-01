@@ -80,6 +80,61 @@ beforeEach(() => {
 });
 afterEach(() => { vi.useRealTimers(); });
 
+describe("voice moderation", () => {
+  function microphone() {
+    const media = stream();
+    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: {
+      getUserMedia: vi.fn().mockResolvedValue(media.media),
+      enumerateDevices: vi.fn().mockResolvedValue([]), addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    } });
+    return media;
+  }
+  const moderator = { id: "user-9", email: "mod@example.com", name: "Bia" };
+
+  it("keeps the microphone off while the moderation silences us", async () => {
+    const media = microphone();
+    const { voice, event, send } = setup();
+    await voice.join(channel);
+    event({ type: "voice.joined", channelId: channel.id, peerId: "self", participants: [{ ...participant, muted: true, serverMuted: true }] });
+    expect(media.track.enabled).toBe(false);
+    expect(voice.getSnapshot()).toMatchObject({ serverMuted: true, muted: false });
+    expect(voice.getSnapshot().notice).toMatch(/moderação silenciou/);
+    send.mockClear();
+    voice.toggleMute();
+    expect(voice.getSnapshot().muted).toBe(false);
+    expect(media.track.enabled).toBe(false);
+    expect(send).not.toHaveBeenCalled();
+    expect(voice.getSnapshot().notice).toMatch(/não pode ligar o microfone/);
+
+    event({ type: "voice.participants", serverId: "server-1", channelId: channel.id, participants: [participant] });
+    expect(media.track.enabled).toBe(true);
+    expect(voice.getSnapshot()).toMatchObject({ serverMuted: false, notice: "A moderação liberou o seu microfone." });
+    vi.advanceTimersByTime(8_000);
+    expect(voice.getSnapshot().notice).toBe("");
+    voice.dispose();
+  });
+
+  it("joins the room it was moved to and says who disconnected it", async () => {
+    microphone();
+    const { voice, event, send } = setup();
+    await voice.join(channel);
+    event({ type: "voice.joined", channelId: channel.id, peerId: "self", participants: [participant] });
+    const stage = { ...channel, id: "voice-2", name: "palco" };
+    event({ type: "voice.left", channelId: channel.id, reason: "moved", by: moderator, to: stage });
+    expect(voice.getSnapshot().channel?.id).toBe("voice-2");
+    expect(voice.getSnapshot().notice).toBe("Bia moveu você para palco.");
+    await vi.waitFor(() => expect(send).toHaveBeenLastCalledWith({ type: "voice.join", channelId: "voice-2", muted: false, deafened: false }));
+    event({ type: "voice.joined", channelId: "voice-2", peerId: "self", participants: [participant] });
+    expect(voice.getSnapshot().status).toBe("connected");
+
+    sounds.playLeaveSound.mockClear();
+    event({ type: "voice.left", channelId: "voice-2", reason: "disconnected", by: moderator });
+    expect(voice.getSnapshot()).toMatchObject({ channel: null, status: "idle", notice: "Bia desconectou você da chamada." });
+    expect(sounds.playLeaveSound).toHaveBeenCalledOnce();
+    voice.dispose();
+  });
+});
+
 describe("voice lifecycle", () => {
   it("discards late microphone permissions after leaving", async () => {
     const media = stream();
@@ -616,6 +671,61 @@ describe("screen sharing in a call", () => {
     expect(setup().voice.getSnapshot().screenVolumes["user-2"]).toEqual({ volume: 0.5, muted: false });
   });
 
+  it("plays each voice at our volume, amplifies it above 100% and drops whoever is silenced", async () => {
+    const elements: HTMLAudioElement[] = [];
+    const RealAudio = window.Audio;
+    vi.stubGlobal("Audio", class extends RealAudio { constructor() { super(); elements.push(this); } });
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    const gains: { gain: { value: number } }[] = [];
+    const boosted = { id: "boosted" } as MediaStream;
+    const node = <T extends object>(extra: T) => ({ ...extra, connect: (next: unknown) => next, disconnect: vi.fn() });
+    vi.stubGlobal("AudioContext", class {
+      resume = vi.fn().mockResolvedValue(undefined);
+      close = vi.fn().mockResolvedValue(undefined);
+      createMediaStreamSource = () => node({});
+      createAnalyser = () => ({ fftSize: 512, getFloatTimeDomainData: vi.fn(), disconnect: vi.fn() });
+      createGain = () => { const gain = node({ gain: { value: 1 } }); gains.push(gain); return gain; };
+      createMediaStreamDestination = () => ({ stream: boosted });
+    });
+    const { voice, event } = await inCall();
+    const remote = { ...participant, peerId: "remote", user: { ...participant.user, id: "user-2", name: "Bia" } };
+    event({ type: "voice.participants", serverId: "server-1", channelId: channel.id, participants: [participant, remote] });
+    const [voiceElement] = elements;
+    const voiceStream = { id: "{mic}" } as MediaStream;
+    ScreenPeer.all.at(-1)!.ontrack!({ track: { kind: "audio" }, streams: [voiceStream] });
+    expect(voiceElement).toMatchObject({ volume: 1, muted: false });
+
+    voice.setVoiceVolume("user-2", 0.5);
+    expect(voiceElement.volume).toBe(0.5);
+    // A media element stops at 100%: louder goes through a gain.
+    voice.setVoiceVolume("user-2", 1.5);
+    expect(voiceElement.srcObject).toBe(boosted);
+    expect(voiceElement.volume).toBe(1);
+    expect(gains[0].gain.value).toBe(1.5);
+    voice.setVoiceVolume("user-2", 9);
+    expect(gains[0].gain.value).toBe(2);
+    voice.setVoiceVolume("user-2", 1);
+    expect(voiceElement.srcObject).toBe(voiceStream);
+
+    // Silenced for us only: nothing is sent to anyone.
+    voice.toggleVoiceMute("user-2");
+    expect(voiceElement.muted).toBe(true);
+    expect(voice.getSnapshot().voiceVolumes["user-2"]).toEqual({ volume: 1, muted: true });
+    voice.toggleVoiceMute("user-2");
+    expect(voiceElement.muted).toBe(false);
+    // Silenced by the moderation: dropped even if their app keeps sending.
+    event({ type: "voice.participants", serverId: "server-1", channelId: channel.id, participants: [participant, { ...remote, muted: true, serverMuted: true }] });
+    expect(voiceElement.muted).toBe(true);
+    event({ type: "voice.participants", serverId: "server-1", channelId: channel.id, participants: [participant, remote] });
+    expect(voiceElement.muted).toBe(false);
+    // Apart from the screen's volume.
+    expect(voice.getSnapshot().screenVolumes["user-2"]).toBeUndefined();
+    voice.setVoiceVolume("user-2", 1.25);
+    voice.dispose();
+
+    expect(setup().voice.getSnapshot().voiceVolumes["user-2"]).toEqual({ volume: 1.25, muted: false });
+  });
+
   it("asks peers for stereo Opus in what they describe", async () => {
     const { event } = await inCall();
     const peer = ScreenPeer.all[0] as unknown as ScreenPeer & { setRemoteDescription: ReturnType<typeof vi.fn> };
@@ -826,6 +936,7 @@ describe("native calls (Linux: WebKitGTK has no WebRTC)", () => {
       startScreenAudio: vi.spyOn(nativeCall, "startScreenAudio").mockResolvedValue(undefined),
       stopScreenAudio: vi.spyOn(nativeCall, "stopScreenAudio").mockResolvedValue(undefined),
       setScreenVolume: vi.spyOn(nativeCall, "setScreenVolume").mockResolvedValue(undefined),
+      setVoiceVolume: vi.spyOn(nativeCall, "setVoiceVolume").mockResolvedValue(undefined),
       frame: vi.spyOn(nativeCall, "frame").mockResolvedValue(new ArrayBuffer(0)),
       startCamera: vi.spyOn(nativeCall, "startCamera").mockResolvedValue(undefined),
       stopCamera: vi.spyOn(nativeCall, "stopCamera").mockResolvedValue(undefined),
@@ -890,6 +1001,28 @@ describe("native calls (Linux: WebKitGTK has no WebRTC)", () => {
     expect(engine.leave).toHaveBeenCalledWith(7);
     engine.emit({ type: "speaking", peerIds: ["remote"] });
     expect(voice.getSnapshot().speaking).toEqual([]);
+    voice.dispose();
+  });
+
+  it("sets each voice's volume in the engine, and keeps a silenced microphone off", async () => {
+    const { voice, event, engine } = await inNativeCall();
+    const remote = { ...participant, peerId: "remote", user: { ...participant.user, id: "user-2" } };
+    event({ type: "voice.participants", serverId: "server-1", channelId: channel.id, participants: [participant, remote] });
+    expect(engine.setVoiceVolume).toHaveBeenLastCalledWith("remote", 1);
+    voice.setVoiceVolume("user-2", 1.8);
+    expect(engine.setVoiceVolume).toHaveBeenLastCalledWith("remote", 1.8);
+    voice.toggleVoiceMute("user-2");
+    expect(engine.setVoiceVolume).toHaveBeenLastCalledWith("remote", 0);
+    voice.toggleVoiceMute("user-2");
+    event({ type: "voice.participants", serverId: "server-1", channelId: channel.id, participants: [participant, { ...remote, serverMuted: true }] });
+    expect(engine.setVoiceVolume).toHaveBeenLastCalledWith("remote", 0);
+
+    event({ type: "voice.participants", serverId: "server-1", channelId: channel.id, participants: [{ ...participant, serverMuted: true }, remote] });
+    expect(engine.mute).toHaveBeenLastCalledWith(true);
+    voice.toggleMute();
+    expect(engine.mute).toHaveBeenLastCalledWith(true);
+    event({ type: "voice.participants", serverId: "server-1", channelId: channel.id, participants: [participant, remote] });
+    expect(engine.mute).toHaveBeenLastCalledWith(false);
     voice.dispose();
   });
 

@@ -1,13 +1,18 @@
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import {
-  Eye, EyeOff, Headphones, LoaderCircle, Maximize, MessageSquareText, MicOff, Minimize, MonitorUp, PanelRight, PictureInPicture2, Signal, SignalHigh, SignalLow, SignalMedium,
-  SignalZero, Users, Video, Volume2, VolumeX, type LucideIcon,
+  ArrowRightLeft, Eye, EyeOff, Headphones, LoaderCircle, Maximize, MessageSquareText, Mic, MicOff, Minimize, MonitorUp, PanelRight, PhoneOff, PictureInPicture2, ShieldOff,
+  Signal, SignalHigh, SignalLow, SignalMedium, SignalZero, Users, Video, Volume2, VolumeOff, VolumeX, type LucideIcon,
 } from "lucide-react";
 import type { Channel, User, VoiceParticipant } from "@noxxie/shared";
+import { api, message } from "@/lib/api";
 import type { Realtime } from "@/lib/realtime";
-import { DEFAULT_SCREEN_VOLUME, effectiveVolume, screenLabel, type ScreenFeed, type ScreenVolume, type VideoFeed, type Voice, type VoiceState } from "@/lib/voice";
+import {
+  DEFAULT_SCREEN_VOLUME, DEFAULT_VOICE_VOLUME, effectiveVolume, MAX_VOICE_VOLUME, screenLabel, type ScreenFeed, type ScreenVolume, type VideoFeed, type Voice, type VoiceState,
+} from "@/lib/voice";
 import { NativeFramePreview } from "@/features/voice/NativeFramePreview";
 import { ProfileButton, useUserMenu } from "@/features/profile/ProfileCard";
+import { canModerateVoice, useServerRoles } from "@/features/servers/ServerRoles";
+import { SEPARATOR, type MenuEntry } from "@/shared/ContextMenu";
 import { TextChannel } from "@/features/chat/TextChannel";
 import { Avatar, LiveTag } from "@/shared/ui";
 import { FloatingPanel, usePanelWidth } from "@/shared/FloatingPanel";
@@ -30,8 +35,10 @@ export function CallStatus({ voice, state, serverName, onOpen }: {
 }) {
   const t = useT(messages);
   const tc = useT(common);
-  if (!state.channel) return state.error ? <p className={`${styles.callStatus} error`} role="status">{state.error}</p> : null;
-  if (state.status === "connected" && !state.playbackBlocked && !state.error) return null;
+  // Being moved, disconnected or silenced by the moderation.
+  const notice = state.notice ? <p className={styles.callStatus} role="status">{state.notice}</p> : null;
+  if (!state.channel) return state.error ? <p className={`${styles.callStatus} error`} role="status">{state.error}</p> : notice;
+  if (state.status === "connected" && !state.playbackBlocked && !state.error) return notice;
   return <section className={`${styles.callStatus} ${state.status === "error" ? "error" : ""}`} aria-label={t("currentCall")}>
     <span className={`status-dot ${state.status === "connected" ? "ok" : ""}`} />
     <button className={styles.callStatusMain} onClick={onOpen}><strong role="status">{t(voiceStatusKeys[state.status])}</strong><span>{state.channel.name}{serverName ? ` · ${serverName}` : ""}</span></button>
@@ -326,8 +333,18 @@ interface Reorder {
   onMove: (step: number) => void;
 }
 
-function Tile({ participant, speaking, self, camera, feed, ping, reorder }: {
+/** How someone is silenced: by the moderation (everyone sees it) or by us, for us only. */
+export function silencedLabel(participant: VoiceParticipant, localMuted: boolean) {
+  if (participant.serverMuted) return messages.t("mutedByModeration");
+  return localMuted ? messages.t("mutedForYou") : null;
+}
+
+function Tile({ participant, speaking, self, camera, feed, ping, reorder, localMuted = false, actions = [] }: {
   participant: VoiceParticipant; speaking: boolean; self: boolean;
+  /** We silenced this person's voice for us. */
+  localMuted?: boolean;
+  /** Volume and moderation entries of the right-click menu. */
+  actions?: MenuEntry[];
   /** The camera is on (for us: sending). */
   camera: boolean;
   feed: VideoFeed | null | undefined;
@@ -339,8 +356,9 @@ function Tile({ participant, speaking, self, camera, feed, ping, reorder }: {
   const name = participant.user.name;
   const video = camera && feed;
   const menu = useUserMenu();
-  const classes = [styles.callTile, speaking && "is-speaking", video && styles.hasVideo, reorder.dragging && styles.isDragging, reorder.target && styles.dropTarget];
-  return <li className={classes.filter(Boolean).join(" ")} tabIndex={0} onContextMenu={event => menu.open(event, participant.user)}
+  // Speaking while we silenced them: the ring blinks red instead of green.
+  const classes = [styles.callTile, speaking && "is-speaking", speaking && localMuted && "is-muted-speaking", video && styles.hasVideo, reorder.dragging && styles.isDragging, reorder.target && styles.dropTarget];
+  return <li className={classes.filter(Boolean).join(" ")} tabIndex={0} onContextMenu={event => menu.open(event, participant.user, { actions })}
     aria-label={t(self ? "tileSelf" : "tile", { name })}
     {...reorderProps(reorder, participant.user.id, event => event.target === event.currentTarget)}>
     {video
@@ -351,21 +369,112 @@ function Tile({ participant, speaking, self, camera, feed, ping, reorder }: {
     {camera && !feed && <span className={styles.tileLoading} role="status"><Video size={14} />{t("loadingCamera")}</span>}
     {participant.screen && <span className={styles.tileBadge}><MonitorUp size={14} aria-label={t("sharingScreen")} /></span>}
     <span className="tile-name">
-      {participant.muted && <MicOff size={14} aria-label={t("micOff")} />}
+      {participant.serverMuted
+        ? <ShieldOff size={14} aria-label={t("mutedByModeration")}><title>{t("mutedByModeration")}</title></ShieldOff>
+        : participant.muted && <MicOff size={14} aria-label={t("micOff")} />}
       {participant.deafened && <VolumeX size={14} aria-label={t("audioOff")} />}
+      {localMuted && <VolumeOff size={14} aria-label={t("mutedForYou")}><title>{t("mutedForYou")}</title></VolumeOff>}
       <span><ProfileButton user={participant.user} />{self ? ` ${t("youSuffix")}` : ""}</span>
     </span>
-    {speaking && <span className="sr-only">{t("speaking")}</span>}
+    {speaking && <span className="sr-only">{localMuted ? t("speakingMutedForYou") : t("speaking")}</span>}
     {menu.element}
   </li>;
+}
+
+/**
+ * The voice entries of someone's menu, wherever they show up in a room (the
+ * call's tiles, the room list): our volume for their voice, and what the
+ * moderation may do to them in that room. Render `element` for the move
+ * dialog and errors.
+ */
+export function useVoiceActions(voice: Voice | undefined, state: VoiceState, rooms: Channel[]) {
+  const t = useT(messages);
+  const roles = useServerRoles();
+  const [moving, setMoving] = useState<{ person: VoiceParticipant; room: Channel } | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!error) return;
+    const timer = setTimeout(() => setError(""), 5000);
+    return () => clearTimeout(timer);
+  }, [error]);
+
+  const actionsFor = (p: VoiceParticipant, room: Channel, isSelf: boolean): MenuEntry[] => {
+    if (isSelf || !voice) return [];
+    const id = p.user.id;
+    const setting = state.voiceVolumes[id] ?? DEFAULT_VOICE_VOLUME;
+    const run = (action: () => Promise<unknown>) => { setError(""); void action().catch(cause => setError(message(cause))); };
+    const moves = canModerateVoice(roles, id, "moveMembers");
+    const others = rooms.some(other => other.id !== room.id);
+    return [
+      { slider: true, label: t("voiceVolume"), value: Math.round(setting.volume * 100), min: 0, max: MAX_VOICE_VOLUME * 100, step: 5,
+        format: value => `${value}%`, onChange: value => voice.setVoiceVolume(id, value / 100) },
+      { label: setting.muted ? t("unmuteForMe") : t("muteForMe"), icon: setting.muted ? Volume2 : VolumeOff, onSelect: () => voice.toggleVoiceMute(id) },
+      SEPARATOR,
+      canModerateVoice(roles, id, "muteMembers") && {
+        label: p.serverMuted ? t("serverUnmute") : t("serverMute"), icon: p.serverMuted ? Mic : ShieldOff,
+        onSelect: () => run(() => api.voiceMute(room.id, id, !p.serverMuted)),
+      },
+      moves && others && { label: t("moveToRoom"), icon: ArrowRightLeft, onSelect: () => setMoving({ person: p, room }) },
+      moves && { label: t("disconnectFromCall"), icon: PhoneOff, danger: true, onSelect: () => run(() => api.voiceDisconnect(room.id, id)) },
+    ];
+  };
+
+  const element = <>
+    {error && <div className="floating-notice" role="alert">{error}</div>}
+    {moving && <MoveDialog channel={moving.room} person={moving.person} rooms={rooms.filter(other => other.id !== moving.room.id)} onClose={() => setMoving(null)} />}
+  </>;
+  return { actionsFor, element };
+}
+
+/** Picks the voice room someone is moved to; their app joins it and tells them who moved them. */
+function MoveDialog({ channel, person, rooms, onClose }: { channel: Channel; person: VoiceParticipant; rooms: Channel[]; onClose: () => void }) {
+  const t = useT(messages);
+  const tc = useT(common);
+  const ref = useRef<HTMLDialogElement>(null);
+  const [to, setTo] = useState(rooms[0]?.id ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal?.();
+    return () => dialog?.close?.();
+  }, []);
+
+  async function confirm() {
+    if (!to) return;
+    setBusy(true);
+    setError("");
+    try { await api.voiceMove(channel.id, person.user.id, to); onClose(); }
+    catch (cause) { setError(message(cause)); setBusy(false); }
+  }
+
+  const name = person.user.name;
+  return <dialog ref={ref} className="action-dialog" aria-labelledby="move-title" onCancel={event => { event.preventDefault(); onClose(); }}>
+    <form method="dialog" onSubmit={event => { event.preventDefault(); void confirm(); }}>
+      <div className="dialog-heading"><h2 id="move-title">{t("moveTitle", { name })}</h2></div>
+      <p className="lede">{t("moveLede", { name, room: channel.name })}</p>
+      <div className="field"><label htmlFor="move-room">{t("voiceRoom")}</label>
+        <select id="move-room" autoFocus value={to} disabled={busy} onChange={event => setTo(event.target.value)}>
+          {rooms.map(room => <option key={room.id} value={room.id}>{room.name}</option>)}
+        </select>
+      </div>
+      {error && <p className="inline-error" role="alert">{error}</p>}
+      <div className="dialog-actions">
+        <button type="button" className="button secondary" onClick={onClose}>{tc("cancel")}</button>
+        <button type="submit" className="button primary" disabled={busy || !to}><ArrowRightLeft size={16} />{busy ? t("moving") : t("move")}</button>
+      </div>
+    </form>
+  </dialog>;
 }
 
 /** `realtime`, `revision`, `self` and `members` feed the room chat, as in a text channel. */
 const CHAT_MIN = 300;
 const CHAT_MAX = 640;
-export function VoiceChannel({ channel, voice, state, participants, online, realtime, revision, self, members, pip = false, onBack, onPanel }: {
+export function VoiceChannel({ channel, voice, state, participants, online, realtime, revision, self, members, rooms = [], pip = false, onBack, onPanel }: {
   channel: Channel; voice: Voice; state: VoiceState; participants: VoiceParticipant[]; online: boolean;
   realtime: Realtime; revision: number; self?: User; members?: User[];
+  /** The server's voice rooms, to move someone to. */
+  rooms?: Channel[];
   /** The window floats one screen in picture-in-picture meanwhile. */
   pip?: boolean;
   /** "Voltar para geral" after leaving: the server's first text channel. */
@@ -436,6 +545,10 @@ export function VoiceChannel({ channel, voice, state, participants, online, real
     onMove: step => reorderTo(key, index + step),
   });
 
+  const selfUser = self;
+  const voiceActions = useVoiceActions(voice, state, rooms);
+  const actionsFor = (p: VoiceParticipant, isSelf: boolean) => voiceActions.actionsFor(p, channel, isSelf);
+
   const openChat = !chatOpen && <button className={`button small ${styles.openChat}`} aria-label={t("openRoomChat")} onClick={() => setChatOpen(true)}><MessageSquareText size={16} />{t("openChat")}</button>;
   const stripElements = items.map((item, index) => {
     if ("share" in item) return <ShareThumb key={item.key} share={item.share} voice={voice} paused={pip} reorder={reorderFor(item.key, index)} />;
@@ -444,7 +557,10 @@ export function VoiceChannel({ channel, voice, state, participants, online, real
     const camera = active && (self ? state.camera === "live" : !!p.camera);
     const feed = self ? state.localCamera : state.remoteCameras[p.peerId];
     const ping = !active ? undefined : self ? state.serverLatency : state.latency[p.peerId] ?? null;
-    return <Tile key={p.peerId} participant={p} speaking={state.speaking.includes(p.peerId)} self={self} camera={camera} feed={feed} ping={ping} reorder={reorderFor(item.key, index)} />;
+    // Our account on another device counts as us too.
+    const isSelf = self || (!!selfUser && p.user.id === selfUser.id);
+    return <Tile key={p.peerId} participant={p} speaking={state.speaking.includes(p.peerId)} self={self} camera={camera} feed={feed} ping={ping}
+      localMuted={!isSelf && !!state.voiceVolumes[p.user.id]?.muted} actions={actionsFor(p, isSelf)} reorder={reorderFor(item.key, index)} />;
   });
 
   return <div className={styles.callLayout}>
@@ -481,6 +597,7 @@ export function VoiceChannel({ channel, voice, state, participants, online, real
         {!online && <small>{t("waitingServer")}</small>}
       </div>}
       {active && state.status !== "connected" && <p className={styles.callProgress} role="status"><LoaderCircle size={16} className="spin" />{t(voiceStatusKeys[state.status])}</p>}
+      {voiceActions.element}
     </section>
 
     {/* Only the panel closes: the call goes on. */}

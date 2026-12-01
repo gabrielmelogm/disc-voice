@@ -359,6 +359,10 @@ export const PERMISSIONS = {
   banMembers: 64,
   pinMessages: 128,
   callMembers: 256,
+  /** Silence someone in the server's voice rooms, and lift it. */
+  muteMembers: 512,
+  /** Move someone to another voice room, or take them out of the call. */
+  moveMembers: 1024,
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;
@@ -572,7 +576,13 @@ export interface ReadState {
 export interface VoiceParticipant {
   peerId: string;
   user: User;
+  /** The microphone is off: by the person, or by the moderation (`serverMuted`). */
   muted: boolean;
+  /**
+   * Silenced by the moderation: the person can't turn the microphone back on,
+   * and apps drop their voice meanwhile. Absent from older servers.
+   */
+  serverMuted?: boolean;
   deafened: boolean;
   /** Sharing the screen; the video arrives over the peer connection. */
   screen: boolean;
@@ -625,8 +635,14 @@ export type RealtimeEvent =
   | { type: "server.snapshot"; serverId: string | null; channels: Record<string, VoiceParticipant[]> }
   | { type: "voice.participants"; serverId: string; channelId: string; participants: VoiceParticipant[] }
   | { type: "voice.joined"; channelId: string; peerId: string; participants: VoiceParticipant[] }
-  /** `removed`: the user left or was banned, or the server was deleted. */
+  /**
+   * `removed`: the user left or was banned, or the server was deleted.
+   * `moved`: `by` moved the user to the room `to`, which the app joins next.
+   * `disconnected`: `by` took the user out of the call.
+   */
   | { type: "voice.left"; channelId: string; reason: "left" | "replaced" | "removed" }
+  | { type: "voice.left"; channelId: string; reason: "moved"; by: User; to: Channel }
+  | { type: "voice.left"; channelId: string; reason: "disconnected"; by: User }
   | { type: "voice.signal"; channelId: string; peerId: string; data: SignalPayload }
   /** Someone entered a voice room of one of the user's servers (sent to every online member). */
   | { type: "voice.member.joined"; serverId: string; serverName: string; channelId: string; channelName: string; user: User }

@@ -7,7 +7,7 @@ import { activityDetail, activityLabel } from "@/lib/activity";
 import { mediaUrl, message } from "@/lib/api";
 import { motionSrc, useReducedMotion } from "@/lib/motion";
 import { MediaViewer, type Media } from "@/features/chat/MessageContent";
-import { SEPARATOR, useContextMenu } from "@/shared/ContextMenu";
+import { SEPARATOR, useContextMenu, type MenuEntry } from "@/shared/ContextMenu";
 import { friendshipWith } from "@/features/dms/Friends";
 import { BanDialog, canBanUser, RoleBadges, useCanBan, useServerRoles } from "@/features/servers/ServerRoles";
 import { useT } from "@/i18n";
@@ -197,8 +197,11 @@ export function useUserMenu() {
     return () => clearTimeout(timer);
   }, [error]);
 
-  /** `where`: where the person is, shown under their name above the items. */
-  const open = useCallback((event: ReactMouseEvent, user: User, { where }: { where?: string } = {}) => {
+  /**
+   * `where`: where the person is, shown under their name above the items.
+   * `actions`: of where the person shows up (a call), before the ban.
+   */
+  const open = useCallback((event: ReactMouseEvent, user: User, { where, actions = [] }: { where?: string; actions?: MenuEntry[] } = {}) => {
     const anchor = event.currentTarget as HTMLElement;
     // Authors known only from imported Discord messages have just a profile.
     const person = user.id !== selfId && !user.discord;
@@ -211,6 +214,8 @@ export function useUserMenu() {
       friendship === "incoming" && { label: t("acceptFriendRequest"), icon: UserCheck, onSelect: () => run(() => friends!.accept(user.id)) },
       person && onMessage && { label: t("sendDirectMessage"), icon: MessageCircle, onSelect: () => onMessage(user) },
       person && call?.canCall(user) && { label: t("callTo", { room: call.roomName }), icon: PhoneCall, onSelect: () => call.onCall(user) },
+      SEPARATOR,
+      ...actions,
       SEPARATOR,
       canBanUser(roles, user.id) && { label: t("banUser"), icon: Ban, danger: true, onSelect: () => setBanning(user) },
     ], where === undefined ? undefined : <>

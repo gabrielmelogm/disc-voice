@@ -71,6 +71,8 @@ export const nativeCall = {
   stopScreenAudio: () => invoke<void>("call_screen_audio_stop"),
   /** Our local volume (0 to 1) for the audio of a peer's screen. */
   setScreenVolume: (peerId: string, volume: number) => invoke<void>("call_screen_volume", { peerId, volume }),
+  /** Our volume (0 to 2) for a peer's voice. */
+  setVoiceVolume: (peerId: string, volume: number) => invoke<void>("call_voice_volume", { peerId, volume }),
   /** Sends what the camera engine captures (after `startForCall`) to the call. */
   startCamera: (frameRate: number, bitrate: number) => invoke<void>("call_camera_start", { frameRate, bitrate }),
   stopCamera: () => invoke<void>("call_camera_stop"),

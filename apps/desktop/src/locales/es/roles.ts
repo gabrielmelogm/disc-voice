@@ -20,6 +20,10 @@ export default {
   permBanMembersDescription: "Permite a los miembros banear y desbanear a personas con roles por debajo del suyo.",
   permCallMembers: "Llamar a la sala de voz",
   permCallMembersDescription: "Permite a los miembros llamar a otras personas del servidor a la sala de voz en la que están.",
+  permMuteMembers: "Silenciar miembros",
+  permMuteMembersDescription: "Permite que los miembros apaguen el micrófono de personas con roles inferiores en las salas de voz, sin que puedan volver a encenderlo, y quiten ese silencio.",
+  permMoveMembers: "Mover miembros",
+  permMoveMembersDescription: "Permite que los miembros muevan a personas con roles inferiores a otra sala de voz o las desconecten de la llamada.",
 
   owner: "Propietario",
   ownerTooltip: "Propietario del servidor",

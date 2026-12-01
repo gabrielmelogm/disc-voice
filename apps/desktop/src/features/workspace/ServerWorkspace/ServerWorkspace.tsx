@@ -178,6 +178,15 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
   // Only the rooms we can see: the list and the profile card never name a private room.
   const rooms = useMemo(() => roomPresence(channels.filter(c => c.type === "voice"), voiceOccupants(participants, voiceState)), [channels, participants, voiceState]);
   const rings = useVoiceRings({ realtime: realtime.client, connected: realtime.status === "connected", user, status: myStatus.status });
+  // Moved to another room by the moderation: the screen follows the call if it showed the old room.
+  const lastCallRoom = useRef<string | null>(null);
+  useEffect(() => {
+    const room = voiceState.channel;
+    if (!room) return;
+    const previous = lastCallRoom.current;
+    lastCallRoom.current = room.id;
+    if (previous && previous !== room.id && channelId === previous && room.serverId === selected) setChannelId(room.id);
+  }, [voiceState.channel, channelId, selected]);
   useUpdateChecks(realtime.client);
   useNotifications({
     realtime: realtime.client,
@@ -492,7 +501,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
     style={panelWidth !== null ? { "--panel-width": `${panelWidth}px` } as CSSProperties : undefined}>
     <div className={styles.workspaceBody} inert={dmsOpen}>
     {server ? <ChannelSidebar server={server} channels={channels} channelId={channelId} unread={unread.counts}
-      participants={participants} voiceState={voiceState} selfId={user.id} loading={channelLoading} error={channelError}
+      participants={participants} voiceState={voiceState} calls={voice} selfId={user.id} loading={channelLoading} error={channelError}
       onSelect={openChannel} onJoin={joinVoice}
       onCreate={managesChannels ? type => setDialog({ kind: "channel", server, channelType: type }) : undefined}
       onEdit={managesChannels ? next => setDialog({ kind: "edit-channel", server, channel: next }) : undefined}
@@ -524,7 +533,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
             voiceState={voiceState} onShowMembers={() => setMembersOpen(true)} width={detailsWidth} onResize={setDetailsWidth} onClose={() => setDetailsOpen(false)} />}
         </main>
         : channel?.type === "voice" ? <VoiceChannel channel={channel} voice={voice} state={voiceState} online={realtime.status === "connected"} pip={pip.active}
-          realtime={realtime.client} revision={realtime.revision} self={user} members={people} onPanel={setRoomPanel}
+          realtime={realtime.client} revision={realtime.revision} self={user} members={people} rooms={voiceChannels} onPanel={setRoomPanel}
           onBack={() => { const text = channels.find(c => c.type === "text"); if (text) openChannel(text); }}
           participants={voiceState.channel?.id === channel.id && inCall ? voiceState.participants : participants[channel.id] || []} />
         : <div className="empty-state">

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
-import { ChevronDown, ChevronUp, HeadphoneOff, History, MessageSquareText, MicOff, Pencil, Plus, RefreshCw, Settings, Trash2, UserPlus, Volume2 } from "lucide-react";
+import { ChevronDown, ChevronUp, HeadphoneOff, History, MessageSquareText, MicOff, Pencil, Plus, RefreshCw, Settings, ShieldOff, Trash2, UserPlus, Volume2, VolumeOff } from "lucide-react";
 import type { Channel, Server, VoiceParticipant } from "@noxxie/shared";
-import type { VoiceState } from "@/lib/voice";
+import type { Voice, VoiceState } from "@/lib/voice";
 import { useUserMenu } from "@/features/profile/ProfileCard";
-import { SEPARATOR, useContextMenu } from "@/shared/ContextMenu";
+import { silencedLabel, useVoiceActions } from "@/features/voice/VoiceChannel";
+import { SEPARATOR, useContextMenu, type MenuEntry } from "@/shared/ContextMenu";
 import { Avatar, Badge, LiveTag, unreadLabel } from "@/shared/ui";
-import { useT } from "@/i18n";
+import { lower, useT } from "@/i18n";
 import { common } from "@/locales/common";
 import { workspace } from "@/locales/workspace";
 import styles from "./ChannelSidebar.module.css";
@@ -44,7 +45,7 @@ export function DeleteChannelDialog({ channel, busy, error, onConfirm, onClose }
 /** At most this many faces show on a closed room; the rest is a "+N". */
 const ROOM_FACES = 4;
 
-export function ChannelSidebar({ server, channels, channelId, unread = {}, participants, voiceState, selfId, loading, error, onSelect, onJoin, onCreate, onEdit, onDelete, onInvite, onReload, onSettings }: {
+export function ChannelSidebar({ server, channels, channelId, unread = {}, participants, voiceState, calls, selfId, loading, error, onSelect, onJoin, onCreate, onEdit, onDelete, onInvite, onReload, onSettings }: {
   server: Server;
   channels: Channel[];
   channelId: string | null;
@@ -52,6 +53,8 @@ export function ChannelSidebar({ server, channels, channelId, unread = {}, parti
   unread?: Record<string, number>;
   participants: Record<string, VoiceParticipant[]>;
   voiceState: VoiceState;
+  /** The call, for each person's volume in the rooms' menus. */
+  calls?: Voice;
   /** The signed-in user, marked "(você)" in the rooms. */
   selfId?: string;
   loading: boolean;
@@ -74,6 +77,8 @@ export function ChannelSidebar({ server, channels, channelId, unread = {}, parti
   const tc = useT(common);
   const text = channels.filter(item => item.type === "text");
   const voice = channels.filter(item => item.type === "voice");
+  // The same volume and moderation entries as in the call's tiles.
+  const voiceActions = useVoiceActions(calls, voiceState, voice);
   const connectedId = voiceState.channel && voiceState.status !== "error" ? voiceState.channel.id : null;
   const menu = useContextMenu();
   // Rooms opened to list who is in them, by channel id.
@@ -130,12 +135,18 @@ export function ChannelSidebar({ server, channels, channelId, unread = {}, parti
           </div>
           {open ? <>
             <ul id={listId} className={styles.roomPeople} aria-label={t("roomPeople", { name: item.name })}>
-              {people.map(p => <RoomPerson key={p.peerId} person={p} room={item.name} self={p.user.id === selfId} speaking={voiceState.speaking.includes(p.peerId)} />)}
+              {people.map(p => <RoomPerson key={p.peerId} person={p} room={item.name} self={p.user.id === selfId} speaking={voiceState.speaking.includes(p.peerId)}
+                localMuted={p.user.id !== selfId && !!voiceState.voiceVolumes[p.user.id]?.muted} actions={voiceActions.actionsFor(p, item, p.user.id === selfId)} />)}
             </ul>
             {!here && <button type="button" className={`button small full ${styles.roomJoin}`} aria-label={t("joinRoomNamed", { name: item.name })} onClick={() => onJoin(item)}>{t("joinRoom")}</button>}
           </> : <div className={styles.roomMeta}>
             {people.length > 0 && <span className="avatar-stack" aria-label={people.map(p => p.user.name).join(", ")}>
-              {people.slice(0, ROOM_FACES).map(p => <Avatar key={p.peerId} name={p.user.name} src={p.user.avatar} still={p.user.avatarStill} size="xs" speaking={voiceState.speaking.includes(p.peerId)} />)}
+              {people.slice(0, ROOM_FACES).map(p => {
+                const speaking = voiceState.speaking.includes(p.peerId);
+                // Speaking while we silenced them: the ring blinks red instead of green.
+                const blink = speaking && p.user.id !== selfId && !!voiceState.voiceVolumes[p.user.id]?.muted;
+                return <Avatar key={p.peerId} name={p.user.name} src={p.user.avatar} still={p.user.avatarStill} size="xs" speaking={speaking} className={blink ? "is-muted-speaking" : ""} />;
+              })}
               {people.length > ROOM_FACES && <span className={`avatar avatar-xs ${styles.moreFaces}`} aria-hidden="true">+{people.length - ROOM_FACES}</span>}
             </span>}
             <span className={styles.roomCount}>{people.length ? "" : t("nobodyHere")}</span>
@@ -145,24 +156,38 @@ export function ChannelSidebar({ server, channels, channelId, unread = {}, parti
         </section>;
       })}
     </nav>
+    {voiceActions.element}
   </aside>;
 }
 
 /** Someone in a room: a click (or right-click) opens their menu, which can call them into the user's room. */
-function RoomPerson({ person, room, self, speaking }: { person: VoiceParticipant; room: string; self: boolean; speaking: boolean }) {
+function RoomPerson({ person, room, self, speaking, localMuted = false, actions = [] }: {
+  person: VoiceParticipant; room: string; self: boolean; speaking: boolean;
+  /** We silenced this person's voice for us. */
+  localMuted?: boolean;
+  /** Volume and moderation entries, as in the call's tiles. */
+  actions?: MenuEntry[];
+}) {
   const t = useT(workspace);
   const menu = useUserMenu();
   const { user } = person;
-  const state = [speaking && t("personSpeaking"), person.screen && t("personSharingScreen"), person.deafened ? t("personAudioOff") : person.muted && t("personMicOff")].filter(Boolean).join(", ");
-  const open = (event: ReactMouseEvent) => menu.open(event, user, { where: t("inRoom", { room }) });
+  const silenced = silencedLabel(person, localMuted);
+  const state = [
+    speaking && t("personSpeaking"), person.screen && t("personSharingScreen"), person.deafened ? t("personAudioOff") : !person.serverMuted && person.muted && t("personMicOff"),
+    silenced && lower(silenced),
+  ].filter(Boolean).join(", ");
+  const open = (event: ReactMouseEvent) => menu.open(event, user, { where: t("inRoom", { room }), actions });
   return <li>
     <button type="button" className={styles.roomPerson} aria-haspopup="menu" aria-label={t("personOptions", { person: `${user.name}${self ? t("you") : ""}${state ? `, ${state}` : ""}` })}
       onClick={open} onContextMenu={open}>
-      <Avatar name={user.name} src={user.avatar} still={user.avatarStill} size="sm" speaking={speaking} />
+      <Avatar name={user.name} src={user.avatar} still={user.avatarStill} size="sm" speaking={speaking} className={speaking && localMuted ? "is-muted-speaking" : ""} />
       <span className={styles.personName}>{user.name}{self && t("you")}</span>
       {person.screen && <LiveTag />}
-      {(person.muted || person.deafened) && <MicOff size={16} className={styles.personOff} aria-hidden="true" />}
+      {person.serverMuted
+        ? <ShieldOff size={16} className={styles.personOff} aria-hidden="true" />
+        : (person.muted || person.deafened) && <MicOff size={16} className={styles.personOff} aria-hidden="true" />}
       {person.deafened && <HeadphoneOff size={16} className={styles.personOff} aria-hidden="true" />}
+      {localMuted && <VolumeOff size={16} className={styles.personOff} aria-hidden="true" />}
     </button>
     {menu.element}
   </li>;

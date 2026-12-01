@@ -83,6 +83,15 @@ export interface ScreenVolume {
 
 export const DEFAULT_SCREEN_VOLUME: ScreenVolume = { volume: 1, muted: false };
 
+/**
+ * Our local volume for someone's voice: from 0 to `MAX_VOICE_VOLUME` (2 is
+ * twice as loud), and `muted` silences them for us only. Apart from the
+ * volume of their screen.
+ */
+export type VoiceVolume = ScreenVolume;
+export const MAX_VOICE_VOLUME = 2;
+export const DEFAULT_VOICE_VOLUME: VoiceVolume = { volume: 1, muted: false };
+
 export type CameraPresence = "unknown" | "ready" | "none" | "missing";
 
 export interface VoiceState {
@@ -130,6 +139,12 @@ export interface VoiceState {
   screenAudio: boolean;
   /** Our volume for each person's screen audio, by user ID (saved). */
   screenVolumes: Record<string, ScreenVolume>;
+  /** Our volume for each person's voice, and whom we silenced for us, by user ID (saved). */
+  voiceVolumes: Record<string, VoiceVolume>;
+  /** The moderation silenced us in this server: the microphone stays off. */
+  serverMuted: boolean;
+  /** Something that happened to our call, like being moved; clears itself. */
+  notice: string;
   /** Whether this app can send a webcam in calls. */
   cameraSupported: boolean;
   camera: "idle" | "starting" | "live";
@@ -158,7 +173,12 @@ export interface VoiceState {
 
 interface Peer {
   pc: RTCPeerConnection;
+  /** Plays the peer's voice (through `boost` while it is above 100%). */
   audio: HTMLAudioElement;
+  /** The peer's voice as received. */
+  voice?: MediaStream;
+  /** Amplifies the voice above 100%, which a media element can't do. */
+  boost?: { source: MediaStreamAudioSourceNode; gain: GainNode; keepalive: HTMLAudioElement };
   /** The audio of the peer's shared screen, played apart from its voice. */
   screenAudio?: HTMLAudioElement;
   screenSender?: RTCRtpSender;
@@ -207,18 +227,22 @@ function savedScreenFrameRate(): ScreenFrameRate {
   return preference("screenFrameRate") === "60" ? 60 : 30;
 }
 
-function savedScreenVolumes(): Record<string, ScreenVolume> {
+/** Volumes saved under `key`, each from 0 to `max`. */
+function savedVolumes(key: "screenVolumes" | "voiceVolumes", max: number): Record<string, ScreenVolume> {
   try {
-    const saved = JSON.parse(preference("screenVolumes") || "{}") as Record<string, Partial<ScreenVolume>>;
+    const saved = JSON.parse(preference(key) || "{}") as Record<string, Partial<ScreenVolume>>;
     const volumes: Record<string, ScreenVolume> = {};
     for (const [userId, value] of Object.entries(saved)) {
       if (!value || typeof value !== "object") continue;
-      const volume = typeof value.volume === "number" && Number.isFinite(value.volume) ? Math.min(1, Math.max(0, value.volume)) : 1;
+      const volume = typeof value.volume === "number" && Number.isFinite(value.volume) ? Math.min(max, Math.max(0, value.volume)) : 1;
       volumes[userId] = { volume, muted: value.muted === true };
     }
     return volumes;
   } catch { return {}; }
 }
+
+const savedScreenVolumes = () => savedVolumes("screenVolumes", 1);
+const savedVoiceVolumes = () => savedVolumes("voiceVolumes", MAX_VOICE_VOLUME);
 
 /** What actually plays: 0 while muted. */
 export function effectiveVolume(setting: ScreenVolume = DEFAULT_SCREEN_VOLUME) {
@@ -300,6 +324,7 @@ export class Voice {
     speaking: [], devices: [], inputId: preference("input"), outputId: preference("output"), playbackBlocked: false, deviceBusy: false,
     peerId: "", screenSupported: false, native: false, screen: "idle", screenInfo: null, localScreen: null, remoteScreens: {}, focusedScreen: null, pausedScreens: {}, screenPausedBy: {},
     shareAudio: preference("screenAudio") !== "off", screenAudio: false, screenVolumes: savedScreenVolumes(),
+    voiceVolumes: savedVoiceVolumes(), serverMuted: false, notice: "",
     screenQuality: savedScreenQuality(), screenFrameRate: savedScreenFrameRate(), screenShare: null,
     cameraSupported: typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia,
     camera: "idle", cameraId: preference("camera"), cameraQuality: savedQuality(), cameras: [], localCamera: null, remoteCameras: {},
@@ -484,8 +509,21 @@ export class Voice {
       try { this.send({ type: "voice.leave" }); } catch { /* Socket closed concurrently. */ }
     }
     this.cleanup();
-    this.update({ status: "idle", channel: null, since: null, participants: [], speaking: [], error: "", playbackBlocked: false, deviceBusy: false, peerId: "" });
+    this.update({ status: "idle", channel: null, since: null, participants: [], speaking: [], error: "", playbackBlocked: false, deviceBusy: false, peerId: "", serverMuted: false });
   };
+
+  private noticeTimer?: ReturnType<typeof setTimeout>;
+  /** Tells the user what happened to their call, for a few seconds. */
+  private notify(notice: string) {
+    clearTimeout(this.noticeTimer);
+    this.update({ notice });
+    this.noticeTimer = setTimeout(() => this.update({ notice: "" }), 8_000);
+  }
+
+  /** Whether our microphone may send: our switches, and the moderation's silence. */
+  private micOn() {
+    return !this.state.muted && !this.state.deafened && !this.state.serverMuted;
+  }
 
   /** The user hangs up: the cue plays here, not on the leaves the app does on its own. */
   hangUp = () => {
@@ -501,7 +539,7 @@ export class Voice {
 
   private prepareTracks(stream: MediaStream) {
     stream.getAudioTracks().forEach(track => {
-      track.enabled = !this.state.muted && !this.state.deafened;
+      track.enabled = this.micOn();
       track.onended = () => {
         if (this.stream === stream) this.fail(voice.t("micDisconnected"));
       };
@@ -509,6 +547,11 @@ export class Voice {
   }
 
   toggleMute = () => {
+    // Only someone with "Silenciar membros" lifts the moderation's silence.
+    if (this.state.serverMuted && this.state.channel) {
+      this.notify(voice.t("mutedCantUnmute"));
+      return;
+    }
     this.update({ muted: !this.state.muted });
     saveFlag("muted", this.state.muted);
     this.syncControls();
@@ -520,16 +563,18 @@ export class Voice {
     saveFlag("deafened", this.state.deafened);
     this.syncControls();
   };
+  /** Turns the microphone on or off as our switches and the moderation say. */
+  private applyMic() {
+    this.stream?.getAudioTracks().forEach(track => { track.enabled = this.micOn(); });
+    if (this.nativeId !== undefined) void nativeCall.mute(!this.micOn()).catch(() => {});
+  }
   private syncControls() {
-    this.stream?.getAudioTracks().forEach(track => { track.enabled = !this.state.muted && !this.state.deafened; });
-    this.peers.forEach((peer, id) => {
-      peer.audio.muted = this.state.deafened;
+    this.applyMic();
+    this.peers.forEach((_, id) => {
+      this.applyVoiceVolume(id);
       this.applyScreenVolume(id);
     });
-    if (this.nativeId !== undefined) {
-      void nativeCall.mute(this.state.muted || this.state.deafened).catch(() => {});
-      void nativeCall.deafen(this.state.deafened).catch(() => {});
-    }
+    if (this.nativeId !== undefined) void nativeCall.deafen(this.state.deafened).catch(() => {});
     if (this.joined) {
       try {
         this.send({
@@ -770,6 +815,86 @@ export class Voice {
     if (!element) return;
     element.volume = volume;
     element.muted = this.state.deafened || volume === 0;
+  }
+
+  /** Our volume (0 to 2) for someone's voice; their screen audio keeps its own. */
+  setVoiceVolume = (userId: string, volume: number) => {
+    const clamped = Number.isFinite(volume) ? Math.min(MAX_VOICE_VOLUME, Math.max(0, volume)) : 1;
+    const previous = this.state.voiceVolumes[userId] ?? DEFAULT_VOICE_VOLUME;
+    this.saveVoiceVolume(userId, { ...previous, volume: clamped });
+  };
+
+  /** Silences someone's voice for us only; nobody is told. */
+  toggleVoiceMute = (userId: string) => {
+    const previous = this.state.voiceVolumes[userId] ?? DEFAULT_VOICE_VOLUME;
+    this.saveVoiceVolume(userId, { ...previous, muted: !previous.muted });
+  };
+
+  private saveVoiceVolume(userId: string, setting: VoiceVolume) {
+    const voiceVolumes = { ...this.state.voiceVolumes, [userId]: setting };
+    savePreference("voiceVolumes", JSON.stringify(voiceVolumes));
+    this.update({ voiceVolumes });
+    for (const participant of this.state.participants) {
+      if (participant.user.id === userId && participant.peerId !== this.peerId) this.applyVoiceVolume(participant.peerId);
+    }
+  }
+
+  /**
+   * What a peer's voice plays at for us: 0 while we silenced them or the
+   * moderation did (a modified app could keep sending it), else our volume.
+   */
+  private voiceLevel(peerId: string) {
+    const participant = this.state.participants.find(p => p.peerId === peerId);
+    if (!participant) return 1;
+    if (participant.serverMuted) return 0;
+    return effectiveVolume(this.state.voiceVolumes[participant.user.id]);
+  }
+
+  /** Applies our volume for a peer's voice to what plays it now. */
+  private applyVoiceVolume(peerId: string) {
+    const volume = this.voiceLevel(peerId);
+    if (this.nativeId !== undefined) {
+      if (this.nativeStates.has(peerId)) void nativeCall.setVoiceVolume(peerId, volume).catch(() => {});
+      return;
+    }
+    const peer = this.peers.get(peerId);
+    if (!peer) return;
+    peer.audio.muted = this.state.deafened || volume === 0;
+    if (volume <= 1 || !peer.voice || !this.context) {
+      if (peer.boost) this.endBoost(peer);
+      peer.audio.volume = Math.min(1, volume);
+      return;
+    }
+    // A media element plays at most 100%: above it, the voice goes through a gain.
+    if (!peer.boost) {
+      const source = this.context.createMediaStreamSource(peer.voice);
+      const gain = this.context.createGain();
+      const output = this.context.createMediaStreamDestination();
+      source.connect(gain).connect(output);
+      // Chromium only feeds a received stream to Web Audio while an element plays it.
+      const keepalive = new Audio();
+      keepalive.muted = true;
+      keepalive.srcObject = peer.voice;
+      void keepalive.play().catch(() => {});
+      peer.boost = { source, gain, keepalive };
+      peer.audio.srcObject = output.stream;
+      void peer.audio.play().catch(() => {});
+    }
+    peer.boost.gain.gain.value = volume;
+    peer.audio.volume = 1;
+  }
+
+  private endBoost(peer: Peer) {
+    if (!peer.boost) return;
+    peer.boost.source.disconnect();
+    peer.boost.gain.disconnect();
+    peer.boost.keepalive.pause();
+    peer.boost.keepalive.srcObject = null;
+    peer.boost = undefined;
+    if (peer.voice) {
+      peer.audio.srcObject = peer.voice;
+      void peer.audio.play().catch(() => {});
+    }
   }
 
   private sendCamera(peer: Peer) {
@@ -1152,6 +1277,14 @@ export class Voice {
     if (event.type === "voice.left" && event.channelId === channel.id && this.joined) {
       this.leave();
       if (event.reason === "replaced") this.update({ error: voice.t("callReplaced") });
+      if (event.reason === "moved") {
+        void this.join(event.to);
+        this.notify(voice.t("movedYou", { name: event.by.name, room: event.to.name }));
+      }
+      if (event.reason === "disconnected") {
+        playLeaveSound();
+        this.notify(voice.t("disconnectedYou", { name: event.by.name }));
+      }
     }
     if (event.type === "voice.joined" && event.channelId === channel.id && this.mediaReady) {
       this.peerId = event.peerId;
@@ -1194,7 +1327,14 @@ export class Voice {
   }
 
   private participants(participants: VoiceParticipant[]) {
-    this.update({ participants });
+    const serverMuted = !!participants.find(p => p.peerId === this.peerId)?.serverMuted;
+    const silenced = serverMuted && !this.state.serverMuted;
+    const freed = !serverMuted && this.state.serverMuted;
+    this.update({ participants, serverMuted });
+    // Before any new peer: a silenced microphone never reaches it.
+    if (silenced || freed) this.applyMic();
+    if (silenced) this.notify(voice.t("moderationMutedYou"));
+    if (freed) this.notify(voice.t("moderationFreedYou"));
     for (const id of Object.keys(this.state.screenPausedBy)) {
       if (!participants.some(p => p.peerId === id)) this.pausedBy(id, false);
     }
@@ -1212,12 +1352,14 @@ export class Voice {
     const ids = new Set(participants.filter(p => p.peerId !== this.peerId).map(p => p.peerId));
     if (this.nativeId !== undefined) {
       this.nativePeers(ids);
-      ids.forEach(id => this.applyScreenVolume(id));
+      ids.forEach(id => { this.applyVoiceVolume(id); this.applyScreenVolume(id); });
       this.connectionState();
       return;
     }
     for (const id of this.peers.keys()) if (!ids.has(id)) this.removePeer(id);
     for (const id of ids) if (!this.peers.has(id)) this.addPeer(id);
+    // Someone may have been silenced or freed by the moderation.
+    ids.forEach(id => this.applyVoiceVolume(id));
     this.connectionState();
   }
 
@@ -1261,8 +1403,11 @@ export class Voice {
         return;
       }
       const stream = event.streams[0] || new MediaStream([event.track]);
+      this.endBoost(peer);
+      peer.voice = stream;
       audio.srcObject = stream;
       this.analyse(id, stream);
+      this.applyVoiceVolume(id);
       void this.sink(audio, this.state.outputId).catch(() => {
         this.update({ error: voice.t("outputFallback"), outputId: "" });
         return this.sink(audio, "").catch(() => {});
@@ -1394,6 +1539,8 @@ export class Voice {
     peer.pc.onnegotiationneeded = null;
     peer.pc.onconnectionstatechange = null;
     peer.pc.close();
+    peer.voice = undefined;
+    this.endBoost(peer);
     peer.audio.pause();
     peer.audio.srcObject = null;
     peer.screenAudio?.pause();

@@ -18,6 +18,10 @@ export default {
   permBanMembersDescription: "Permite que os membros banam e desbanam pessoas com cargos abaixo do deles.",
   permCallMembers: "Chamar para a sala de voz",
   permCallMembersDescription: "Permite que os membros chamem outras pessoas do servidor para a sala de voz em que estão.",
+  permMuteMembers: "Silenciar membros",
+  permMuteMembersDescription: "Permite que os membros desliguem o microfone de pessoas com cargos abaixo do deles nas salas de voz, sem que elas possam religá-lo, e retirem esse silêncio.",
+  permMoveMembers: "Mover membros",
+  permMoveMembersDescription: "Permite que os membros movam pessoas com cargos abaixo do deles para outra sala de voz ou as desconectem da chamada.",
 
   // Badges and the ban dialog
   owner: "Dono",

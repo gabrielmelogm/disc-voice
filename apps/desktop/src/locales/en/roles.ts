@@ -20,6 +20,10 @@ export default {
   permBanMembersDescription: "Lets members ban and unban people whose roles are below theirs.",
   permCallMembers: "Call to Voice Room",
   permCallMembersDescription: "Lets members call other people in the server to the voice room they're in.",
+  permMuteMembers: "Mute Members",
+  permMuteMembersDescription: "Lets members turn off the mic of people with lower roles in voice rooms, without them being able to turn it back on, and lift that mute.",
+  permMoveMembers: "Move Members",
+  permMoveMembersDescription: "Lets members move people with lower roles to another voice room or disconnect them from the call.",
 
   owner: "Owner",
   ownerTooltip: "Server owner",
