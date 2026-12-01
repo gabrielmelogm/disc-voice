@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { DETECT_PLATFORM_SCRIPT } from "@/lib/platform";
-import { Analytics } from "@vercel/analytics/next"
 import "./globals.css";
 
 const jakarta = localFont({
@@ -42,10 +41,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <style>{".reveal{opacity:1!important;transform:none!important}"}</style>
         </noscript>
       </head>
-      <body>
-        <Analytics />
-        {children}
-      </body>
+      <body>{children}</body>
     </html>
   );
 }

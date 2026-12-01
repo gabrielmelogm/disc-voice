@@ -2,13 +2,8 @@
   "name": "noxxie",
   "version": "0.1.0-beta.3",
   "private": true,
-  "workspaces": [
-    "apps/*",
-    "packages/*"
-  ],
-  "engines": {
-    "node": ">=22.12.0"
-  },
+  "workspaces": ["apps/*", "packages/*"],
+  "engines": { "node": ">=22.12.0" },
   "scripts": {
     "dev:api": "npm run db:up && cargo run -p disc-api",
     "db:up": "docker compose up -d --wait db",
