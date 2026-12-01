@@ -27,6 +27,8 @@ mod tray;
 
 #[cfg(any(windows, target_os = "linux"))]
 fn main() {
+    #[cfg(target_os = "linux")]
+    linux::use_bundled_fonts();
     migrate::legacy_data();
     app::run();
 }

@@ -5,7 +5,8 @@
 //! older distro). Browser launchers inherit them, and host programs such as
 //! `gio`, `kioclient` and `flatpak` then fail to load ("undefined symbol"),
 //! so links never open. The launchers run here with the AppImage's additions
-//! removed from their environment.
+//! removed from their environment (including the `FONTCONFIG_FILE` that
+//! `linux::use_bundled_fonts` points inside the AppImage).
 
 #[tauri::command]
 pub async fn open_url(url: String) -> Result<(), String> {
@@ -163,6 +164,10 @@ mod appimage {
                         "QT_PLUGIN_PATH",
                         "/tmp/.mount_Disc123/usr/lib/qt5/plugins/:/home/me/.local/lib/qt6/plugins"
                     ),
+                    (
+                        "FONTCONFIG_FILE",
+                        "/tmp/.mount_Disc123/usr/share/noxxie/fonts.conf"
+                    ),
                 ]),
                 vec![
                     ("LD_LIBRARY_PATH".into(), None),
@@ -176,6 +181,7 @@ mod appimage {
                         "QT_PLUGIN_PATH".into(),
                         Some("/home/me/.local/lib/qt6/plugins".into())
                     ),
+                    ("FONTCONFIG_FILE".into(), None),
                 ]
             );
         }

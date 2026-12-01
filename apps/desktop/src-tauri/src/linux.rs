@@ -6,6 +6,8 @@
 //! webcam is captured natively (disc-video). Only the microphone is granted
 //! to the page.
 
+use std::path::Path;
+
 use tauri::{Manager, Runtime};
 use webkit2gtk::{
     glib::object::Cast, PermissionRequestExt, SettingsExt, UserMediaPermissionRequest,
@@ -54,4 +56,22 @@ pub fn enable_media<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<()> {
         })?;
     }
     Ok(())
+}
+
+/// Inside the AppImage, points fontconfig at `usr/share/noxxie/fonts.conf`,
+/// which swaps the host's color fonts for the bundled CBDT emoji font: the
+/// bundled WebKitGTK aborts drawing COLRv1 fonts with a newer host FreeType.
+/// Runs first in `main`, before GTK or any other thread starts. A
+/// `FONTCONFIG_FILE` set by the user is kept.
+pub fn use_bundled_fonts() {
+    if std::env::var_os("FONTCONFIG_FILE").is_some() {
+        return;
+    }
+    let Some(appdir) = std::env::var_os("APPDIR") else {
+        return;
+    };
+    let config = Path::new(&appdir).join("usr/share/noxxie/fonts.conf");
+    if config.is_file() {
+        std::env::set_var("FONTCONFIG_FILE", config);
+    }
 }

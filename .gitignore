@@ -6,6 +6,8 @@ next-env.d.ts
 target/
 coverage/
 apps/desktop/src-tauri/gen/
+# Downloaded by apps/desktop/scripts/emoji-font.mjs.
+apps/desktop/src-tauri/appimage/fonts/*.ttf
 # Files stored by a local API (UPLOADS_DIR).
 /data/
 *.log

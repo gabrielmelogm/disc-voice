@@ -44,7 +44,10 @@
     "shortDescription": "Seu espaço para amigos e comunidades",
     "category": "SocialNetworking",
     "linux": {
-      "appimage": { "bundleMediaFramework": true },
+      "appimage": {
+        "bundleMediaFramework": true,
+        "files": { "/usr/share/noxxie": "appimage" }
+      },
       "deb": {
         "depends": [
           "libpulse0",
@@ -52,7 +55,8 @@
           "gstreamer1.0-plugins-good",
           "gstreamer1.0-pipewire",
           "libayatana-appindicator3-1"
-        ]
+        ],
+        "recommends": ["gstreamer1.0-libav"]
       },
       "rpm": {
         "depends": [
@@ -61,7 +65,8 @@
           "gstreamer1-plugins-good",
           "pipewire-gstreamer",
           "libayatana-appindicator-gtk3"
-        ]
+        ],
+        "recommends": ["gstreamer1-plugin-openh264", "gstreamer1-plugin-libav"]
       }
     },
     "windows": {

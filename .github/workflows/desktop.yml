@@ -188,7 +188,26 @@ jobs:
           # libunwind-dev that libgstreamer1.0-dev needs.
           sudo apt-get remove -y libunwind-14-dev || true
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends $LINUX_PACKAGES
+          sudo apt-get install -y --no-install-recommends $LINUX_PACKAGES gstreamer1.0-plugins-bad
+      # The AppImage bundles every plugin in GSTREAMER_PLUGINS_DIR. -base and
+      # -good have no H.264 or AAC decoder, so the MP4s recorded by phones
+      # would not play in the chat. Of -bad only these go in: the H.264 parser
+      # (videoparsersbad), OpenH264 and FAAD, a few MB in all
+      # (gstreamer1.0-libav would add ~120 MB of FFmpeg and its dependencies).
+      - name: Pick the GStreamer plugins for the AppImage
+        run: |
+          system=/usr/lib/x86_64-linux-gnu/gstreamer-1.0
+          picked="$RUNNER_TEMP/gstreamer-1.0"
+          mkdir -p "$picked"
+          dpkg -L gstreamer1.0-plugins-bad | grep '\.so$' | sort > "$RUNNER_TEMP/bad.txt"
+          for plugin in "$system"/*.so; do
+            grep -qxF "$plugin" "$RUNNER_TEMP/bad.txt" || cp "$plugin" "$picked/"
+          done
+          for plugin in videoparsersbad openh264 faad; do
+            cp "$system/libgst$plugin.so" "$picked/"
+          done
+          echo "GSTREAMER_PLUGINS_DIR=$picked" >> "$GITHUB_ENV"
+          ls "$picked"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
