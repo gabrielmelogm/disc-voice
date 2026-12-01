@@ -653,6 +653,31 @@ describe("VoiceChannel room chat", () => {
     expect(screen.getByRole("textbox", { name: "Mensagem para o chat da sala" })).toBeVisible();
   });
 
+  it("pops the chat out into its own window and docks it back when that window closes", async () => {
+    const popup = { closed: false, focus: vi.fn(), close: vi.fn() };
+    const open = vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
+    render(<VoiceChannel {...chat()} channel={channel} voice={voice() as unknown as Voice} state={state()} participants={[self, friend]} online />);
+    await userEvent.click(screen.getByRole("button", { name: "Destacar chat" }));
+    expect(open).toHaveBeenCalledWith("/#room-chat/server-1/voice-1", "noxxie-room-chat-voice-1", expect.stringContaining("popup"));
+    expect(screen.queryByRole("complementary", { name: "Chat da chamada" })).not.toBeInTheDocument();
+
+    // While out, the call screen brings that window forward instead of opening another.
+    await userEvent.click(screen.getByRole("button", { name: "Mostrar a janela do chat da sala" }));
+    expect(popup.focus).toHaveBeenCalled();
+    expect(open).toHaveBeenCalledTimes(1);
+
+    popup.closed = true;
+    expect(await screen.findByRole("complementary", { name: "Chat da chamada" }, { timeout: 2000 })).toBeInTheDocument();
+  });
+
+  it("keeps the chat docked when the window can't open", async () => {
+    vi.spyOn(window, "open").mockReturnValue(null);
+    render(<VoiceChannel {...chat()} channel={channel} voice={voice() as unknown as Voice} state={state()} participants={[self, friend]} online />);
+    await userEvent.click(screen.getByRole("button", { name: "Destacar chat" }));
+    expect(await screen.findByText("Não foi possível abrir o chat em outra janela.")).toHaveAttribute("role", "alert");
+    expect(screen.getByRole("complementary", { name: "Chat da chamada" })).toBeInTheDocument();
+  });
+
   it("remembers whether the chat was open after leaving the room", async () => {
     const room = () => <VoiceChannel {...chat()} channel={channel} voice={voice() as unknown as Voice} state={state()} participants={[self, friend]} online />;
     const first = render(room());

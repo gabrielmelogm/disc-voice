@@ -1,4 +1,6 @@
-use crate::{browser, call, camera, discord_rpc, notify, overlay, pip, ptt, screen, sounds, tray};
+use crate::{
+    browser, call, camera, discord_rpc, notify, overlay, pip, ptt, room_chat, screen, sounds, tray,
+};
 use disc_audio::{AudioAction, AudioDevices, AudioEngine, AudioStatus};
 use tauri::Manager;
 
@@ -250,7 +252,8 @@ pub fn run() {
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 // The call and the connection keep running; Quit in the tray menu exits.
-                if tray::hides_on_close(window) {
+                // Other windows (a popped-out room chat) simply close.
+                if window.label() == "main" && tray::hides_on_close(window) {
                     api.prevent_close();
                     // Watching a shared screen, it floats instead of hiding.
                     if !pip::on_close_to_tray(window) {
@@ -322,6 +325,7 @@ pub fn run() {
             overlay::native::overlay_show,
             overlay::native::overlay_hide,
             overlay::native::overlay_interactive,
+            room_chat::room_chat_open,
             pip::set_pip_ready,
             pip::pip_exit,
             tray::tray_supported,
