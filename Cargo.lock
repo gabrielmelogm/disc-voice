@@ -3591,6 +3591,7 @@ dependencies = [
  "disc-audio",
  "disc-call",
  "disc-video",
+ "gtk",
  "libloading 0.8.9",
  "libpulse-binding",
  "libpulse-simple-binding",

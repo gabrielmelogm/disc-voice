@@ -78,6 +78,9 @@ pub struct ScreenSource {
     pub kind: SourceKind,
     /// Native size of the source; `None` when the system does not say.
     pub size: Option<(u32, u32)>,
+    /// Where a shared monitor sits on the desktop, in the compositor's
+    /// logical coordinates; `None` when the system does not say.
+    pub position: Option<(i32, i32)>,
 }
 
 /// A running capture, as the UI sees it.
@@ -93,6 +96,10 @@ pub struct ScreenInfo {
     pub max_height: u32,
     pub frame_rate: u32,
     pub cursor: bool,
+    /// Where a shared monitor sits on the desktop (logical pixels), so the
+    /// app can draw over it; absent when unknown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub position: Option<(i32, i32)>,
 }
 
 /// Lets the UI abandon a start that is still waiting on the user, e.g.
@@ -347,6 +354,7 @@ impl<B: ScreenBackend> ScreenWorker<B> {
             max_height: request.max_height,
             frame_rate: request.frame_rate,
             cursor: request.cursor,
+            position: source.position,
         }))
     }
 
@@ -422,6 +430,7 @@ mod tests {
         ScreenSource {
             kind: SourceKind::Monitor,
             size: Some((2560, 1440)),
+            position: Some((0, 0)),
         }
     }
 
@@ -541,6 +550,7 @@ mod tests {
                 max_height: 720,
                 frame_rate: 60,
                 cursor: true,
+                position: Some((0, 0)),
             }
         );
         // The backend receives the normalized request.
@@ -557,6 +567,7 @@ mod tests {
         let (mut worker, _, _) = worker(Pick::Share(ScreenSource {
             kind: SourceKind::Window,
             size: None,
+            position: None,
         }));
         let info = worker
             .start(&ScreenRequest::default(), &CancelToken::never())

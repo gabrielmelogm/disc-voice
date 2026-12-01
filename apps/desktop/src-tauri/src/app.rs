@@ -1,4 +1,4 @@
-use crate::{browser, call, camera, discord_rpc, notify, pip, screen, sounds, tray};
+use crate::{browser, call, camera, discord_rpc, notify, overlay, pip, screen, sounds, tray};
 use disc_audio::{AudioAction, AudioDevices, AudioEngine, AudioStatus};
 use tauri::Manager;
 
@@ -252,7 +252,8 @@ pub fn run() {
             if matches!(event, tauri::WindowEvent::Resized(_)) {
                 pip::on_resized(window);
             }
-            if matches!(event, tauri::WindowEvent::Destroyed) {
+            // Only the main window owns the call; the overlay comes and goes with sharing.
+            if matches!(event, tauri::WindowEvent::Destroyed) && window.label() == "main" {
                 window.state::<AudioEngine>().shutdown();
                 camera::shutdown(window);
                 screen::shutdown(window);
@@ -303,6 +304,8 @@ pub fn run() {
             save_theme_template,
             save_media,
             updater_platform,
+            overlay::native::overlay_show,
+            overlay::native::overlay_hide,
             pip::set_pip_ready,
             pip::pip_exit,
             tray::tray_supported,

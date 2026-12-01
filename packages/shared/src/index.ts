@@ -77,6 +77,8 @@ export interface ScreenInfo {
   maxHeight: number;
   frameRate: number;
   cursor: boolean;
+  /** Where a shared monitor sits on the desktop, in logical pixels; absent when unknown. */
+  position?: [number, number];
 }
 
 /** Banner colors from the design system palette. */

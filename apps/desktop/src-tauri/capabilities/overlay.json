@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "overlay",
+  "description": "A janela transparente sobre a tela compartilhada só recebe o que desenhar",
+  "windows": ["overlay"],
+  "platforms": ["linux"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}

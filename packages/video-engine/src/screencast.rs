@@ -280,9 +280,16 @@ fn parse_streams(streams: &glib::Variant) -> Vec<PortalStream> {
                     Some((u32::try_from(width).ok()?, u32::try_from(height).ok()?))
                 })
                 .filter(|&(width, height)| width > 0 && height > 0);
+            let position = properties
+                .lookup_value("position", None)
+                .and_then(|value| value.get::<(i32, i32)>());
             Some(PortalStream {
                 node_id,
-                source: ScreenSource { kind, size },
+                source: ScreenSource {
+                    kind,
+                    size,
+                    position,
+                },
             })
         })
         .collect()
@@ -560,6 +567,7 @@ mod tests {
                     source: ScreenSource {
                         kind: SourceKind::Monitor,
                         size: Some((2560, 1440)),
+                        position: Some((0, 0)),
                     },
                 },
                 PortalStream {
@@ -567,6 +575,7 @@ mod tests {
                     source: ScreenSource {
                         kind: SourceKind::Unknown,
                         size: None,
+                        position: None,
                     },
                 },
             ]

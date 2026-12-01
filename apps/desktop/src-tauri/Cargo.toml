@@ -35,6 +35,8 @@ libpulse-binding = "2.30.1"
 libpulse-simple-binding = "2.29.0"
 symphonia = { version = "0.5", default-features = false, features = ["mp3"] }
 webkit2gtk = { version = "2.0", features = ["v2_38"] }
+# The window over the shared monitor (overlay.rs): the same GTK as Tauri's.
+gtk = "0.18"
 # Checks for the AppIndicator library before the tray uses it (it panics without it).
 libloading = "0.8"
 # The browser launchers, run without the AppImage's bundled libraries (browser.rs).

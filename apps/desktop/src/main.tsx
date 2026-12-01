@@ -12,22 +12,32 @@ import "./styles/layout.css";
 import "./styles/video.css";
 import { App } from "./App";
 import { TitleBar } from "./shared/TitleBar";
+import { DesktopOverlay } from "./features/voice/ScreenAnnotations";
 import { preventDefaultContextMenu } from "./lib/contextMenu";
+import { isOverlayWindow } from "./lib/desktopOverlay";
 import { preventFileNavigation } from "./lib/files";
 import { applyAppearance } from "./lib/theme";
 
-applyAppearance();
-preventFileNavigation();
-// In development the menu stays, for "Inspect".
-if (import.meta.env.PROD) preventDefaultContextMenu();
+const root = ReactDOM.createRoot(document.getElementById("root")!);
+if (isOverlayWindow()) {
+  // The transparent window over the shared monitor: only the drawings. Clear
+  // before the first paint, or the whole monitor would flash the app's background.
+  document.documentElement.classList.add("overlay-window");
+  root.render(<React.StrictMode><DesktopOverlay /></React.StrictMode>);
+} else {
+  applyAppearance();
+  preventFileNavigation();
+  // In development the menu stays, for "Inspect".
+  if (import.meta.env.PROD) preventDefaultContextMenu();
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <div className="window-frame">
-      <TitleBar />
-      <div className="window-content">
-        <App />
+  root.render(
+    <React.StrictMode>
+      <div className="window-frame">
+        <TitleBar />
+        <div className="window-content">
+          <App />
+        </div>
       </div>
-    </div>
-  </React.StrictMode>,
-);
+    </React.StrictMode>,
+  );
+}

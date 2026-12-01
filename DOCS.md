@@ -438,6 +438,10 @@ Tudo passa pelo `/api/realtime` (`screen.point`, `screen.draw`, `screen.erase`, 
 - Mudar para *Só eu*: o outro lado vê “Desenhar” bloqueado; em *Escolher*, “Pedir para desenhar” chega como pedido no painel de quem compartilha.
 - Entrar na sala com desenhos já feitos: eles aparecem; parar de compartilhar: eles somem.
 
-Os desenhos aparecem sobre a tela dentro do app, não sobre a área de trabalho de quem compartilha.
+No app do Linux, quem compartilha a tela inteira também vê os cursores e os desenhos na própria área de trabalho. Para isso, o app abre uma janela transparente sobre o monitor compartilhado, que deixa os cliques passarem (`src-tauri/src/overlay.rs` e a página `index.html#overlay`). O monitor certo vem da posição que o portal ScreenCast informa. Como essa janela entra na captura, quem assiste também vê os desenhos no vídeo.
+
+- **Wayland:** uma janela comum não fica sempre por cima, então a janela vira uma superfície layer-shell, pela `libgtk-layer-shell`, carregada em tempo de execução. Funciona no KDE, no Sway, no Hyprland e em outros compositores wlroots. O Flatpak já traz a biblioteca. No `.deb` e no `.rpm` ela vem do sistema (`libgtk-layer-shell0` ou `gtk-layer-shell`). O GNOME não tem layer-shell, então a janela pode ficar atrás das outras.
+- **X11:** basta manter a janela por cima.
+- **Janela compartilhada e Windows:** com uma janela compartilhada (em vez da tela inteira) nada é desenhado, porque a janela se move. No Windows a sobreposição ainda não existe.
 
 Os testes automatizados não substituem essa verificação com drivers e hardware reais.

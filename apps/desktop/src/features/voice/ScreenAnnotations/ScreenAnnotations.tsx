@@ -107,26 +107,8 @@ export function AnnotationLayer({ frame, screen, store, annotations, participant
     return toPoint((event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height);
   };
 
-  // One name per person, on their latest stroke, so many strokes don't bury the screen in tags.
-  const tags = new Map<string, ScreenStroke>();
-  for (const stroke of strokes) if (stroke.userId !== selfId && stroke.points.length) tags.set(stroke.userId, stroke);
-
   return <div className={styles.layer} style={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height }}>
-    <svg className={styles.ink} viewBox={`0 0 ${SCALE} ${SCALE}`} preserveAspectRatio="none" aria-hidden>
-      {strokes.map(stroke => {
-        const style = strokeStyle(stroke.tool);
-        return <path key={`${stroke.userId}:${stroke.id}`} d={strokePath(stroke.points)} fill="none" stroke={DRAW_COLORS[stroke.color]}
-          strokeWidth={style.width} strokeOpacity={style.opacity} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />;
-      })}
-    </svg>
-    {[...tags.values()].map(stroke => {
-      const name = nameOf(stroke.userId);
-      if (!name) return null;
-      const hex = DRAW_COLORS[stroke.color];
-      const [x, y] = stroke.points[0];
-      return <span key={stroke.userId} className={styles.tag} aria-hidden
-        style={{ left: `${x / 100}%`, top: `${y / 100}%`, background: hex, color: LIGHT_COLORS.has(hex) ? "#1a1a1a" : "#ffffff" }}>{firstName(name)}</span>;
-    })}
+    <Drawings strokes={strokes} nameOf={nameOf} selfId={selfId} />
     {pointers.map(pointer => <Cursor key={pointer.peerId} pointer={pointer} name={nameOf(pointer.userId)} />)}
     {pointing && mine && <Cursor pointer={{ peerId: "", userId: selfId ?? "", at: mine, seen: 0 }} name={t("you")} color="#d4f542" />}
 
@@ -152,7 +134,34 @@ export function AnnotationLayer({ frame, screen, store, annotations, participant
   </div>;
 }
 
-function Cursor({ pointer, name, color }: { pointer: Pointer; name?: string; color?: string }) {
+/**
+ * The strokes, filling their parent, with the name of who drew them: one
+ * per person, on their latest stroke, so many strokes don't bury the screen
+ * in tags (our own go without).
+ */
+export function Drawings({ strokes, nameOf, selfId }: { strokes: ScreenStroke[]; nameOf: (userId: string) => string | undefined; selfId?: string }) {
+  const tags = new Map<string, ScreenStroke>();
+  for (const stroke of strokes) if (stroke.userId !== selfId && stroke.points.length) tags.set(stroke.userId, stroke);
+  return <>
+    <svg className={styles.ink} viewBox={`0 0 ${SCALE} ${SCALE}`} preserveAspectRatio="none" aria-hidden>
+      {strokes.map(stroke => {
+        const style = strokeStyle(stroke.tool);
+        return <path key={`${stroke.userId}:${stroke.id}`} d={strokePath(stroke.points)} fill="none" stroke={DRAW_COLORS[stroke.color]}
+          strokeWidth={style.width} strokeOpacity={style.opacity} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />;
+      })}
+    </svg>
+    {[...tags.values()].map(stroke => {
+      const name = nameOf(stroke.userId);
+      if (!name) return null;
+      const hex = DRAW_COLORS[stroke.color];
+      const [x, y] = stroke.points[0];
+      return <span key={stroke.userId} className={styles.tag} aria-hidden
+        style={{ left: `${x / 100}%`, top: `${y / 100}%`, background: hex, color: LIGHT_COLORS.has(hex) ? "#1a1a1a" : "#ffffff" }}>{firstName(name)}</span>;
+    })}
+  </>;
+}
+
+export function Cursor({ pointer, name, color }: { pointer: Pointer; name?: string; color?: string }) {
   const hex = color ?? pointerColor(pointer.userId);
   const [x, y] = pointer.at;
   return <span className={styles.cursor} style={{ left: `${x / 100}%`, top: `${y / 100}%` }} aria-hidden>

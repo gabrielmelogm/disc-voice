@@ -67,3 +67,7 @@
 .person p { flex: 1; min-width: 0; margin: 0; overflow: hidden; font-size: 14px; line-height: 20px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .person small { color: var(--ink-subtle); font-size: 12px; }
 .panel-foot { margin-top: auto; display: flex; flex-direction: column; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); }
+
+/* The window over the shared monitor: only the drawings, on nothing. */
+.desktop { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+:global(html.overlay-window), :global(html.overlay-window body), :global(html.overlay-window #root) { min-width: 0; background: transparent !important; }
