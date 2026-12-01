@@ -1,5 +1,7 @@
 import { PhoneIncoming, PhoneOff, Volume2 } from "lucide-react";
 import type { IncomingRing, RingNotice } from "@/hooks/useVoiceRings";
+import { useT } from "@/i18n";
+import { voice } from "@/locales/voice";
 import { Avatar } from "@/shared/ui";
 import styles from "./IncomingCall.module.css";
 
@@ -9,6 +11,7 @@ export function IncomingCall({ rings, onAccept, onDecline }: {
   onAccept: (ring: IncomingRing) => void;
   onDecline: (ring: IncomingRing) => void;
 }) {
+  const t = useT(voice);
   // Announced, not focused: a call arriving while typing must not take the keys.
   // The live region stays mounted so screen readers notice what enters it.
   return <div className={styles.stack} aria-live="assertive">
@@ -17,12 +20,12 @@ export function IncomingCall({ rings, onAccept, onDecline }: {
       return <section key={ring.caller.id} className={styles.card} role="group" aria-labelledby={`${id}-title`} aria-describedby={`${id}-where`}>
         <span className={styles.avatar}><Avatar name={ring.caller.name} src={ring.caller.avatar} still={ring.caller.avatarStill} size="md" speaking /></span>
         <div className={styles.text}>
-          <strong id={`${id}-title`}>{ring.caller.name} está chamando você</strong>
+          <strong id={`${id}-title`}>{t("callingYou", { name: ring.caller.name })}</strong>
           <span id={`${id}-where`}><Volume2 size={13} aria-hidden="true" />{ring.channelName} · {ring.serverName}</span>
         </div>
         <div className={styles.actions}>
-          <button type="button" className="button danger-soft small" onClick={() => onDecline(ring)}><PhoneOff size={15} />Recusar</button>
-          <button type="button" className="button primary small" onClick={() => onAccept(ring)}><PhoneIncoming size={15} />Entrar</button>
+          <button type="button" className="button danger-soft small" onClick={() => onDecline(ring)}><PhoneOff size={15} />{t("decline")}</button>
+          <button type="button" className="button primary small" onClick={() => onAccept(ring)}><PhoneIncoming size={15} />{t("join")}</button>
         </div>
       </section>;
     })}

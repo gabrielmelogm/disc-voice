@@ -3,6 +3,7 @@ import type { Channel, ChosenStatus, RealtimeEvent, User } from "@noxxie/shared"
 import { mentionText } from "@/lib/mentions";
 import type { Realtime } from "@/lib/realtime";
 import type { VoiceState } from "@/lib/voice";
+import { notifications } from "@/locales/notifications";
 import { notificationPrefs, playNotificationSound, playVoiceConnectSound, showDesktopNotification } from "@/lib/notifications";
 
 const PREVIEW_LENGTH = 100;
@@ -20,10 +21,11 @@ function focused() {
 function messageTitle(event: Extract<RealtimeEvent, { type: "message.created" }>, channels: Channel[]) {
   const { message } = event;
   const known = channels.find(c => c.id === message.channelId);
-  if (event.channelType === "voice") return `${message.author.name} no chat de ${event.channelName ?? known?.name ?? "sala"}`;
+  const author = message.author.name;
+  if (event.channelType === "voice") return notifications.t("messageInRoomChat", { author, room: event.channelName ?? known?.name ?? notifications.t("roomFallback") });
   const channel = event.channelName ?? (known?.type === "text" ? known.name : undefined);
-  if (!channel) return message.author.name;
-  return event.serverName ? `${message.author.name} em #${channel} (${event.serverName})` : `${message.author.name} em #${channel}`;
+  if (!channel) return author;
+  return event.serverName ? notifications.t("messageInServerChannel", { author, channel, server: event.serverName }) : notifications.t("messageInChannel", { author, channel });
 }
 
 /**
@@ -76,7 +78,7 @@ export function useNotifications({ realtime, user, status, voiceState, viewingCh
       if (quiet) return;
       playNotificationSound();
       if (!focused() && prefs.desktop) {
-        void showDesktopNotification(`${event.user.name} entrou em #${event.channelName}`, event.serverName, event.user.name);
+        void showDesktopNotification(notifications.t("joinedVoice", { name: event.user.name, channel: event.channelName }), event.serverName, event.user.name);
       }
     }
   }), [realtime]);

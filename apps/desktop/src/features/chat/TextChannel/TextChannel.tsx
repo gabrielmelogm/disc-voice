@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, ty
 import type { Channel, ChatMessage, CloudFile, GifChoice, MessagePage, Reaction, ReadState, Server, User } from "@noxxie/shared";
 import { FileText, History, ImagePlay, LogOut, MessageSquareText, Pencil, Pin, PinOff, Plus, Reply, SendHorizontal, Smile, SmilePlus, Trash2, Upload, X } from "lucide-react";
 import { TYPING_INTERVAL, typingLabel, useTyping } from "@/hooks/useTyping";
+import { formatDateTime, useT } from "@/i18n";
 import { api, message } from "@/lib/api";
 import { dayLabel, messageTime } from "@/lib/display";
 import { fileProblem, MAX_FILES_PER_MESSAGE, uploadFile } from "@/lib/files";
@@ -16,6 +17,8 @@ import { Attachments, fileSize, ImageThumb, imageLinks, inviteLinks, InviteCard,
 import { ProfileButton } from "@/features/profile/ProfileCard";
 import { TopRoleBadge, useCan, useServerRoles } from "@/features/servers/ServerRoles";
 import { Avatar } from "@/shared/ui";
+import { chat } from "@/locales/chat";
+import { common } from "@/locales/common";
 import styles from "./TextChannel.module.css";
 
 const GROUP_WINDOW = 7 * 60_000;
@@ -69,7 +72,7 @@ export function clipboardFiles(data: DataTransfer | null, now = new Date()): Fil
     if (file.name && !/^image\.(png|jpe?g|gif|webp|bmp)$/i.test(file.name)) return file;
     const extension = file.type.split("/")[1]?.replace("jpeg", "jpg") || "png";
     const suffix = files.length > 1 ? ` (${index + 1})` : "";
-    return new File([file], `Captura de tela ${stamp}${suffix}.${extension}`, { type: file.type, lastModified: file.lastModified });
+    return new File([file], `${chat.t("screenshotName", { stamp })}${suffix}.${extension}`, { type: file.type, lastModified: file.lastModified });
   });
 }
 
@@ -91,12 +94,13 @@ export function newDividerId(messages: ChatMessage[], lastReadId: string | null,
 
 /** Marks a message pinned to its channel. */
 function PinnedTag({ at }: { at: string }) {
-  return <span className={styles.pinnedTag} title={`Fixada em ${new Date(at).toLocaleString("pt-BR")}`}><Pin size={12} aria-hidden="true" />Fixada</span>;
+  const t = useT(chat);
+  return <span className={styles.pinnedTag} title={t("pinnedAt", { date: formatDateTime(at) })}><Pin size={12} aria-hidden="true" />{t("pinned")}</span>;
 }
 
 /** "3 novas mensagens", up to the API's cap of 100. */
 function unreadCountLabel(count: number) {
-  return count >= 100 ? "100+ novas mensagens" : `${count} ${count === 1 ? "nova mensagem" : "novas mensagens"}`;
+  return count >= 100 ? chat.t("unreadMax") : chat.t("unread", { count });
 }
 
 /**
@@ -123,6 +127,7 @@ export function TextChannel({ channel, realtime, revision, self, focusId, readSt
   autoFocus?: boolean;
   servers?: Server[]; onJoined?: (server: Server) => void; onInviteOpen?: (code: string) => void;
 }) {
+  const t = useT(chat);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [pending, setPending] = useState<Pending[]>([]);
   const [content, setContent] = useState("");
@@ -303,8 +308,8 @@ export function TextChannel({ channel, realtime, revision, self, focusId, readSt
   const activeSuggestion = Math.min(mentionIndex, Math.max(0, options.length - 1));
   // Nobody fits: say so while a single word is being typed, instead of hiding the list.
   const mentionEmpty = !mention || options.length || /\s/.test(mention.query) ? ""
-    : !mentionable.length ? "Ninguém para mencionar ainda. Convide pessoas para o servidor."
-    : `Ninguém encontrado para “@${mention.query}”.`;
+    : !mentionable.length ? t("mentionNobody")
+    : t("mentionNotFound", { query: mention.query });
 
   async function toggleReaction(item: ChatMessage, emoji: string, add: boolean) {
     if (!self) return;
@@ -416,7 +421,7 @@ export function TextChannel({ channel, realtime, revision, self, focusId, readSt
     if (!files.length) return;
     const problems: string[] = [];
     const room = MAX_FILES_PER_MESSAGE - drafts.length;
-    if (files.length > room) problems.push(`Envie no máximo ${MAX_FILES_PER_MESSAGE} arquivos por mensagem.`);
+    if (files.length > room) problems.push(t("tooManyFiles", { max: MAX_FILES_PER_MESSAGE }));
     const accepted = files.slice(0, Math.max(0, room)).filter(file => {
       const problem = fileProblem(file);
       if (problem) problems.push(problem);
@@ -736,21 +741,21 @@ export function TextChannel({ channel, realtime, revision, self, focusId, readSt
   };
   const mentionList = (options.length > 0 || !!mentionEmpty) && <MentionSuggestions people={suggestions} everyone={offerEveryone}
     active={activeSuggestion} empty={mentionEmpty} onPick={pickMention} onHover={setMentionIndex} />;
-  const emojiButton = <button type="button" className={`icon-button ${room ? styles.attachButton : ""} ${emojiOpen ? "active" : ""}`} aria-label="Inserir emoji" title="Emojis"
+  const emojiButton = <button type="button" className={`icon-button ${room ? styles.attachButton : ""} ${emojiOpen ? "active" : ""}`} aria-label={t("insertEmoji")} title={t("emojis")}
     aria-haspopup="dialog" aria-expanded={emojiOpen} onPointerDown={event => { if (emojiOpen) event.stopPropagation(); }}
     onClick={() => { setGifOpen(false); setEmojiOpen(open => !open); }}><Smile size={18} /></button>;
-  const emojiPicker = emojiOpen && <EmojiPicker className={room ? "narrow" : ""} label="Inserir emoji" onPick={insertEmoji} onClose={closeEmoji} />;
-  const gifButton = <button type="button" className={`icon-button ${styles.gifButton} ${gifOpen ? "active" : ""}`} aria-label="Enviar um GIF" title="GIFs"
+  const emojiPicker = emojiOpen && <EmojiPicker className={room ? "narrow" : ""} label={t("insertEmoji")} onPick={insertEmoji} onClose={closeEmoji} />;
+  const gifButton = <button type="button" className={`icon-button ${styles.gifButton} ${gifOpen ? "active" : ""}`} aria-label={t("sendGif")} title={t("gifs")}
     aria-haspopup="dialog" aria-expanded={gifOpen} onPointerDown={event => { if (gifOpen) event.stopPropagation(); }}
     onClick={() => { setEmojiOpen(false); setGifOpen(open => !open); }}>GIF</button>;
-  const gifPicker = gifOpen && <GifPicker className={room ? "narrow" : ""} label="Enviar um GIF" onPick={sendGif} onClose={closeGifs} />;
-  const attachButton = <button type="button" className={`icon-button ${room ? styles.attachButton : ""}`} aria-label="Anexar arquivos" title="Anexar arquivos (até 15 MB cada)"
+  const gifPicker = gifOpen && <GifPicker className={room ? "narrow" : ""} label={t("sendGif")} onPick={sendGif} onClose={closeGifs} />;
+  const attachButton = <button type="button" className={`icon-button ${room ? styles.attachButton : ""}`} aria-label={t("attachFiles")} title={t("attachFilesTitle")}
     disabled={drafts.length >= MAX_FILES_PER_MESSAGE} onClick={() => picker.current?.click()}><Plus size={18} /></button>;
   const fileInput = <input ref={picker} type="file" multiple hidden data-testid="file-input" tabIndex={-1} aria-hidden="true"
     onChange={event => { addFiles(Array.from(event.target.files || [])); event.target.value = ""; }} />;
   const draftList = (drafts.length > 0 || fileError) && <div className={styles.composerFiles}>
     {fileError && <p className={styles.composerFileError} role="alert">{fileError}</p>}
-    {drafts.length > 0 && <ul aria-label="Arquivos para enviar">
+    {drafts.length > 0 && <ul aria-label={t("filesToSend")}>
       {drafts.map(draft => {
         const sending = !draft.uploaded && !draft.error;
         const percent = Math.round(draft.progress * 100);
@@ -761,19 +766,19 @@ export function TextChannel({ channel, realtime, revision, self, focusId, readSt
         </span>
         <span className={styles.draftText}>
           <strong title={draft.name}>{draft.name}</strong>
-          <small>{draft.error || (draft.uploaded ? `${fileSize(draft.size)} · pronto` : `Enviando… ${percent}% de ${fileSize(draft.size)}`)}</small>
-          {sending && <span className={styles.uploadBar} role="progressbar" aria-label={`Enviando ${draft.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+          <small>{draft.error || (draft.uploaded ? t("draftReady", { size: fileSize(draft.size) }) : t("draftSending", { percent, size: fileSize(draft.size) }))}</small>
+          {sending && <span className={styles.uploadBar} role="progressbar" aria-label={t("uploadingName", { name: draft.name })} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
             <span style={{ width: `${Math.max(percent, 2)}%` }} />
           </span>}
         </span>
-        <button type="button" className="icon-button" aria-label={sending ? `Cancelar envio de ${draft.name}` : `Remover ${draft.name}`} title={sending ? "Cancelar envio" : "Remover"} onClick={() => removeDraft(draft)}><X size={16} /></button>
+        <button type="button" className="icon-button" aria-label={sending ? t("cancelUploadOf", { name: draft.name }) : t("removeName", { name: draft.name })} title={sending ? t("cancelUpload") : common.t("remove")} onClick={() => removeDraft(draft)}><X size={16} /></button>
       </li>;
       })}
     </ul>}
   </div>;
   const replyBar = replying && <div className={styles.replyBar}>
-    <span>Respondendo a <strong>{replying.author.name}</strong></span>
-    <button type="button" className="icon-button small" aria-label="Cancelar resposta" title="Cancelar resposta (Esc)"
+    <span>{t.rich("replyingTo", { name: <strong>{replying.author.name}</strong> })}</span>
+    <button type="button" className="icon-button small" aria-label={t("cancelReply")} title={t("cancelReplyEsc")}
       onClick={() => { setReplying(null); textarea.current?.focus(); }}><X size={16} /></button>
   </div>;
   /** The right-click menu of a message. Selected text keeps the webview's menu, to copy it. */
@@ -781,16 +786,16 @@ export function TextChannel({ channel, realtime, revision, self, focusId, readSt
     const selection = window.getSelection();
     if (selection?.toString() && event.currentTarget.contains(selection.anchorNode)) return;
     const canReply = !!self && !importing;
-    messageMenu.open(event, "Ações da mensagem", [
-      canReply && { label: "Responder", icon: Reply, onSelect: () => startReply(item) },
-      !!self && { label: "Reagir com emoji", icon: SmilePlus, onSelect: () => openReactions(item.id) },
-      canReply && { label: "Responder com GIF", icon: ImagePlay, onSelect: () => { startReply(item); setEmojiOpen(false); setGifOpen(true); } },
+    messageMenu.open(event, t("messageActions"), [
+      canReply && { label: t("reply"), icon: Reply, onSelect: () => startReply(item) },
+      !!self && { label: t("reactEmoji"), icon: SmilePlus, onSelect: () => openReactions(item.id) },
+      canReply && { label: t("replyGif"), icon: ImagePlay, onSelect: () => { startReply(item); setEmojiOpen(false); setGifOpen(true); } },
       canPin && (item.pinnedAt
-        ? { label: "Desafixar mensagem", icon: PinOff, onSelect: () => void togglePin(item) }
-        : { label: "Fixar mensagem", icon: Pin, onSelect: () => void togglePin(item) }),
+        ? { label: t("unpinMessage"), icon: PinOff, onSelect: () => void togglePin(item) }
+        : { label: t("pinMessage"), icon: Pin, onSelect: () => void togglePin(item) }),
       SEPARATOR,
-      own && { label: "Editar mensagem", icon: Pencil, onSelect: () => startEditing(item) },
-      (own || canDeleteAny) && { label: "Excluir mensagem", icon: Trash2, danger: true, onSelect: () => setDeleting({ message: item, busy: false, error: "" }) },
+      own && { label: t("editMessage"), icon: Pencil, onSelect: () => startEditing(item) },
+      (own || canDeleteAny) && { label: t("deleteMessage"), icon: Trash2, danger: true, onSelect: () => setDeleting({ message: item, busy: false, error: "" }) },
     ]);
   };
   const canAttach = !importing;
@@ -806,35 +811,35 @@ export function TextChannel({ channel, realtime, revision, self, focusId, readSt
     },
   } : {};
   attachFromClipboard.current = canAttach ? addFiles : null;
-  return <section className={`${styles.textChat} ${room ? styles.room : ""}`} aria-label={room ? `Mensagens da sala ${channel.name}` : peer ? `Conversa com ${peer.name}` : `Chat de texto ${channel.name}`} {...dragProps}>
-    {dragging && <div className={styles.dropOverlay} aria-hidden="true"><Upload size={32} /><strong>Solte para anexar</strong><span>Até {MAX_FILES_PER_MESSAGE} arquivos de 15 MB cada</span></div>}
-    {error && <div className="chat-error" role="alert">{error} <button className="link-button" onClick={() => setRetry(n => n + 1)}>Tentar novamente</button></div>}
-    {notice && <div className="chat-error" role="alert">{notice} <button className="link-button" onClick={() => setNotice("")}>Fechar</button></div>}
+  return <section className={`${styles.textChat} ${room ? styles.room : ""}`} aria-label={room ? t("roomMessages", { name: channel.name }) : peer ? t("conversationWith", { name: peer.name }) : t("textChat", { name: channel.name })} {...dragProps}>
+    {dragging && <div className={styles.dropOverlay} aria-hidden="true"><Upload size={32} /><strong>{t("dropToAttach")}</strong><span>{t("dropLimit", { max: MAX_FILES_PER_MESSAGE })}</span></div>}
+    {error && <div className="chat-error" role="alert">{error} <button className="link-button" onClick={() => setRetry(n => n + 1)}>{common.t("retry")}</button></div>}
+    {notice && <div className="chat-error" role="alert">{notice} <button className="link-button" onClick={() => setNotice("")}>{common.t("close")}</button></div>}
     {unreadFrom && dividerAbove && <div className={styles.unreadBar}>
       <button type="button" className={styles.unreadJump} onClick={jumpToDivider}>{unreadCountLabel(opening!.unread)}</button>
-      <button type="button" className={styles.unreadMark} onClick={markAllRead}>Marcar como lida</button>
+      <button type="button" className={styles.unreadMark} onClick={markAllRead}>{t("markRead")}</button>
     </div>}
-    <div ref={list} className={styles.messageList} role="log" aria-label="Mensagens" aria-live="polite" onScroll={() => {
+    <div ref={list} className={styles.messageList} role="log" aria-label={t("messages")} aria-live="polite" onScroll={() => {
       const element = list.current!;
       pinBottom.current = !gapRef.current && element.scrollHeight - element.scrollTop - element.clientHeight < 80;
       reportRead();
       updateUnreadBar();
       if (gapRef.current && nearEnd(element)) void loadNewer();
     }}>
-      {hasMore && <button className={`button secondary ${styles.historyButton}`} disabled={older} onClick={() => void loadOlder()}>{older ? "Carregando…" : "Carregar mensagens anteriores"}</button>}
-      {loading && <p className={styles.chatStatus} role="status">Sincronizando mensagens…</p>}
+      {hasMore && <button className={`button secondary ${styles.historyButton}`} disabled={older} onClick={() => void loadOlder()}>{older ? common.t("loading") : t("loadOlder")}</button>}
+      {loading && <p className={styles.chatStatus} role="status">{t("syncing")}</p>}
       {welcome && (room
-        ? <div className={`${styles.chatWelcome} ${styles.roomWelcome}`}><MessageSquareText size={26} /><p>Compartilhe links e converse sem microfone. As mensagens ficam na sala para quem entrar depois.</p></div>
+        ? <div className={`${styles.chatWelcome} ${styles.roomWelcome}`}><MessageSquareText size={26} /><p>{t("roomWelcome")}</p></div>
         : importing
-        ? <div className={styles.chatWelcome}><span className={styles.welcomeIcon}><History size={28} /></span><h2>#{channel.name} vem do Discord</h2><p>As mensagens aparecem aqui conforme a importação avança.</p></div>
-        : peer ? <div className={styles.chatWelcome}><Avatar name={peer.name} src={peer.avatar} still={peer.avatarStill} size="xl" /><h2>{peer.name}</h2><p>Esse é o começo da sua conversa com {peer.name}.</p></div>
-        : <div className={styles.chatWelcome}><span className={styles.welcomeIcon}><MessageSquareText size={28} /></span><h2>Bem-vindo a #{channel.name}</h2><p>Esse é o começo da conversa. Diga oi para sua comunidade.</p></div>)}
+        ? <div className={styles.chatWelcome}><span className={styles.welcomeIcon}><History size={28} /></span><h2>{t("importTitle", { name: channel.name })}</h2><p>{t("importText")}</p></div>
+        : peer ? <div className={styles.chatWelcome}><Avatar name={peer.name} src={peer.avatar} still={peer.avatarStill} size="xl" /><h2>{peer.name}</h2><p>{t("dmWelcome", { name: peer.name })}</p></div>
+        : <div className={styles.chatWelcome}><span className={styles.welcomeIcon}><MessageSquareText size={28} /></span><h2>{t("welcomeTitle", { name: channel.name })}</h2><p>{t("welcomeText")}</p></div>)}
       {messages.map((item, index) => {
         const previous = messages[index - 1];
         const newDay = !previous || new Date(previous.createdAt).toDateString() !== new Date(item.createdAt).toDateString();
         const dividers = <>
           {newDay && <div className={styles.dayDivider} role="separator"><span>{dayLabel(item.createdAt)}</span></div>}
-          {item.id === dividerId && <div className={styles.newDivider} role="separator" aria-label="Novas mensagens" data-new-divider=""><span>Novas mensagens</span></div>}
+          {item.id === dividerId && <div className={styles.newDivider} role="separator" aria-label={t("newMessages")} data-new-divider=""><span>{t("newMessages")}</span></div>}
         </>;
         // A system notice is one quiet line, with no actions.
         if (item.kind === "member_left") {
@@ -842,8 +847,8 @@ export function TextChannel({ channel, realtime, revision, self, focusId, readSt
             {dividers}
             <p data-message-id={item.id} className={`${styles.systemMessage} ${item.id === focusId || item.id === flash ? styles.isFocused : ""}`}>
               <LogOut size={16} aria-hidden="true" />
-              <span><strong><ProfileButton user={item.author} /></strong> saiu do servidor.</span>
-              <time dateTime={item.createdAt} title={new Date(item.createdAt).toLocaleString("pt-BR")}>{messageTime(item.createdAt)}</time>
+              <span>{t.rich("memberLeft", { name: <strong><ProfileButton user={item.author} /></strong> })}</span>
+              <time dateTime={item.createdAt} title={formatDateTime(item.createdAt)}>{messageTime(item.createdAt)}</time>
             </p>
           </Fragment>;
         }
@@ -859,12 +864,12 @@ export function TextChannel({ channel, realtime, revision, self, focusId, readSt
           <article data-message-id={item.id} className={`${styles.chatMessage} ${grouped ? styles.grouped : ""} ${item.id === focusId || item.id === flash ? styles.isFocused : ""} ${mentionsMe ? styles.mentionsMe : ""} ${isEditing ? styles.isEditing : ""} ${item.replyTo ? styles.hasReply : ""} ${replying?.id === item.id ? styles.isReplied : ""}`}
             onContextMenu={isEditing ? undefined : event => openMessageMenu(event, item, own)}>
             {item.replyTo && <ReplyQuote reply={item.replyTo} onJump={messages.some(m => m.id === item.replyTo!.id) ? () => jumpTo(item.replyTo!.id) : undefined} />}
-            {grouped ? <span className={styles.messageGutter} /> : <ProfileButton user={item.author} className="avatar-trigger" title={`Perfil de ${item.author.name}`}><Avatar name={item.author.name} src={item.author.avatar} still={item.author.avatarStill} /></ProfileButton>}
+            {grouped ? <span className={styles.messageGutter} /> : <ProfileButton user={item.author} className="avatar-trigger" title={t("profileOf", { name: item.author.name })}><Avatar name={item.author.name} src={item.author.avatar} still={item.author.avatarStill} /></ProfileButton>}
             <div className={styles.messageBody}>
-              {!grouped && <div className={styles.messageMeta}><strong style={{ color: nameColor(badges[item.author.id]) }}><ProfileButton user={item.author} /></strong><TopRoleBadge badge={badges[item.author.id]} />{item.discordId && <span className={styles.sourceTag} title="Mensagem importada do Discord">Discord</span>}<time dateTime={item.createdAt} title={new Date(item.createdAt).toLocaleString("pt-BR")}>{messageTime(item.createdAt)}</time>{item.pinnedAt && <PinnedTag at={item.pinnedAt} />}</div>}
+              {!grouped && <div className={styles.messageMeta}><strong style={{ color: nameColor(badges[item.author.id]) }}><ProfileButton user={item.author} /></strong><TopRoleBadge badge={badges[item.author.id]} />{item.discordId && <span className={styles.sourceTag} title={t("importedFromDiscord")}>Discord</span>}<time dateTime={item.createdAt} title={formatDateTime(item.createdAt)}>{messageTime(item.createdAt)}</time>{item.pinnedAt && <PinnedTag at={item.pinnedAt} />}</div>}
               {grouped && item.pinnedAt && <div className={styles.messageMeta}><PinnedTag at={item.pinnedAt} /></div>}
               {isEditing && editing ? <form className={styles.messageEdit} onSubmit={event => { event.preventDefault(); void saveEdit(item); }}>
-                <label className="sr-only" htmlFor={`edit-${item.id}`}>Editar mensagem</label>
+                <label className="sr-only" htmlFor={`edit-${item.id}`}>{t("editMessage")}</label>
                 <textarea id={`edit-${item.id}`} autoFocus maxLength={4000} rows={Math.min(8, editing.text.split("\n").length)} value={editing.text} disabled={editing.saving}
                   onFocus={event => { const end = event.currentTarget.value.length; event.currentTarget.setSelectionRange(end, end); }}
                   onChange={event => setEditing({ ...editing, text: event.target.value })}
@@ -874,12 +879,15 @@ export function TextChannel({ channel, realtime, revision, self, focusId, readSt
                     if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); }
                   }} />
                 {editing.error && <p className={styles.messageError} role="alert">{editing.error}</p>}
-                <p className={styles.messageEditHint}>Esc para <button type="button" className="link-button" onClick={() => setEditing(null)}>cancelar</button> · Enter para <button type="submit" className="link-button" disabled={editing.saving}>{editing.saving ? "salvando…" : "salvar"}</button></p>
+                <p className={styles.messageEditHint}>{t.rich("editHint", {
+                  cancel: <button type="button" className="link-button" onClick={() => setEditing(null)}>{t("editCancel")}</button>,
+                  save: <button type="submit" className="link-button" disabled={editing.saving}>{editing.saving ? t("editSaving") : t("editSave")}</button>,
+                })}</p>
               </form>
                : item.content ? <MessageText text={item.content} mentions={item.mentions} selfId={self?.id} onInviteOpen={onInviteOpen}
-                suffix={item.editedAt && <> <span className={styles.editedTag} title={`Editada em ${new Date(item.editedAt).toLocaleString("pt-BR")}`}>(editado)</span></>} />
-              : !item.attachments?.length && <p className="muted"><em>Mensagem sem texto</em></p>}
-               {item.content && imageLinks(item.content).map(url => <ImageThumb key={url} url={url} name={url.split("/").pop() || "imagem"} onView={setViewing} />)}
+                suffix={item.editedAt && <> <span className={styles.editedTag} title={t("editedAt", { date: formatDateTime(item.editedAt) })}>{t("edited")}</span></>} />
+              : !item.attachments?.length && <p className="muted"><em>{t("noText")}</em></p>}
+               {item.content && imageLinks(item.content).map(url => <ImageThumb key={url} url={url} name={url.split("/").pop() || t("imageFallback")} onView={setViewing} />)}
                {item.content && onJoined && inviteLinks(item.content).map(code =>
                  <InviteCard key={code} code={code} servers={servers} onJoined={onJoined} />)}
               {!!item.attachments?.length && <Attachments files={item.attachments} onView={setViewing} />}
@@ -890,21 +898,21 @@ export function TextChannel({ channel, realtime, revision, self, focusId, readSt
               onReact={emoji => void toggleReaction(item, emoji, !item.reactions?.some(r => r.emoji === emoji && r.users.includes(self.id)))}
               onPicker={() => openReactions(item.id)} onEdit={() => startEditing(item)}
               onDelete={immediately => immediately ? void deleteMessage(item) : setDeleting({ message: item, busy: false, error: "" })} />}
-            {reacting?.id === item.id && <EmojiPicker className={`reaction-picker ${reacting.up ? "up" : ""}`} label="Reagir à mensagem" onClose={closeReacting}
+            {reacting?.id === item.id && <EmojiPicker className={`reaction-picker ${reacting.up ? "up" : ""}`} label={t("reactToMessage")} onClose={closeReacting}
               onPick={emoji => { setReacting(null); if (!item.reactions?.some(r => r.emoji === emoji && r.users.includes(self?.id || ""))) void toggleReaction(item, emoji, true); }} />}
           </article>
         </Fragment>;
       })}
-      {gap && <p className={styles.chatStatus} role="status">Carregando mensagens mais novas…</p>}
+      {gap && <p className={styles.chatStatus} role="status">{t("loadingNewer")}</p>}
       {pending.map(item => <article className={`${styles.chatMessage} ${styles.pendingMessage} ${item.reply ? styles.hasReply : ""}`} key={item.clientId}>
         {item.reply && <ReplyQuote reply={previewOf(item.reply)} />}
-        <Avatar name={self?.name || "Você"} src={self?.avatar} still={self?.avatarStill} />
+        <Avatar name={self?.name || t("you")} src={self?.avatar} still={self?.avatarStill} />
         <div className={styles.messageBody}>
-          <div className={styles.messageMeta}><strong>Você</strong><span>{item.sending ? "Enviando…" : "Não enviada"}</span></div>
+          <div className={styles.messageMeta}><strong>{t("you")}</strong><span>{item.sending ? t("sending") : t("notSent")}</span></div>
           {item.content && <MessageText text={mentionText(item.content, [...people.values()])} />}
           {item.gif && <figure className="message-gif"><GifImage url={item.gif.url} still={item.gif.still} alt={item.gif.title || "GIF"} /></figure>}
           {item.files && <ul className={styles.pendingFiles}>{item.files.map(file => <li key={file.id}><FileText size={14} aria-hidden="true" />{file.name}</li>)}</ul>}
-          {item.error && <div className={styles.messageError} role="alert">{item.error} <button className="link-button" onClick={() => void send(item)}>Reenviar</button></div>}
+          {item.error && <div className={styles.messageError} role="alert">{item.error} <button className="link-button" onClick={() => void send(item)}>{t("resend")}</button></div>}
         </div>
       </article>)}
     </div>
@@ -921,33 +929,33 @@ export function TextChannel({ channel, realtime, revision, self, focusId, readSt
       {draftList}
       {/* Who is typing shows above the field, which stays a single line. */}
       <span className={styles.composerHint} aria-live="polite">{typingIndicator}</span>
-      <label className="sr-only" htmlFor="room-message">Mensagem para o chat da sala</label>
+      <label className="sr-only" htmlFor="room-message">{t("roomMessageLabel")}</label>
       <div className={styles.roomInput}>
         {attachButton}
-        <textarea ref={textarea} id="room-message" placeholder={`Escrever em ${channel.name}`} maxLength={4000} value={content} rows={1}
+        <textarea ref={textarea} id="room-message" placeholder={t("writeIn", { name: channel.name })} maxLength={4000} value={content} rows={1}
           {...composerFieldProps} />
         {emojiButton}
         {gifButton}
       </div>
-      <button className="sr-only" type="submit" disabled={!canSend}>Enviar mensagem</button>
+      <button className="sr-only" type="submit" disabled={!canSend}>{t("sendMessage")}</button>
     </form>
-    : importing ? <p className={`${styles.composer} ${styles.readOnlyNotice}`} role="note"><History size={16} aria-hidden="true" />Importando o histórico do Discord. Você poderá enviar mensagens aqui quando a importação terminar.</p> : <form className={`${styles.composer} ${peer ? styles.dmComposer : ""}`} onSubmit={submit}>
+    : importing ? <p className={`${styles.composer} ${styles.readOnlyNotice}`} role="note"><History size={16} aria-hidden="true" />{t("importingNotice")}</p> : <form className={`${styles.composer} ${peer ? styles.dmComposer : ""}`} onSubmit={submit}>
       {gifPicker}
       {emojiPicker}
       {mentionList}
       {fileInput}
       {replyBar}
       {draftList}
-      <label className="sr-only" htmlFor="message-content">{peer ? `Mensagem para ${peer.name}` : `Mensagem em #${channel.name}`}</label>
-      <textarea ref={textarea} id="message-content" placeholder={peer ? `Conversar com ${peer.name}` : `Escrever em ${channel.name}`} maxLength={4000} value={content} rows={1}
+      <label className="sr-only" htmlFor="message-content">{peer ? t("messageTo", { name: peer.name }) : t("messageIn", { name: channel.name })}</label>
+      <textarea ref={textarea} id="message-content" placeholder={peer ? t("chatWith", { name: peer.name }) : t("writeIn", { name: channel.name })} maxLength={4000} value={content} rows={1}
         {...composerFieldProps} />
       <div className={styles.composerActions}>
         {attachButton}
         {emojiButton}
         {gifButton}
         {/* Who is typing takes the hint's place, so the composer never jumps. */}
-        <span className={styles.composerHint} aria-live="polite">{typingIndicator || (uploading ? "Aguardando o envio dos arquivos…" : "Enter para enviar · Shift+Enter para nova linha")}</span>
-        <button className="button primary small" type="submit" disabled={!canSend} aria-label="Enviar mensagem"><SendHorizontal size={16} />Enviar</button>
+        <span className={styles.composerHint} aria-live="polite">{typingIndicator || (uploading ? t("waitingUploads") : t("enterHint"))}</span>
+        <button className="button primary small" type="submit" disabled={!canSend} aria-label={t("sendMessage")}><SendHorizontal size={16} />{common.t("send")}</button>
       </div>
     </form>}
   </section>;

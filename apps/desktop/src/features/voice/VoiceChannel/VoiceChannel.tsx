@@ -16,12 +16,15 @@ import { SEPARATOR, type MenuEntry } from "@/shared/ContextMenu";
 import { TextChannel } from "@/features/chat/TextChannel";
 import { Avatar, LiveTag } from "@/shared/ui";
 import { FloatingPanel, usePanelWidth } from "@/shared/FloatingPanel";
+import { formatTime, useT } from "@/i18n";
+import { common } from "@/locales/common";
+import { voice as messages } from "@/locales/voice";
 import styles from "./VoiceChannel.module.css";
 
-export const voiceLabels: Record<VoiceState["status"], string> = {
-  idle: "Desconectado", connecting: "Conectando áudio…", connected: "Voz conectada",
-  reconnecting: "Reconectando…", error: "Falha na conexão",
-};
+export const voiceStatusKeys = {
+  idle: "statusIdle", connecting: "statusConnecting", connected: "statusConnected",
+  reconnecting: "statusReconnecting", error: "statusError",
+} as const satisfies Record<VoiceState["status"], string>;
 
 /**
  * Status pill above the app bar. A healthy call is already shown by the bar's call
@@ -30,16 +33,18 @@ export const voiceLabels: Record<VoiceState["status"], string> = {
 export function CallStatus({ voice, state, serverName, onOpen }: {
   voice: Voice; state: VoiceState; serverName?: string; onOpen: () => void;
 }) {
+  const t = useT(messages);
+  const tc = useT(common);
   // Being moved, disconnected or silenced by the moderation.
   const notice = state.notice ? <p className={styles.callStatus} role="status">{state.notice}</p> : null;
   if (!state.channel) return state.error ? <p className={`${styles.callStatus} error`} role="status">{state.error}</p> : notice;
   if (state.status === "connected" && !state.playbackBlocked && !state.error) return notice;
-  return <section className={`${styles.callStatus} ${state.status === "error" ? "error" : ""}`} aria-label="Chamada atual">
+  return <section className={`${styles.callStatus} ${state.status === "error" ? "error" : ""}`} aria-label={t("currentCall")}>
     <span className={`status-dot ${state.status === "connected" ? "ok" : ""}`} />
-    <button className={styles.callStatusMain} onClick={onOpen}><strong role="status">{voiceLabels[state.status]}</strong><span>{state.channel.name}{serverName ? ` · ${serverName}` : ""}</span></button>
+    <button className={styles.callStatusMain} onClick={onOpen}><strong role="status">{t(voiceStatusKeys[state.status])}</strong><span>{state.channel.name}{serverName ? ` · ${serverName}` : ""}</span></button>
     {state.error && <span role="alert">{state.error}</span>}
-    {state.status === "error" && <button className="link-button" onClick={() => void voice.join(state.channel!)}>Tentar novamente</button>}
-    {state.playbackBlocked && <button className="button secondary small" onClick={() => void voice.resumePlayback()}>Ativar reprodução de áudio</button>}
+    {state.status === "error" && <button className="link-button" onClick={() => void voice.join(state.channel!)}>{tc("retry")}</button>}
+    {state.playbackBlocked && <button className="button secondary small" onClick={() => void voice.resumePlayback()}>{t("enablePlayback")}</button>}
   </section>;
 }
 
@@ -94,17 +99,18 @@ export function CameraVideo({ feed, label, mirrored }: { feed: VideoFeed; label:
 function ScreenVolumeControl({ name, setting, onVolume, onMute }: {
   name: string; setting: ScreenVolume; onVolume: (volume: number) => void; onMute: () => void;
 }) {
+  const t = useT(messages);
   const silent = effectiveVolume(setting) === 0;
   const percent = Math.round(setting.volume * 100);
   return <span className={styles.screenVolume}>
     <button className="icon-button on-dark small" aria-pressed={setting.muted}
-      aria-label={setting.muted ? `Ativar o áudio da tela de ${name}` : `Silenciar o áudio da tela de ${name}`}
-      title={setting.muted ? "Ativar o áudio da tela" : "Silenciar o áudio da tela"} onClick={onMute}>
+      aria-label={setting.muted ? t("unmuteScreenAudioOf", { name }) : t("muteScreenAudioOf", { name })}
+      title={setting.muted ? t("unmuteScreenAudio") : t("muteScreenAudio")} onClick={onMute}>
       {silent ? <VolumeX size={15} /> : <Volume2 size={15} />}
     </button>
     <input type="range" min={0} max={100} step={1} value={setting.muted ? 0 : percent}
-      aria-label={`Volume da tela de ${name}`} aria-valuetext={setting.muted ? "Silenciado" : `${percent}%`}
-      title={setting.muted ? "Silenciado" : `${percent}%`}
+      aria-label={t("screenVolumeOf", { name })} aria-valuetext={setting.muted ? t("silenced") : `${percent}%`}
+      title={setting.muted ? t("silenced") : `${percent}%`}
       onChange={event => onVolume(Number(event.currentTarget.value) / 100)} />
   </span>;
 }
@@ -144,8 +150,8 @@ export function mainShare(shares: Share[], chosen: string | null): Share | undef
   return shares.find(s => s.peerId === chosen) ?? shares.find(s => !s.mine && !s.paused) ?? shares[0];
 }
 
-const shareTitle = (share: Share) => share.mine ? "Sua tela" : `Tela de ${share.participant?.user.name ?? "alguém"}`;
-const firstName = (share: Share) => share.participant?.user.name.split(" ")[0] ?? "alguém";
+const shareTitle = (share: Share) => share.mine ? messages.t("yourScreen") : messages.t("screenOf", { name: share.participant?.user.name ?? messages.t("someone") });
+const firstName = (share: Share) => share.participant?.user.name.split(" ")[0] ?? messages.t("someone");
 
 function ShareFrames({ feed, label, paused }: { feed: ScreenFeed; label: string; paused?: boolean }) {
   return "pull" in feed
@@ -168,12 +174,13 @@ function ScreenStage({ voice, state, participants, paused, strip, end }: {
   /** At the end of the header (open chat). */
   end?: ReactNode;
 }) {
+  const t = useT(messages);
   const stage = useRef<HTMLElement>(null);
   const [fullscreen, toggleFullscreen] = useFullscreen(stage);
   const shares = callShares(state, participants);
   const main = mainShare(shares, state.focusedScreen);
   const picking = state.screen === "picking";
-  const title = main ? shareTitle(main) : "Sua tela";
+  const title = main ? shareTitle(main) : t("yourScreen");
   // Who watches: everyone else in the call, less who stopped receiving it.
   const viewers = !main ? 0 : main.mine
     ? participants.filter(p => p.peerId !== state.peerId && !state.screenPausedBy[p.peerId]).length
@@ -187,42 +194,42 @@ function ScreenStage({ voice, state, participants, paused, strip, end }: {
   return <>
     <header className={styles.stageHeader}>
       {main && <LiveTag />}
-      <h1>{picking && !main ? "Compartilhar tela" : title}</h1>
-      {main && <span className={styles.viewers}><Users size={16} aria-hidden />{viewers === 1 ? "1 assistindo" : `${viewers} assistindo`}</span>}
+      <h1>{picking && !main ? t("shareScreen") : title}</h1>
+      {main && <span className={styles.viewers}><Users size={16} aria-hidden />{t("watching", { count: viewers })}</span>}
       <span className={styles.callHeaderEnd}>
-        {main?.mine && state.screenShare && <small className={styles.screenQuality} aria-label={`Qualidade: ${screenLabel(state.screenShare)}`}>{screenLabel(state.screenShare)}</small>}
-        {main?.mine && state.screenAudio && <span className={styles.screenAudioBadge} role="img" aria-label="Com áudio do computador" title="Com áudio do computador"><Volume2 size={16} /></span>}
+        {main?.mine && state.screenShare && <small className={styles.screenQuality} aria-label={t("qualityLabel", { quality: screenLabel(state.screenShare) })}>{screenLabel(state.screenShare)}</small>}
+        {main?.mine && state.screenAudio && <span className={styles.screenAudioBadge} role="img" aria-label={t("withComputerAudio")} title={t("withComputerAudio")}><Volume2 size={16} /></span>}
         {!main?.paused && volume}
         {main && !main.mine && <button type="button" className={styles.pill} aria-pressed={main.paused} onClick={() => voice.setScreenPaused(main.peerId, !main.paused)}>
-          <ReceiveIcon receiving={!main.paused} size={16} />{main.paused ? "Voltar a receber" : "Parar de receber"}
+          <ReceiveIcon receiving={!main.paused} size={16} />{main.paused ? t("resumeReceiving") : t("stopReceiving")}
         </button>}
         {main && !main.paused && <button type="button" className={`${styles.pill} ${styles.pillIcon}`} aria-pressed={fullscreen}
-          aria-label={fullscreen ? "Sair da tela cheia" : "Tela cheia"} title={fullscreen ? "Sair da tela cheia (Esc)" : "Tela cheia"} onClick={toggleFullscreen}>
+          aria-label={fullscreen ? t("exitFullscreen") : t("fullscreen")} title={fullscreen ? t("exitFullscreenEsc") : t("fullscreen")} onClick={toggleFullscreen}>
           {fullscreen ? <Minimize size={16} /> : <Maximize size={16} />}
         </button>}
         {end}
       </span>
     </header>
 
-    <section ref={stage} className={styles.stage} aria-label={picking && !main ? "Escolhendo a tela" : title}>
-      {!main && picking && <p className={styles.stageNote} role="status">Escolha uma tela ou janela na janela do sistema.</p>}
+    <section ref={stage} className={styles.stage} aria-label={picking && !main ? t("pickingScreen") : title}>
+      {!main && picking && <p className={styles.stageNote} role="status">{t("pickInSystem")}</p>}
       {main && main.paused && <div className={styles.stopped} role="status">
         <span className={styles.stoppedIcon} aria-hidden><EyeOff size={28} /></span>
-        <p className={styles.stoppedTitle}>Você parou de receber a tela de {firstName(main)}</p>
-        <p>Economiza internet e processamento. As outras pessoas continuam vendo normalmente.</p>
-        <button type="button" className="button primary" onClick={() => voice.setScreenPaused(main.peerId, false)}>Voltar a receber</button>
+        <p className={styles.stoppedTitle}>{t("stoppedReceivingTitle", { name: firstName(main) })}</p>
+        <p>{t("stoppedReceivingHint")}</p>
+        <button type="button" className="button primary" onClick={() => voice.setScreenPaused(main.peerId, false)}>{t("resumeReceiving")}</button>
       </div>}
       {main && !main.paused && (main.feed
         ? <div className={styles.stageFrames} onDoubleClick={toggleFullscreen}><ShareFrames feed={main.feed} label={title} paused={paused && !main.mine} /></div>
-        : <p className={styles.stageNote} role="status">Recebendo a tela de {main.participant?.user.name ?? "alguém"}…</p>)}
+        : <p className={styles.stageNote} role="status">{t("receivingScreenOf", { name: main.participant?.user.name ?? t("someone") })}</p>)}
       {main?.mine && !fullscreen && <div className={styles.mineBanner} role="status">
-        <MonitorUp size={16} aria-hidden />Você está compartilhando sua tela
-        <button type="button" className="button danger small" onClick={voice.stopScreen}>Parar</button>
+        <MonitorUp size={16} aria-hidden />{t("youAreSharing")}
+        <button type="button" className="button danger small" onClick={voice.stopScreen}>{t("stop")}</button>
       </div>}
     </section>
 
-    <ul className={styles.strip} aria-label="Outras telas e participantes">
-      {picking && main && <li className={`${styles.thumb} ${styles.thumbNote}`} role="status">Escolhendo uma tela…</li>}
+    <ul className={styles.strip} aria-label={t("otherScreens")}>
+      {picking && main && <li className={`${styles.thumb} ${styles.thumbNote}`} role="status">{t("pickingAScreen")}</li>}
       {strip}
     </ul>
   </>;
@@ -249,6 +256,7 @@ function reorderProps(reorder: Reorder, data: string, keyTarget: (event: Keyboar
 
 /** Thumbnail of a screen out of focus: click to focus it, the eye to stop receiving it. */
 function ShareThumb({ share, voice, paused, reorder }: { share: Share; voice: Voice; paused: boolean; reorder: Reorder }) {
+  const t = useT(messages);
   const label = shareTitle(share);
   const classes = [styles.thumb, reorder.dragging && styles.isDragging, reorder.target && styles.dropTarget];
   return <li className={classes.filter(Boolean).join(" ")}
@@ -256,14 +264,14 @@ function ShareThumb({ share, voice, paused, reorder }: { share: Share; voice: Vo
     {share.paused
       ? <span className={styles.thumbStopped} aria-hidden><EyeOff size={26} /></span>
       : share.feed ? <ShareFrames feed={share.feed} label={label} paused={paused} /> : <span className={styles.thumbStopped} aria-hidden><LoaderCircle size={22} className="spin" /></span>}
-    <button type="button" className={styles.thumbOpen} title="Colocar em destaque" data-reorder=""
-      aria-label={`Colocar em destaque a ${share.mine ? "sua tela" : `tela de ${share.participant?.user.name ?? "alguém"}`}${share.paused ? " (você parou de receber)" : ""}. Arraste ou use Alt e as setas para mudar a posição.`}
+    <button type="button" className={styles.thumbOpen} title={t("focus")} data-reorder=""
+      aria-label={share.mine ? t("focusMine") : t(share.paused ? "focusOtherPaused" : "focusOther", { name: share.participant?.user.name ?? t("someone") })}
       onClick={() => voice.focusScreen?.(share.peerId)} />
     {!share.mine && <button type="button" className={styles.thumbEye} aria-pressed={share.paused}
-      aria-label={`${share.paused ? "Voltar a receber" : "Parar de receber"} a tela de ${firstName(share)}`}
-      title={`${share.paused ? "Voltar a receber" : "Parar de receber"} a tela de ${firstName(share)}`}
+      aria-label={t(share.paused ? "resumeReceivingFrom" : "stopReceivingFrom", { name: firstName(share) })}
+      title={t(share.paused ? "resumeReceivingFrom" : "stopReceivingFrom", { name: firstName(share) })}
       onClick={() => voice.setScreenPaused(share.peerId, !share.paused)}><ReceiveIcon receiving={!share.paused} size={16} /></button>}
-    <span className={styles.thumbName}><MonitorUp size={12} aria-hidden /><span>{share.mine ? "Sua tela" : share.participant?.user.name ?? "Tela"}</span></span>
+    <span className={styles.thumbName}><MonitorUp size={12} aria-hidden /><span>{share.mine ? t("yourScreen") : share.participant?.user.name ?? t("screen")}</span></span>
   </li>;
 }
 
@@ -278,9 +286,10 @@ export function signalLevel(ms: number | null | undefined): { Icon: LucideIcon; 
 
 /** Connection quality to a participant (to the server, for us); hover for the ping. */
 function SignalBadge({ ms, self }: { ms: number | null | undefined; self: boolean }) {
+  const t = useT(messages);
   const { Icon, tone } = signalLevel(ms);
-  const value = typeof ms === "number" ? `${ms} ms` : "medindo…";
-  const text = self ? `Ping com o servidor: ${value}` : `Ping: ${value}`;
+  const value = typeof ms === "number" ? `${ms} ms` : t("measuring");
+  const text = self ? t("pingServer", { value }) : t("ping", { value });
   return <span className={`${styles.tileSignal} ${tone}`} tabIndex={0} aria-label={text}>
     <Icon size={14} aria-hidden />
     <span className={styles.tileTooltip} role="tooltip">{text}</span>
@@ -326,8 +335,8 @@ interface Reorder {
 
 /** How someone is silenced: by the moderation (everyone sees it) or by us, for us only. */
 export function silencedLabel(participant: VoiceParticipant, localMuted: boolean) {
-  if (participant.serverMuted) return "Silenciado pela moderação";
-  return localMuted ? "Silenciado para você" : null;
+  if (participant.serverMuted) return messages.t("mutedByModeration");
+  return localMuted ? messages.t("mutedForYou") : null;
 }
 
 function Tile({ participant, speaking, self, camera, feed, ping, reorder, localMuted = false, actions = [] }: {
@@ -343,30 +352,31 @@ function Tile({ participant, speaking, self, camera, feed, ping, reorder, localM
   ping?: number | null;
   reorder: Reorder;
 }) {
+  const t = useT(messages);
   const name = participant.user.name;
   const video = camera && feed;
   const menu = useUserMenu();
   // Speaking while we silenced them: the ring blinks red instead of green.
   const classes = [styles.callTile, speaking && "is-speaking", speaking && localMuted && "is-muted-speaking", video && styles.hasVideo, reorder.dragging && styles.isDragging, reorder.target && styles.dropTarget];
   return <li className={classes.filter(Boolean).join(" ")} tabIndex={0} onContextMenu={event => menu.open(event, participant.user, { actions })}
-    aria-label={`${name}${self ? " (você)" : ""}. Arraste ou use Alt e as setas para mudar a posição.`}
+    aria-label={t(self ? "tileSelf" : "tile", { name })}
     {...reorderProps(reorder, participant.user.id, event => event.target === event.currentTarget)}>
     {video
       // Our own camera is mirrored, as in any video call; others see it as is.
-      ? <CameraVideo feed={feed} label={self ? "Sua câmera" : `Câmera de ${name}`} mirrored={self} />
+      ? <CameraVideo feed={feed} label={self ? t("yourCamera") : t("cameraOf", { name })} mirrored={self} />
       : <Avatar name={name} src={participant.user.avatar} still={participant.user.avatarStill} size="xl" />}
     {ping !== undefined && <SignalBadge ms={ping} self={self} />}
-    {camera && !feed && <span className={styles.tileLoading} role="status"><Video size={14} />Carregando câmera…</span>}
-    {participant.screen && <span className={styles.tileBadge}><MonitorUp size={14} aria-label="Compartilhando a tela" /></span>}
+    {camera && !feed && <span className={styles.tileLoading} role="status"><Video size={14} />{t("loadingCamera")}</span>}
+    {participant.screen && <span className={styles.tileBadge}><MonitorUp size={14} aria-label={t("sharingScreen")} /></span>}
     <span className="tile-name">
       {participant.serverMuted
-        ? <ShieldOff size={14} aria-label="Silenciado pela moderação"><title>Silenciado pela moderação</title></ShieldOff>
-        : participant.muted && <MicOff size={14} aria-label="Microfone desligado" />}
-      {participant.deafened && <VolumeX size={14} aria-label="Áudio desativado" />}
-      {localMuted && <VolumeOff size={14} aria-label="Silenciado para você"><title>Silenciado para você</title></VolumeOff>}
-      <span><ProfileButton user={participant.user} />{self ? " (você)" : ""}</span>
+        ? <ShieldOff size={14} aria-label={t("mutedByModeration")}><title>{t("mutedByModeration")}</title></ShieldOff>
+        : participant.muted && <MicOff size={14} aria-label={t("micOff")} />}
+      {participant.deafened && <VolumeX size={14} aria-label={t("audioOff")} />}
+      {localMuted && <VolumeOff size={14} aria-label={t("mutedForYou")}><title>{t("mutedForYou")}</title></VolumeOff>}
+      <span><ProfileButton user={participant.user} />{self ? ` ${t("youSuffix")}` : ""}</span>
     </span>
-    {speaking && <span className="sr-only">{localMuted ? "Falando, silenciado para você" : "Falando"}</span>}
+    {speaking && <span className="sr-only">{localMuted ? t("speakingMutedForYou") : t("speaking")}</span>}
     {menu.element}
   </li>;
 }
@@ -378,6 +388,7 @@ function Tile({ participant, speaking, self, camera, feed, ping, reorder, localM
  * dialog and errors.
  */
 export function useVoiceActions(voice: Voice | undefined, state: VoiceState, rooms: Channel[]) {
+  const t = useT(messages);
   const roles = useServerRoles();
   const [moving, setMoving] = useState<{ person: VoiceParticipant; room: Channel } | null>(null);
   const [error, setError] = useState("");
@@ -395,16 +406,16 @@ export function useVoiceActions(voice: Voice | undefined, state: VoiceState, roo
     const moves = canModerateVoice(roles, id, "moveMembers");
     const others = rooms.some(other => other.id !== room.id);
     return [
-      { slider: true, label: "Volume da voz", value: Math.round(setting.volume * 100), min: 0, max: MAX_VOICE_VOLUME * 100, step: 5,
+      { slider: true, label: t("voiceVolume"), value: Math.round(setting.volume * 100), min: 0, max: MAX_VOICE_VOLUME * 100, step: 5,
         format: value => `${value}%`, onChange: value => voice.setVoiceVolume(id, value / 100) },
-      { label: setting.muted ? "Ativar som para mim" : "Silenciar para mim", icon: setting.muted ? Volume2 : VolumeOff, onSelect: () => voice.toggleVoiceMute(id) },
+      { label: setting.muted ? t("unmuteForMe") : t("muteForMe"), icon: setting.muted ? Volume2 : VolumeOff, onSelect: () => voice.toggleVoiceMute(id) },
       SEPARATOR,
       canModerateVoice(roles, id, "muteMembers") && {
-        label: p.serverMuted ? "Remover silêncio do servidor" : "Silenciar no servidor", icon: p.serverMuted ? Mic : ShieldOff,
+        label: p.serverMuted ? t("serverUnmute") : t("serverMute"), icon: p.serverMuted ? Mic : ShieldOff,
         onSelect: () => run(() => api.voiceMute(room.id, id, !p.serverMuted)),
       },
-      moves && others && { label: "Mover para outra sala", icon: ArrowRightLeft, onSelect: () => setMoving({ person: p, room }) },
-      moves && { label: "Desconectar da chamada", icon: PhoneOff, danger: true, onSelect: () => run(() => api.voiceDisconnect(room.id, id)) },
+      moves && others && { label: t("moveToRoom"), icon: ArrowRightLeft, onSelect: () => setMoving({ person: p, room }) },
+      moves && { label: t("disconnectFromCall"), icon: PhoneOff, danger: true, onSelect: () => run(() => api.voiceDisconnect(room.id, id)) },
     ];
   };
 
@@ -417,6 +428,8 @@ export function useVoiceActions(voice: Voice | undefined, state: VoiceState, roo
 
 /** Picks the voice room someone is moved to; their app joins it and tells them who moved them. */
 function MoveDialog({ channel, person, rooms, onClose }: { channel: Channel; person: VoiceParticipant; rooms: Channel[]; onClose: () => void }) {
+  const t = useT(messages);
+  const tc = useT(common);
   const ref = useRef<HTMLDialogElement>(null);
   const [to, setTo] = useState(rooms[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
@@ -438,17 +451,17 @@ function MoveDialog({ channel, person, rooms, onClose }: { channel: Channel; per
   const name = person.user.name;
   return <dialog ref={ref} className="action-dialog" aria-labelledby="move-title" onCancel={event => { event.preventDefault(); onClose(); }}>
     <form method="dialog" onSubmit={event => { event.preventDefault(); void confirm(); }}>
-      <div className="dialog-heading"><h2 id="move-title">Mover {name}</h2></div>
-      <p className="lede">{name} sai de {channel.name} e entra na sala escolhida, com um aviso de que você fez a mudança.</p>
-      <div className="field"><label htmlFor="move-room">Sala de voz</label>
+      <div className="dialog-heading"><h2 id="move-title">{t("moveTitle", { name })}</h2></div>
+      <p className="lede">{t("moveLede", { name, room: channel.name })}</p>
+      <div className="field"><label htmlFor="move-room">{t("voiceRoom")}</label>
         <select id="move-room" autoFocus value={to} disabled={busy} onChange={event => setTo(event.target.value)}>
           {rooms.map(room => <option key={room.id} value={room.id}>{room.name}</option>)}
         </select>
       </div>
       {error && <p className="inline-error" role="alert">{error}</p>}
       <div className="dialog-actions">
-        <button type="button" className="button secondary" onClick={onClose}>Cancelar</button>
-        <button type="submit" className="button primary" disabled={busy || !to}><ArrowRightLeft size={16} />{busy ? "Movendo…" : "Mover"}</button>
+        <button type="button" className="button secondary" onClick={onClose}>{tc("cancel")}</button>
+        <button type="submit" className="button primary" disabled={busy || !to}><ArrowRightLeft size={16} />{busy ? t("moving") : t("move")}</button>
       </div>
     </form>
   </dialog>;
@@ -469,6 +482,7 @@ export function VoiceChannel({ channel, voice, state, participants, online, real
   /** Width of the open chat panel, or null when closed, so the screen around leaves room for it. */
   onPanel?: (width: number | null) => void;
 }) {
+  const t = useT(messages);
   const active = state.channel?.id === channel.id && state.status !== "error";
   // Remembered, so leaving for a text channel and coming back keeps the chat as it was.
   const [chatOpen, setChatOpenState] = useState(() => {
@@ -535,7 +549,7 @@ export function VoiceChannel({ channel, voice, state, participants, online, real
   const voiceActions = useVoiceActions(voice, state, rooms);
   const actionsFor = (p: VoiceParticipant, isSelf: boolean) => voiceActions.actionsFor(p, channel, isSelf);
 
-  const openChat = !chatOpen && <button className={`button small ${styles.openChat}`} aria-label="Abrir chat da sala" onClick={() => setChatOpen(true)}><MessageSquareText size={16} />Abrir chat</button>;
+  const openChat = !chatOpen && <button className={`button small ${styles.openChat}`} aria-label={t("openRoomChat")} onClick={() => setChatOpen(true)}><MessageSquareText size={16} />{t("openChat")}</button>;
   const stripElements = items.map((item, index) => {
     if ("share" in item) return <ShareThumb key={item.key} share={item.share} voice={voice} paused={pip} reorder={reorderFor(item.key, index)} />;
     const p = item.participant;
@@ -550,47 +564,47 @@ export function VoiceChannel({ channel, voice, state, participants, online, real
   });
 
   return <div className={styles.callLayout}>
-    <section className={`${styles.callStage} ${sharing ? styles.sharing : ""}`} aria-label={`Chamada em ${channel.name}`}>
+    <section className={`${styles.callStage} ${sharing ? styles.sharing : ""}`} aria-label={t("callIn", { name: channel.name })}>
       {sharing
         ? <ScreenStage voice={voice} state={state} participants={participants} paused={pip} strip={stripElements} end={openChat} />
         : <>
           <header className={styles.callHeader}>
             <Volume2 size={20} />
             <h1>{channel.name}</h1>
-            <span>{participants.length === 1 ? "1 pessoa" : `${participants.length} pessoas`}</span>
+            <span>{t("people", { count: participants.length })}</span>
             <span className={styles.callHeaderEnd}>
-              {active && since && <span>Desde {since.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>}
+              {active && since && <span>{t("since", { time: formatTime(since) })}</span>}
               {openChat}
             </span>
           </header>
-          {participants.length > 0 && !left && <ul className={`${styles.callGrid} count-${Math.min(participants.length, 9)}`} aria-label="Participantes do canal de voz">
+          {participants.length > 0 && !left && <ul className={`${styles.callGrid} count-${Math.min(participants.length, 9)}`} aria-label={t("participants")}>
             {stripElements}
           </ul>}
         </>}
 
       {!active && left && <div className={`${styles.callLobby} ${styles.callLeft}`}>
-        <h2>{`Você saiu da ${channel.name}`}</h2>
-        <p>A conversa continua no chat ao lado.</p>
+        <h2>{t("youLeft", { name: channel.name })}</h2>
+        <p>{t("chatContinues")}</p>
         <div className="button-row">
-          <button className="button primary" disabled={!online} onClick={() => void voice.join(channel)}>Entrar de novo</button>
-          {onBack && <button className="button on-video" onClick={onBack}>Voltar para geral</button>}
+          <button className="button primary" disabled={!online} onClick={() => void voice.join(channel)}>{t("joinAgain")}</button>
+          {onBack && <button className="button on-video" onClick={onBack}>{t("backToGeneral")}</button>}
         </div>
       </div>}
       {!active && !left && <div className={styles.callLobby}>
-        {!participants.length && <><span className={styles.lobbyIcon}><Headphones size={30} /></span><h2>Ninguém na sala ainda</h2></>}
-        <p>{state.channel?.id === channel.id && state.status === "error" ? state.error : "Entre para conversar por voz com quem está no servidor."}</p>
-        <button className="button primary large" disabled={!online} onClick={() => void voice.join(channel)}><Headphones size={18} />Entrar no canal de voz</button>
-        {!online && <small>Aguardando conexão com o servidor…</small>}
+        {!participants.length && <><span className={styles.lobbyIcon}><Headphones size={30} /></span><h2>{t("nobodyYet")}</h2></>}
+        <p>{state.channel?.id === channel.id && state.status === "error" ? state.error : t("joinHint")}</p>
+        <button className="button primary large" disabled={!online} onClick={() => void voice.join(channel)}><Headphones size={18} />{t("joinVoice")}</button>
+        {!online && <small>{t("waitingServer")}</small>}
       </div>}
-      {active && state.status !== "connected" && <p className={styles.callProgress} role="status"><LoaderCircle size={16} className="spin" />{voiceLabels[state.status]}</p>}
+      {active && state.status !== "connected" && <p className={styles.callProgress} role="status"><LoaderCircle size={16} className="spin" />{t(voiceStatusKeys[state.status])}</p>}
       {voiceActions.element}
     </section>
 
     {/* Only the panel closes: the call goes on. */}
-    {chatOpen && <FloatingPanel title="Chat da sala" label="Chat da chamada" closeLabel="Fechar chat da sala" width={chatWidth} min={CHAT_MIN} max={CHAT_MAX}
+    {chatOpen && <FloatingPanel title={t("roomChat")} label={t("callChat")} closeLabel={t("closeRoomChat")} width={chatWidth} min={CHAT_MIN} max={CHAT_MAX}
       onResize={setChatWidth} onClose={() => setChatOpen(false)}
       actions={<button type="button" className={`icon-button small ${chatFloating ? "active" : ""}`} aria-pressed={chatFloating} onClick={toggleFloating}
-        aria-label={chatFloating ? "Fixar chat ao lado" : "Destacar chat"} title={chatFloating ? "Fixar chat ao lado" : "Destacar chat"}>
+        aria-label={chatFloating ? t("dockChat") : t("undockChat")} title={chatFloating ? t("dockChat") : t("undockChat")}>
         {chatFloating ? <PanelRight size={18} /> : <PictureInPicture2 size={18} />}</button>}>
       <div className={styles.roomChat}>
         <TextChannel key={channel.id} channel={channel} realtime={realtime} revision={revision} self={self} members={members} room />
@@ -601,26 +615,27 @@ export function VoiceChannel({ channel, voice, state, participants, online, real
 
 export function VoiceDevices({ voice, state }: { voice: Voice; state: VoiceState }) {
   // The native call engine opens any output itself.
+  const t = useT(messages);
   const sinkSupported = state.native || (typeof HTMLMediaElement !== "undefined" && "setSinkId" in HTMLMediaElement.prototype);
   return <section aria-labelledby="call-devices-title">
-    <h2 id="call-devices-title" className="settings-section-title">Voz</h2>
+    <h2 id="call-devices-title" className="settings-section-title">{t("voiceSection")}</h2>
     <div className="field-grid">
-      <div className="field"><label htmlFor="call-input">Microfone</label>
+      <div className="field"><label htmlFor="call-input">{t("microphone")}</label>
         <select id="call-input" value={state.inputId} disabled={state.deviceBusy || state.status === "connecting"} onChange={event => void voice.setInput(event.target.value)}>
-          <option value="">Padrão do sistema</option>
-          {state.inputId && !state.devices.some(d => d.deviceId === state.inputId) && <option value={state.inputId}>Dispositivo selecionado indisponível</option>}
-          {state.devices.filter(d => d.kind === "audioinput" && d.deviceId).map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || `Microfone ${i + 1}`}</option>)}
+          <option value="">{t("systemDefault")}</option>
+          {state.inputId && !state.devices.some(d => d.deviceId === state.inputId) && <option value={state.inputId}>{t("unavailableDevice")}</option>}
+          {state.devices.filter(d => d.kind === "audioinput" && d.deviceId).map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || t("microphoneN", { n: i + 1 })}</option>)}
         </select>
       </div>
-      <div className="field"><label htmlFor="call-output">Saída de áudio</label>
+      <div className="field"><label htmlFor="call-output">{t("audioOutput")}</label>
         <select id="call-output" value={state.outputId} disabled={!sinkSupported || state.deviceBusy} onChange={event => void voice.setOutput(event.target.value)}>
-          <option value="">Padrão do sistema</option>
-          {state.devices.filter(d => d.kind === "audiooutput" && d.deviceId).map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || `Saída ${i + 1}`}</option>)}
+          <option value="">{t("systemDefault")}</option>
+          {state.devices.filter(d => d.kind === "audiooutput" && d.deviceId).map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || t("outputN", { n: i + 1 })}</option>)}
         </select>
-        {!sinkSupported && <small>Este ambiente utiliza a saída padrão do sistema.</small>}
+        {!sinkSupported && <small>{t("defaultOutputOnly")}</small>}
       </div>
     </div>
-    <p className="field-help">{state.native ? "Usados nas chamadas." : "Usados nas chamadas. Autorize o microfone ao entrar em uma sala para ver os nomes dos dispositivos."} <button className="link-button" onClick={() => void voice.refreshDevices()}>Atualizar lista</button></p>
+    <p className="field-help">{state.native ? t("usedInCalls") : t("usedInCallsAuthorize")} <button className="link-button" onClick={() => void voice.refreshDevices()}>{t("refreshList")}</button></p>
     {state.error && !state.channel && <p className="inline-error" role="alert">{state.error}</p>}
   </section>;
 }

@@ -1,20 +1,25 @@
+import { formatDate, type Locale } from "@/i18n";
+
 /**
  * What changed in each release, written for the people who use the app (not
- * for developers): simple Portuguese, focused on what they can do now, with no
- * technical terms. Shown in Configurações → Novidades.
+ * for developers): simple language, focused on what they can do now, with no
+ * technical terms. Shown in Configurações → Novidades, in the app language.
  *
  * Every release adds its entry at the top, with the same version as the
- * package.json (a test checks it) and the release date (YYYY-MM-DD).
+ * package.json (a test checks it) and the release date (YYYY-MM-DD). Each
+ * item is written in every language of the app (a test checks it too).
  */
+export type ChangeText = Record<Locale, string>;
+
 export interface ChangelogEntry {
   version: string;
   date: string;
   /** Things the user can do now. */
-  added?: string[];
+  added?: ChangeText[];
   /** Things that got better. */
-  improved?: string[];
+  improved?: ChangeText[];
   /** Problems that were solved. */
-  fixed?: string[];
+  fixed?: ChangeText[];
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
@@ -22,162 +27,470 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: "0.1.0-beta.4",
     date: "2026-12-01",
     added: [
-      "Agora você pode chamar pessoas para a sala de voz em que está. Os donos de servidor podem escolher quais cargos têm essa permissão.",
-      "Ao assistir a uma tela compartilhada, você pode deixá-la em destaque com as outras em miniatura, ou parar de receber uma transmissão.",
-      "Agora você pode sair de um servidor.",
-      "Agora você pode convidar amigos para um servidor, e os convites aparecem como cartões no chat.",
-      "Quem gerencia o servidor agora vê todos os convites, com quem os criou, até quando valem e quantas vezes podem ser usados.",
-      "Agora você pode abrir o perfil das pessoas e ver em qual sala de voz elas estão.",
-      "A busca rápida agora encontra conversas, servidores e canais (digite servidor#canal) e aceita comandos começando com /.",
-      "Agora você pode soltar o chat da sala de voz em uma janela à parte e abrir as conversas em janelas próprias.",
+      {
+        "pt-BR": "Agora você pode chamar pessoas para a sala de voz em que está. Os donos de servidor podem escolher quais cargos têm essa permissão.",
+        en: "You can now invite people to the voice room you're in. Server owners can choose which roles have this permission.",
+        es: "Ahora puedes llamar a otras personas a la sala de voz en la que estás. Los dueños de servidores pueden elegir qué roles tienen este permiso.",
+      },
+      {
+        "pt-BR": "Ao assistir a uma tela compartilhada, você pode deixá-la em destaque com as outras em miniatura, ou parar de receber uma transmissão.",
+        en: "When watching a shared screen, you can put it in the spotlight with the others as thumbnails, or stop receiving a stream.",
+        es: "Al ver una pantalla compartida, puedes destacarla con las demás en miniatura, o dejar de recibir una transmisión.",
+      },
+      {
+        "pt-BR": "Agora você pode sair de um servidor.",
+        en: "You can now leave a server.",
+        es: "Ahora puedes salir de un servidor.",
+      },
+      {
+        "pt-BR": "Agora você pode convidar amigos para um servidor, e os convites aparecem como cartões no chat.",
+        en: "You can now invite friends to a server, and invites show up as cards in the chat.",
+        es: "Ahora puedes invitar a amigos a un servidor, y las invitaciones aparecen como tarjetas en el chat.",
+      },
+      {
+        "pt-BR": "Quem gerencia o servidor agora vê todos os convites, com quem os criou, até quando valem e quantas vezes podem ser usados.",
+        en: "People who manage a server now see every invite, with who created it, when it expires and how many times it can be used.",
+        es: "Quienes administran el servidor ahora ven todas las invitaciones, con quién las creó, hasta cuándo valen y cuántas veces se pueden usar.",
+      },
+      {
+        "pt-BR": "Agora você pode abrir o perfil das pessoas e ver em qual sala de voz elas estão.",
+        en: "You can now open people's profiles and see which voice room they're in.",
+        es: "Ahora puedes abrir el perfil de las personas y ver en qué sala de voz están.",
+      },
+      {
+        "pt-BR": "A busca rápida agora encontra conversas, servidores e canais (digite servidor#canal) e aceita comandos começando com /.",
+        en: "Quick search now finds conversations, servers and channels (type server#channel) and accepts commands starting with /.",
+        es: "La búsqueda rápida ahora encuentra conversaciones, servidores y canales (escribe servidor#canal) y acepta comandos que empiezan con /.",
+      },
+      {
+        "pt-BR": "Agora você pode soltar o chat da sala de voz em uma janela à parte e abrir as conversas em janelas próprias.",
+        en: "You can now pop the voice room chat out into its own window and open conversations in separate windows.",
+        es: "Ahora puedes separar el chat de la sala de voz en otra ventana y abrir las conversaciones en ventanas propias.",
+      },
     ],
     improved: [
-      "O app lembra se você estava mudo ou com o som desligado, mesmo depois de sair da chamada ou reiniciar.",
-      "As salas de voz podem ser expandidas e recolhidas, e o chat da chamada fica salvo.",
-      "Na lista de membros, quem está fazendo alguma atividade aparece primeiro.",
-      "Os painéis ficaram flutuantes e a caixa de mensagem recebe o foco sozinha, além de outros ajustes no visual.",
+      {
+        "pt-BR": "O app lembra se você estava mudo ou com o som desligado, mesmo depois de sair da chamada ou reiniciar.",
+        en: "The app remembers whether you were muted or deafened, even after leaving the call or restarting.",
+        es: "La app recuerda si tenías el micrófono silenciado o el sonido desactivado, incluso después de salir de la llamada o reiniciar.",
+      },
+      {
+        "pt-BR": "As salas de voz podem ser expandidas e recolhidas, e o chat da chamada fica salvo.",
+        en: "Voice rooms can be expanded and collapsed, and the call chat is saved.",
+        es: "Las salas de voz se pueden expandir y contraer, y el chat de la llamada queda guardado.",
+      },
+      {
+        "pt-BR": "Na lista de membros, quem está fazendo alguma atividade aparece primeiro.",
+        en: "In the member list, people who are doing something show up first.",
+        es: "En la lista de miembros, quienes están haciendo alguna actividad aparecen primero.",
+      },
+      {
+        "pt-BR": "Os painéis ficaram flutuantes e a caixa de mensagem recebe o foco sozinha, além de outros ajustes no visual.",
+        en: "Panels now float and the message box gets focus on its own, along with other visual touches.",
+        es: "Los paneles ahora son flotantes y el cuadro de mensaje recibe el foco solo, además de otros ajustes visuales.",
+      },
     ],
     fixed: [
-      "Vídeos e emojis coloridos voltaram a funcionar na versão AppImage para Linux.",
+      {
+        "pt-BR": "Vídeos e emojis coloridos voltaram a funcionar na versão AppImage para Linux.",
+        en: "Videos and color emojis work again in the AppImage version for Linux.",
+        es: "Los videos y los emojis a color vuelven a funcionar en la versión AppImage para Linux.",
+      },
     ],
   },
   {
     version: "0.1.0-beta.3",
     date: "2026-11-30",
     added: [
-      "O Disc Voice agora se chama noxxie, com nome, ícone e cores novos. Suas conversas, servidores e configurações continuam do mesmo jeito.",
+      {
+        "pt-BR": "O Disc Voice agora se chama noxxie, com nome, ícone e cores novos. Suas conversas, servidores e configurações continuam do mesmo jeito.",
+        en: "Disc Voice is now called noxxie, with a new name, icon and colors. Your conversations, servers and settings stay just as they were.",
+        es: "Disc Voice ahora se llama noxxie, con nombre, ícono y colores nuevos. Tus conversaciones, servidores y configuración siguen igual.",
+      },
     ],
     improved: [
-      "O visual do app foi renovado nos temas claro e escuro.",
-      "O tema do app agora acompanha o do seu sistema, a menos que você escolha outro em Configurações › Temas.",
+      {
+        "pt-BR": "O visual do app foi renovado nos temas claro e escuro.",
+        en: "The app has a refreshed look in both the light and dark themes.",
+        es: "El aspecto de la app se renovó en los temas claro y oscuro.",
+      },
+      {
+        "pt-BR": "O tema do app agora acompanha o do seu sistema, a menos que você escolha outro em Configurações › Temas.",
+        en: "The app's theme now follows your system's, unless you choose another one in Settings › Themes.",
+        es: "El tema de la app ahora sigue al de tu sistema, a menos que elijas otro en Configuración › Temas.",
+      },
     ],
   },
   {
     version: "0.1.0-beta.2",
     date: "2026-11-30",
     added: [
-      "Agora você pode escolher pronomes entre opções prontas nas configurações do perfil.",
+      {
+        "pt-BR": "Agora você pode escolher pronomes entre opções prontas nas configurações do perfil.",
+        en: "You can now pick your pronouns from ready-made options in your profile settings.",
+        es: "Ahora puedes elegir tus pronombres entre opciones listas en la configuración del perfil.",
+      },
     ],
     improved: [
-      "As chamadas e as configurações ficaram mais claras e agradáveis de usar.",
+      {
+        "pt-BR": "As chamadas e as configurações ficaram mais claras e agradáveis de usar.",
+        en: "Calls and settings are clearer and nicer to use.",
+        es: "Las llamadas y la configuración son más claras y agradables de usar.",
+      },
     ],
     fixed: [
-      "Agora você ouve o som de entrada quando entra em uma chamada.",
+      {
+        "pt-BR": "Agora você ouve o som de entrada quando entra em uma chamada.",
+        en: "You now hear the join sound when you join a call.",
+        es: "Ahora escuchas el sonido de entrada cuando te unes a una llamada.",
+      },
     ],
   },
   {
     version: "0.1.0-beta.1",
     date: "2026-11-30",
     added: [
-      "Agora você pode fixar mensagens importantes clicando com o botão direito nelas, e ver todas na aba “Fixadas”, no topo do canal.",
-      "Quem pode gerenciar canais agora consegue renomear ou excluir um canal clicando com o botão direito nele.",
-      "Ao abrir uma conversa com mensagens não lidas, você volta para onde parou, com uma linha marcando onde começam as novas mensagens.",
-      "Agora as mensagens podem ter títulos, listas, citações, texto menor e linhas separadoras.",
+      {
+        "pt-BR": "Agora você pode fixar mensagens importantes clicando com o botão direito nelas, e ver todas na aba “Fixadas”, no topo do canal.",
+        en: "You can now pin important messages by right-clicking them, and see them all in the “Pinned” tab at the top of the channel.",
+        es: "Ahora puedes fijar mensajes importantes haciendo clic derecho sobre ellos, y verlos todos en la pestaña “Fijados”, arriba del canal.",
+      },
+      {
+        "pt-BR": "Quem pode gerenciar canais agora consegue renomear ou excluir um canal clicando com o botão direito nele.",
+        en: "People who can manage channels can now rename or delete a channel by right-clicking it.",
+        es: "Quienes pueden administrar canales ahora pueden cambiar el nombre de un canal o eliminarlo haciendo clic derecho sobre él.",
+      },
+      {
+        "pt-BR": "Ao abrir uma conversa com mensagens não lidas, você volta para onde parou, com uma linha marcando onde começam as novas mensagens.",
+        en: "When you open a conversation with unread messages, you're taken back to where you left off, with a line marking where the new messages start.",
+        es: "Al abrir una conversación con mensajes sin leer, vuelves a donde te quedaste, con una línea que marca dónde empiezan los mensajes nuevos.",
+      },
+      {
+        "pt-BR": "Agora as mensagens podem ter títulos, listas, citações, texto menor e linhas separadoras.",
+        en: "Messages can now have headings, lists, quotes, smaller text and divider lines.",
+        es: "Ahora los mensajes pueden tener títulos, listas, citas, texto más pequeño y líneas separadoras.",
+      },
     ],
     improved: [
-      "O app agora recebe as versões Beta automaticamente, com as novidades chegando antes.",
+      {
+        "pt-BR": "O app agora recebe as versões Beta automaticamente, com as novidades chegando antes.",
+        en: "The app now gets Beta versions automatically, so new things reach you sooner.",
+        es: "La app ahora recibe las versiones Beta automáticamente, con las novedades llegando antes.",
+      },
     ],
     fixed: [
-      "Agora só o dono do servidor e quem recebe a permissão “Gerenciar canais” podem criar, renomear e excluir canais. Para que todos voltem a criar canais, dê essa permissão ao cargo @everyone nas configurações do servidor.",
+      {
+        "pt-BR": "Agora só o dono do servidor e quem recebe a permissão “Gerenciar canais” podem criar, renomear e excluir canais. Para que todos voltem a criar canais, dê essa permissão ao cargo @everyone nas configurações do servidor.",
+        en: "Now only the server owner and people with the “Manage channels” permission can create, rename and delete channels. To let everyone create channels again, give this permission to the @everyone role in the server settings.",
+        es: "Ahora solo el dueño del servidor y quienes tienen el permiso “Administrar canales” pueden crear, renombrar y eliminar canales. Para que todos vuelvan a crear canales, dale ese permiso al rol @everyone en la configuración del servidor.",
+      },
     ],
   },
   {
     version: "0.1.0-alpha.4",
     date: "2026-11-30",
     added: [
-      "Agora você pode responder a uma mensagem específica: a resposta mostra a mensagem original, e um clique leva até ela.",
-      "Clique com o botão direito numa mensagem, numa pessoa ou numa imagem para ver as opções, como responder, reagir, abrir o perfil, enviar mensagem direta ou baixar o arquivo.",
-      "Agora você pode baixar imagens, GIFs e vídeos das conversas para a pasta Downloads.",
-      "Os servidores agora têm cargos com cores e permissões, e quem tem permissão pode banir pessoas e apagar mensagens de outros membros.",
-      "O dono do servidor pode mudar o nome, a descrição e o ícone do servidor, ou excluí-lo, nas configurações do servidor.",
-      "Organize os seus servidores na nova tela Gerenciar servidores.",
-      "Continue na chamada enquanto navega pelo app: um aviso verde mostra onde você está e leva de volta para a sala com um clique.",
-      "Nas conversas diretas, uma janelinha mostra quem está falando na chamada.",
-      "Troque o microfone e a saída de som, ou desligue o áudio, direto pela barra da chamada.",
-      "O app agora se atualiza sozinho quando sai uma versão nova.",
-      "Veja o que mudou em cada versão em Configurações → Novidades.",
-      "No Linux, agora também dá para instalar o Disc Voice pelo formato Flatpak.",
+      {
+        "pt-BR": "Agora você pode responder a uma mensagem específica: a resposta mostra a mensagem original, e um clique leva até ela.",
+        en: "You can now reply to a specific message: the reply shows the original message, and one click takes you to it.",
+        es: "Ahora puedes responder a un mensaje específico: la respuesta muestra el mensaje original, y un clic te lleva hasta él.",
+      },
+      {
+        "pt-BR": "Clique com o botão direito numa mensagem, numa pessoa ou numa imagem para ver as opções, como responder, reagir, abrir o perfil, enviar mensagem direta ou baixar o arquivo.",
+        en: "Right-click a message, a person or an image to see options such as reply, react, open profile, send a direct message or download the file.",
+        es: "Haz clic derecho en un mensaje, una persona o una imagen para ver las opciones, como responder, reaccionar, abrir el perfil, enviar un mensaje directo o descargar el archivo.",
+      },
+      {
+        "pt-BR": "Agora você pode baixar imagens, GIFs e vídeos das conversas para a pasta Downloads.",
+        en: "You can now download images, GIFs and videos from conversations to your Downloads folder.",
+        es: "Ahora puedes descargar imágenes, GIFs y videos de las conversaciones a la carpeta Descargas.",
+      },
+      {
+        "pt-BR": "Os servidores agora têm cargos com cores e permissões, e quem tem permissão pode banir pessoas e apagar mensagens de outros membros.",
+        en: "Servers now have roles with colors and permissions, and people with permission can ban others and delete other members' messages.",
+        es: "Los servidores ahora tienen roles con colores y permisos, y quienes tienen permiso pueden banear personas y borrar mensajes de otros miembros.",
+      },
+      {
+        "pt-BR": "O dono do servidor pode mudar o nome, a descrição e o ícone do servidor, ou excluí-lo, nas configurações do servidor.",
+        en: "The server owner can change the server's name, description and icon, or delete it, in the server settings.",
+        es: "El dueño del servidor puede cambiar el nombre, la descripción y el ícono del servidor, o eliminarlo, en la configuración del servidor.",
+      },
+      {
+        "pt-BR": "Organize os seus servidores na nova tela Gerenciar servidores.",
+        en: "Organize your servers on the new Manage servers screen.",
+        es: "Organiza tus servidores en la nueva pantalla Administrar servidores.",
+      },
+      {
+        "pt-BR": "Continue na chamada enquanto navega pelo app: um aviso verde mostra onde você está e leva de volta para a sala com um clique.",
+        en: "Stay in the call while you browse the app: a green banner shows where you are and takes you back to the room with one click.",
+        es: "Sigue en la llamada mientras navegas por la app: un aviso verde muestra dónde estás y te lleva de vuelta a la sala con un clic.",
+      },
+      {
+        "pt-BR": "Nas conversas diretas, uma janelinha mostra quem está falando na chamada.",
+        en: "In direct conversations, a small window shows who's talking in the call.",
+        es: "En las conversaciones directas, una ventanita muestra quién está hablando en la llamada.",
+      },
+      {
+        "pt-BR": "Troque o microfone e a saída de som, ou desligue o áudio, direto pela barra da chamada.",
+        en: "Switch your microphone and sound output, or turn off audio, right from the call bar.",
+        es: "Cambia el micrófono y la salida de sonido, o desactiva el audio, directo desde la barra de la llamada.",
+      },
+      {
+        "pt-BR": "O app agora se atualiza sozinho quando sai uma versão nova.",
+        en: "The app now updates itself when a new version comes out.",
+        es: "La app ahora se actualiza sola cuando sale una versión nueva.",
+      },
+      {
+        "pt-BR": "Veja o que mudou em cada versão em Configurações → Novidades.",
+        en: "See what changed in each version in Settings → What's new.",
+        es: "Mira qué cambió en cada versión en Configuración → Novedades.",
+      },
+      {
+        "pt-BR": "No Linux, agora também dá para instalar o Disc Voice pelo formato Flatpak.",
+        en: "On Linux, you can now also install Disc Voice as a Flatpak.",
+        es: "En Linux, ahora también puedes instalar Disc Voice en formato Flatpak.",
+      },
     ],
     improved: [
-      "A opção “Importar do Discord” agora fica nas configurações do servidor.",
-      "Seu e-mail agora só aparece para você: as outras pessoas dos seus servidores não veem mais o seu endereço.",
-      "Ao conectar sua conta ou um servidor do Discord, o navegador mostra para qual conta do Disc Voice ela vai, e só conecta depois que você confirmar.",
-      "Mais proteção contra abusos, como muitas mensagens ou tentativas de login seguidas.",
+      {
+        "pt-BR": "A opção “Importar do Discord” agora fica nas configurações do servidor.",
+        en: "The “Import from Discord” option is now in the server settings.",
+        es: "La opción “Importar de Discord” ahora está en la configuración del servidor.",
+      },
+      {
+        "pt-BR": "Seu e-mail agora só aparece para você: as outras pessoas dos seus servidores não veem mais o seu endereço.",
+        en: "Your email is now only shown to you: other people in your servers no longer see your address.",
+        es: "Tu correo ahora solo lo ves tú: las demás personas de tus servidores ya no ven tu dirección.",
+      },
+      {
+        "pt-BR": "Ao conectar sua conta ou um servidor do Discord, o navegador mostra para qual conta do Disc Voice ela vai, e só conecta depois que você confirmar.",
+        en: "When you connect your Discord account or a Discord server, the browser shows which Disc Voice account it goes to, and only connects after you confirm.",
+        es: "Al conectar tu cuenta o un servidor de Discord, el navegador muestra a qué cuenta de Disc Voice va, y solo se conecta después de que confirmes.",
+      },
+      {
+        "pt-BR": "Mais proteção contra abusos, como muitas mensagens ou tentativas de login seguidas.",
+        en: "More protection against abuse, like lots of messages or login attempts in a row.",
+        es: "Más protección contra abusos, como muchos mensajes o intentos de inicio de sesión seguidos.",
+      },
     ],
     fixed: [
-      "Quem gerencia cargos não consegue mais dar a si mesmo permissões que não tem, nem mexer nos cargos de quem está acima.",
-      "O botão da câmera agora mostra se ela está ligada ou desligada.",
-      "No Windows, quem assiste à sua tela não ouve mais a própria voz de volta pelo som compartilhado.",
-      "No Linux, o som da tela compartilhada não fica mais fora de sincronia.",
-      "No Linux, os sons do app voltaram a tocar e o app abre o navegador corretamente.",
-      "O menu de cargos agora abre ao lado do botão.",
+      {
+        "pt-BR": "Quem gerencia cargos não consegue mais dar a si mesmo permissões que não tem, nem mexer nos cargos de quem está acima.",
+        en: "People who manage roles can no longer give themselves permissions they don't have, or change the roles of people above them.",
+        es: "Quienes administran roles ya no pueden darse permisos que no tienen, ni cambiar los roles de quienes están por encima.",
+      },
+      {
+        "pt-BR": "O botão da câmera agora mostra se ela está ligada ou desligada.",
+        en: "The camera button now shows whether it's on or off.",
+        es: "El botón de la cámara ahora muestra si está encendida o apagada.",
+      },
+      {
+        "pt-BR": "No Windows, quem assiste à sua tela não ouve mais a própria voz de volta pelo som compartilhado.",
+        en: "On Windows, people watching your screen no longer hear their own voice back through the shared sound.",
+        es: "En Windows, quienes ven tu pantalla ya no escuchan su propia voz de vuelta en el sonido compartido.",
+      },
+      {
+        "pt-BR": "No Linux, o som da tela compartilhada não fica mais fora de sincronia.",
+        en: "On Linux, the sound of a shared screen no longer gets out of sync.",
+        es: "En Linux, el sonido de la pantalla compartida ya no se desincroniza.",
+      },
+      {
+        "pt-BR": "No Linux, os sons do app voltaram a tocar e o app abre o navegador corretamente.",
+        en: "On Linux, the app's sounds play again and the app opens the browser correctly.",
+        es: "En Linux, los sonidos de la app vuelven a sonar y la app abre el navegador correctamente.",
+      },
+      {
+        "pt-BR": "O menu de cargos agora abre ao lado do botão.",
+        en: "The roles menu now opens next to its button.",
+        es: "El menú de roles ahora se abre junto al botón.",
+      },
     ],
   },
   {
     version: "0.1.0-alpha.3",
     date: "2026-11-27",
     added: [
-      "No Linux, agora dá para baixar o Disc Voice direto pelo site, em três formatos: um arquivo que funciona em qualquer distribuição (AppImage), um para Ubuntu, Debian, Mint e Pop!_OS (.deb) e um para Fedora e openSUSE (.rpm).",
+      {
+        "pt-BR": "No Linux, agora dá para baixar o Disc Voice direto pelo site, em três formatos: um arquivo que funciona em qualquer distribuição (AppImage), um para Ubuntu, Debian, Mint e Pop!_OS (.deb) e um para Fedora e openSUSE (.rpm).",
+        en: "On Linux, you can now download Disc Voice straight from the website in three formats: a file that works on any distribution (AppImage), one for Ubuntu, Debian, Mint and Pop!_OS (.deb) and one for Fedora and openSUSE (.rpm).",
+        es: "En Linux, ahora puedes descargar Disc Voice directo desde el sitio, en tres formatos: un archivo que funciona en cualquier distribución (AppImage), uno para Ubuntu, Debian, Mint y Pop!_OS (.deb) y uno para Fedora y openSUSE (.rpm).",
+      },
     ],
     improved: [
-      "Os pacotes .deb e .rpm já instalam tudo o que a chamada de voz e o compartilhamento de tela precisam para funcionar.",
+      {
+        "pt-BR": "Os pacotes .deb e .rpm já instalam tudo o que a chamada de voz e o compartilhamento de tela precisam para funcionar.",
+        en: "The .deb and .rpm packages now install everything voice calls and screen sharing need to work.",
+        es: "Los paquetes .deb y .rpm ya instalan todo lo que la llamada de voz y la pantalla compartida necesitan para funcionar.",
+      },
     ],
   },
   {
     version: "0.1.0-alpha.2",
     date: "2026-11-27",
     added: [
-      "O Disc Voice chegou ao Linux: baixe um único arquivo, permita que ele seja executado e abra.",
-      "Agora você pode reagir às mensagens com emojis.",
-      "Mencione alguém com @ para chamar a atenção da pessoa na conversa.",
-      "Escolha emojis num seletor, sem precisar decorar nenhum código.",
-      "Compartilhe a tela junto com o som do computador e escolha a qualidade da transmissão.",
-      "Assista a uma tela compartilhada numa janelinha flutuante enquanto usa outros programas.",
-      "No Linux, o Disc Voice também pode ficar aberto em segundo plano, com um ícone perto do relógio.",
+      {
+        "pt-BR": "O Disc Voice chegou ao Linux: baixe um único arquivo, permita que ele seja executado e abra.",
+        en: "Disc Voice is now on Linux: download a single file, allow it to run and open it.",
+        es: "Disc Voice llegó a Linux: descarga un solo archivo, permite que se ejecute y ábrelo.",
+      },
+      {
+        "pt-BR": "Agora você pode reagir às mensagens com emojis.",
+        en: "You can now react to messages with emojis.",
+        es: "Ahora puedes reaccionar a los mensajes con emojis.",
+      },
+      {
+        "pt-BR": "Mencione alguém com @ para chamar a atenção da pessoa na conversa.",
+        en: "Mention someone with @ to get their attention in the conversation.",
+        es: "Menciona a alguien con @ para llamar su atención en la conversación.",
+      },
+      {
+        "pt-BR": "Escolha emojis num seletor, sem precisar decorar nenhum código.",
+        en: "Pick emojis from a picker, without having to memorize any codes.",
+        es: "Elige emojis en un selector, sin tener que memorizar ningún código.",
+      },
+      {
+        "pt-BR": "Compartilhe a tela junto com o som do computador e escolha a qualidade da transmissão.",
+        en: "Share your screen along with your computer's sound and choose the stream quality.",
+        es: "Comparte la pantalla junto con el sonido de la computadora y elige la calidad de la transmisión.",
+      },
+      {
+        "pt-BR": "Assista a uma tela compartilhada numa janelinha flutuante enquanto usa outros programas.",
+        en: "Watch a shared screen in a small floating window while you use other programs.",
+        es: "Mira una pantalla compartida en una ventanita flotante mientras usas otros programas.",
+      },
+      {
+        "pt-BR": "No Linux, o Disc Voice também pode ficar aberto em segundo plano, com um ícone perto do relógio.",
+        en: "On Linux, Disc Voice can also stay open in the background, with an icon near the clock.",
+        es: "En Linux, Disc Voice también puede quedarse abierto en segundo plano, con un ícono cerca del reloj.",
+      },
     ],
     improved: [
-      "Vários ajustes no visual do app.",
+      {
+        "pt-BR": "Vários ajustes no visual do app.",
+        en: "Lots of visual touches across the app.",
+        es: "Varios ajustes en el aspecto de la app.",
+      },
     ],
   },
   {
     version: "0.1.0-alpha.1",
     date: "2026-11-26",
     added: [
-      "Entre com a sua conta do Google ou do Discord.",
-      "Converse em particular com seus amigos e adicione novos amigos.",
-      "Veja quem está digitando e quantas mensagens você ainda não leu em cada conversa.",
-      "Veja os membros de cada servidor, quem está online e o cargo de cada um.",
-      "Envie arquivos e GIFs nas conversas.",
-      "Converse por voz nos canais de voz, ligue a câmera, compartilhe a tela e organize os quadros da chamada do seu jeito.",
-      "Troque mensagens de texto dentro da sala de voz, sem sair da chamada.",
-      "Personalize seu perfil com nome, pronomes, “Sobre mim”, cor do banner e um GIF no avatar ou no banner.",
-      "Crie seus próprios temas de cores ou use temas feitos por outras pessoas.",
-      "Encontre qualquer opção das configurações pela busca.",
-      "Receba avisos de novas mensagens e de quem entra na sala de voz, com sons durante a chamada.",
-      "Vincule sua conta do Discord para mostrar o que você está jogando ou ouvindo, trazer seus servidores de lá e mostrar no Discord quando você estiver numa sala de voz.",
-      "No Windows, deixe o Disc Voice aberto em segundo plano, com um ícone perto do relógio.",
-      "Baixe o instalador para Windows direto pelo site.",
+      {
+        "pt-BR": "Entre com a sua conta do Google ou do Discord.",
+        en: "Sign in with your Google or Discord account.",
+        es: "Inicia sesión con tu cuenta de Google o de Discord.",
+      },
+      {
+        "pt-BR": "Converse em particular com seus amigos e adicione novos amigos.",
+        en: "Chat privately with your friends and add new friends.",
+        es: "Conversa en privado con tus amigos y agrega amigos nuevos.",
+      },
+      {
+        "pt-BR": "Veja quem está digitando e quantas mensagens você ainda não leu em cada conversa.",
+        en: "See who's typing and how many messages you haven't read yet in each conversation.",
+        es: "Mira quién está escribiendo y cuántos mensajes todavía no leíste en cada conversación.",
+      },
+      {
+        "pt-BR": "Veja os membros de cada servidor, quem está online e o cargo de cada um.",
+        en: "See the members of each server, who's online and each person's role.",
+        es: "Mira los miembros de cada servidor, quién está en línea y el rol de cada uno.",
+      },
+      {
+        "pt-BR": "Envie arquivos e GIFs nas conversas.",
+        en: "Send files and GIFs in conversations.",
+        es: "Envía archivos y GIFs en las conversaciones.",
+      },
+      {
+        "pt-BR": "Converse por voz nos canais de voz, ligue a câmera, compartilhe a tela e organize os quadros da chamada do seu jeito.",
+        en: "Talk in voice channels, turn on your camera, share your screen and arrange the call tiles your way.",
+        es: "Habla en los canales de voz, enciende la cámara, comparte la pantalla y organiza los cuadros de la llamada a tu manera.",
+      },
+      {
+        "pt-BR": "Troque mensagens de texto dentro da sala de voz, sem sair da chamada.",
+        en: "Send text messages inside the voice room, without leaving the call.",
+        es: "Envía mensajes de texto dentro de la sala de voz, sin salir de la llamada.",
+      },
+      {
+        "pt-BR": "Personalize seu perfil com nome, pronomes, “Sobre mim”, cor do banner e um GIF no avatar ou no banner.",
+        en: "Customize your profile with your name, pronouns, “About me”, banner color and a GIF as your avatar or banner.",
+        es: "Personaliza tu perfil con nombre, pronombres, “Sobre mí”, color del banner y un GIF en el avatar o en el banner.",
+      },
+      {
+        "pt-BR": "Crie seus próprios temas de cores ou use temas feitos por outras pessoas.",
+        en: "Create your own color themes or use themes made by other people.",
+        es: "Crea tus propios temas de colores o usa temas hechos por otras personas.",
+      },
+      {
+        "pt-BR": "Encontre qualquer opção das configurações pela busca.",
+        en: "Find any setting with search.",
+        es: "Encuentra cualquier opción de la configuración con la búsqueda.",
+      },
+      {
+        "pt-BR": "Receba avisos de novas mensagens e de quem entra na sala de voz, com sons durante a chamada.",
+        en: "Get notified about new messages and people joining the voice room, with sounds during the call.",
+        es: "Recibe avisos de mensajes nuevos y de quién entra a la sala de voz, con sonidos durante la llamada.",
+      },
+      {
+        "pt-BR": "Vincule sua conta do Discord para mostrar o que você está jogando ou ouvindo, trazer seus servidores de lá e mostrar no Discord quando você estiver numa sala de voz.",
+        en: "Link your Discord account to show what you're playing or listening to, bring your servers over from there and show on Discord when you're in a voice room.",
+        es: "Vincula tu cuenta de Discord para mostrar lo que estás jugando o escuchando, traer tus servidores de allá y mostrar en Discord cuando estés en una sala de voz.",
+      },
+      {
+        "pt-BR": "No Windows, deixe o Disc Voice aberto em segundo plano, com um ícone perto do relógio.",
+        en: "On Windows, keep Disc Voice open in the background, with an icon near the clock.",
+        es: "En Windows, deja Disc Voice abierto en segundo plano, con un ícono cerca del reloj.",
+      },
+      {
+        "pt-BR": "Baixe o instalador para Windows direto pelo site.",
+        en: "Download the Windows installer straight from the website.",
+        es: "Descarga el instalador para Windows directo desde el sitio.",
+      },
     ],
     improved: [
-      "O app ganhou um visual novo, com uma barra de título própria no Windows.",
+      {
+        "pt-BR": "O app ganhou um visual novo, com uma barra de título própria no Windows.",
+        en: "The app has a new look, with its own title bar on Windows.",
+        es: "La app tiene un aspecto nuevo, con su propia barra de título en Windows.",
+      },
     ],
     fixed: [
-      "Você continua conectado depois de fechar o app.",
-      "Arrastar arquivos para a conversa voltou a funcionar no app.",
-      "O modelo de tema baixado pelo app agora traz todas as cores.",
+      {
+        "pt-BR": "Você continua conectado depois de fechar o app.",
+        en: "You stay logged in after closing the app.",
+        es: "Sigues con tu sesión iniciada después de cerrar la app.",
+      },
+      {
+        "pt-BR": "Arrastar arquivos para a conversa voltou a funcionar no app.",
+        en: "Dragging files into a conversation works again in the app.",
+        es: "Arrastrar archivos a la conversación vuelve a funcionar en la app.",
+      },
+      {
+        "pt-BR": "O modelo de tema baixado pelo app agora traz todas as cores.",
+        en: "The theme template downloaded by the app now includes every color.",
+        es: "La plantilla de tema que descarga la app ahora trae todos los colores.",
+      },
     ],
   },
   {
     version: "0.1.0-alpha",
     date: "2026-11-17",
     added: [
-      "Crie sua conta no Disc Voice.",
-      "Crie servidores e canais para conversar com seus amigos.",
+      {
+        "pt-BR": "Crie sua conta no Disc Voice.",
+        en: "Create your Disc Voice account.",
+        es: "Crea tu cuenta en Disc Voice.",
+      },
+      {
+        "pt-BR": "Crie servidores e canais para conversar com seus amigos.",
+        en: "Create servers and channels to chat with your friends.",
+        es: "Crea servidores y canales para conversar con tus amigos.",
+      },
     ],
   },
 ];
 
-/** "27 de novembro de 2026". */
+/** The release day in the app language: "27 de novembro de 2026", "November 27, 2026". */
 export function releaseDate(date: string) {
-  return new Date(`${date}T12:00:00`).toLocaleDateString("pt-BR", { day: "numeric", month: "long", year: "numeric" });
+  return formatDate(new Date(`${date}T12:00:00`));
 }

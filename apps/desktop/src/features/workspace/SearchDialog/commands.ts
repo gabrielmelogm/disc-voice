@@ -1,5 +1,7 @@
 import type { ChosenStatus, Server, User } from "@noxxie/shared";
+import { getLocale, lower, type Locale } from "@/i18n";
 import { CHOSEN_STATUSES } from "@/lib/presence";
+import { workspace } from "@/locales/workspace";
 import { matchScore, normalize, rankByName } from "./spotlight";
 
 /** What the commands can see and do in the app. */
@@ -40,10 +42,14 @@ export interface CommandTarget {
 export type CommandResult = void | { notice: string } | { query: string };
 
 export interface Command {
+  /** The name in Portuguese, which works in every language. */
   name: string;
+  /** The name shown in English or Spanish, when it differs; it works in every language too. */
+  names?: Partial<Record<Exclude<Locale, "pt-BR">, string>>;
   aliases?: string[];
+  /** In the current language (a getter). */
   description: string;
-  /** Argument shown after the name, as in `/dm <pessoa>`. */
+  /** Argument shown after the name, as in `/dm <pessoa>`; in the current language (a getter). */
   usage?: string;
   /** Whether the command can't run without an argument. */
   argRequired?: boolean;
@@ -59,76 +65,88 @@ const TARGET_LIMIT = 8;
 const serverTargets = (ctx: CommandContext, text: string): CommandTarget[] =>
   rankByName(ctx.servers, text, s => s.name, TARGET_LIMIT).map(server => ({ id: server.id, label: server.name, kind: "server", server }));
 
-/** Every command of the spotlight. Adding a command is adding an entry here. */
+const t = workspace.t;
+
+/**
+ * Every command of the spotlight. Adding a command is adding an entry here.
+ * Texts are getters, so they follow the language at the time they are shown.
+ * Every name and alias, in any language, works whatever the app's language.
+ */
 export const COMMANDS: Command[] = [
   {
     name: "invite",
-    aliases: ["convite"],
-    description: "Copia o link de convite do servidor aberto ou do servidor informado.",
-    usage: "[servidor]",
+    names: { es: "invitar" },
+    aliases: ["convite", "invitacion"],
+    get description() { return t("cmdInvite"); },
+    get usage() { return t("cmdInviteUsage"); },
     targets: serverTargets,
     unavailable: (ctx, target) => {
       if (target) return null;
-      if (!ctx.server) return "Abra um servidor ou informe qual.";
-      return ctx.canInvite ? null : "Você não tem a permissão “Criar convite” neste servidor.";
+      if (!ctx.server) return t("cmdInviteNoServer");
+      return ctx.canInvite ? null : t("cmdInviteNoPermission");
     },
     run: async (ctx, target) => {
       // The API checks "Criar convite" on any server, as for the invite button.
       await ctx.copyInvite((target?.server ?? ctx.server!).id);
-      return { notice: "Convite copiado" };
+      return { notice: t("cmdInviteCopied") };
     },
   },
   {
     name: "dm",
-    aliases: ["mensagem"],
-    description: "Abre a conversa privada com a pessoa.",
-    usage: "<pessoa>",
+    aliases: ["mensagem", "message", "mensaje"],
+    get description() { return t("cmdDm"); },
+    get usage() { return t("cmdDmUsage"); },
     argRequired: true,
     targets: (ctx, text) => rankByName(ctx.people, text, p => p.name, TARGET_LIMIT)
       .map(user => ({ id: user.id, label: user.name, detail: user.pronouns || undefined, kind: "person", user })),
-    unavailable: (ctx, target) => target || ctx.people.length ? null : "Nenhuma pessoa disponível para conversar.",
+    unavailable: (ctx, target) => target || ctx.people.length ? null : t("cmdDmNoPeople"),
     run: async (ctx, target) => { if (target?.user) await ctx.messagePerson(target.user); },
   },
   {
     name: "config",
-    aliases: ["configurações", "configuracoes"],
-    description: "Abre as configurações do app.",
+    names: { en: "settings", es: "ajustes" },
+    aliases: ["configurações", "configuracoes", "configuracion"],
+    get description() { return t("cmdConfig"); },
     unavailable: () => null,
     run: ctx => ctx.openSettings(),
   },
   {
     name: "servidor",
-    aliases: ["server"],
-    description: "Abre as configurações do servidor aberto.",
-    unavailable: ctx => !ctx.server ? "Nenhum servidor aberto."
-      : ctx.canServerSettings ? null : "Você não tem permissão para configurar este servidor.",
+    names: { en: "server" },
+    get description() { return t("cmdServer"); },
+    unavailable: ctx => !ctx.server ? t("cmdServerNone")
+      : ctx.canServerSettings ? null : t("cmdServerNoPermission"),
     run: ctx => ctx.openServerSettings(),
   },
   {
     name: "mute",
+    names: { es: "silenciar" },
     aliases: ["mutar"],
-    description: "Liga ou desliga o microfone. Fora de uma chamada, vale para a próxima.",
+    get description() { return t("cmdMute"); },
     unavailable: () => null,
     run: ctx => ctx.toggleMute(),
   },
   {
     name: "deafen",
+    names: { es: "ensordecer" },
     aliases: ["ensurdecer"],
-    description: "Liga ou desliga o áudio das chamadas. Fora de uma chamada, vale para a próxima.",
+    get description() { return t("cmdDeafen"); },
     unavailable: () => null,
     run: ctx => ctx.toggleDeafen(),
   },
   {
     name: "sair",
-    aliases: ["leave"],
-    description: "Sai da chamada de voz atual.",
-    unavailable: ctx => ctx.inCall ? null : "Você não está em uma chamada.",
+    names: { en: "leave", es: "salir" },
+    get description() { return t("cmdLeave"); },
+    unavailable: ctx => ctx.inCall ? null : t("cmdLeaveNotInCall"),
     run: ctx => ctx.leaveCall(),
   },
   {
     name: "status",
-    description: "Troca o seu status.",
-    usage: "<online|ausente|não perturbe>",
+    names: { es: "estado" },
+    get description() { return t("cmdStatus"); },
+    // "<online|ausente|não perturbe>", from the statuses' names.
+    get usage() { return `<${CHOSEN_STATUSES.map(status => lower(status.label)).join("|")}>`; },
     argRequired: true,
     targets: (_ctx, text) => CHOSEN_STATUSES
       .filter(status => matchScore(status.label, text) || matchScore(status.value, text))
@@ -138,22 +156,31 @@ export const COMMANDS: Command[] = [
   },
   {
     name: "ajuda",
-    aliases: ["help"],
-    description: "Lista todos os comandos.",
+    names: { en: "help", es: "ayuda" },
+    get description() { return t("cmdHelp"); },
     unavailable: () => null,
     run: () => ({ query: "/" }),
   },
 ];
 
+/** The name shown for a command in the current language ("/leave", "/salir", "/sair"). */
+export function commandName(command: Command) {
+  const locale = getLocale();
+  return (locale !== "pt-BR" && command.names?.[locale]) || command.name;
+}
+
+/** Every name a command answers to, in any language. */
+const allNames = (c: Command) => [c.name, ...Object.values(c.names ?? {}).filter(n => n !== undefined), ...(c.aliases ?? [])];
+
 /** The command with exactly this name or alias. */
 export function findCommand(name: string): Command | undefined {
   const n = normalize(name);
-  return COMMANDS.find(c => c.name === n || c.aliases?.some(a => normalize(a) === n));
+  return COMMANDS.find(c => allNames(c).some(a => normalize(a) === n));
 }
 
 /** Commands whose name or alias matches what was typed, best first. */
 export function matchCommands(name: string): Command[] {
-  const score = (c: Command) => Math.max(matchScore(c.name, name), ...(c.aliases ?? []).map(a => matchScore(a, name)));
+  const score = (c: Command) => Math.max(...allNames(c).map(a => matchScore(a, name)));
   return COMMANDS.map((command, index) => ({ command, index, score: score(command) }))
     .filter(entry => entry.score > 0)
     .sort((a, b) => b.score - a.score || a.index - b.index)

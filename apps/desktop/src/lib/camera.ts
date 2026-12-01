@@ -1,3 +1,5 @@
+import { voice } from "@/locales/voice";
+
 export function cameraError(error: unknown): string {
   // DOMException is not an Error in every WebView/realm.
   const name = typeof error === "object" && error !== null && "name" in error
@@ -6,13 +8,13 @@ export function cameraError(error: unknown): string {
   switch (name) {
     case "NotAllowedError":
     case "SecurityError":
-      return "Acesso à câmera negado. Permita a câmera no WebView2 e em Configurações do Windows → Privacidade e segurança → Câmera → Permitir que aplicativos da área de trabalho acessem a câmera.";
+      return voice.t("cameraDenied");
     case "NotFoundError":
-      return "Nenhuma webcam foi encontrada. Conecte uma câmera e atualize os dispositivos.";
+      return voice.t("webcamNotFound");
     case "NotReadableError":
-      return "Não foi possível abrir a webcam. Verifique se outro aplicativo está usando a câmera.";
+      return voice.t("webcamUnreadable");
     case "OverconstrainedError":
-      return "A câmera selecionada não está disponível. Atualize os dispositivos e selecione novamente.";
+      return voice.t("selectedCameraUnavailable");
     default:
       return error instanceof Error ? error.message : String(error);
   }

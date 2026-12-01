@@ -2,6 +2,9 @@ import { useEffect, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Copy, Minus, Square, X } from "lucide-react";
+import { useT } from "@/i18n";
+import { common } from "@/locales/common";
+import { ui } from "@/locales/ui";
 import { NoxxieMark, Wordmark } from "@/shared/ui/ui";
 import "./TitleBar.css";
 
@@ -10,6 +13,8 @@ import "./TitleBar.css";
  * (Windows), so the frame follows the app theme instead of the system's.
  */
 export function TitleBar() {
+  const t = useT(ui);
+  const tc = useT(common);
   const [custom, setCustom] = useState(false);
   const [maximized, setMaximized] = useState(false);
 
@@ -38,10 +43,10 @@ export function TitleBar() {
       <Wordmark />
     </span>
     <div className="window-controls">
-      <button className="window-control" aria-label="Minimizar" title="Minimizar" onClick={() => void window.minimize()}><Minus size={16} /></button>
-      <button className="window-control" aria-label={maximized ? "Restaurar" : "Maximizar"} title={maximized ? "Restaurar" : "Maximizar"}
+      <button className="window-control" aria-label={t("minimize")} title={t("minimize")} onClick={() => void window.minimize()}><Minus size={16} /></button>
+      <button className="window-control" aria-label={maximized ? t("restore") : t("maximize")} title={maximized ? t("restore") : t("maximize")}
         onClick={() => void window.toggleMaximize()}>{maximized ? <Copy size={13} /> : <Square size={13} />}</button>
-      <button className="window-control close" aria-label="Fechar" title="Fechar" onClick={() => void window.close()}><X size={17} /></button>
+      <button className="window-control close" aria-label={tc("close")} title={tc("close")} onClick={() => void window.close()}><X size={17} /></button>
     </div>
   </header>;
 }

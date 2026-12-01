@@ -28,7 +28,39 @@ impl MigratorTrait for Migrator {
             Box::new(InviteManagement),
             Box::new(MessageKind),
             Box::new(VoiceModeration),
+            Box::new(UserLanguage),
         ]
+    }
+}
+
+struct UserLanguage;
+
+impl MigrationName for UserLanguage {
+    fn name(&self) -> &str {
+        "m20261210_000023_user_language"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for UserLanguage {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        // Null follows the language of the operating system.
+        manager
+            .get_connection()
+            .execute_unprepared(
+                "ALTER TABLE users ADD COLUMN language varchar(8) \
+                 CHECK (language IN ('pt-BR', 'en', 'es'));",
+            )
+            .await?;
+        Ok(())
+    }
+
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .get_connection()
+            .execute_unprepared("ALTER TABLE users DROP COLUMN language;")
+            .await?;
+        Ok(())
     }
 }
 

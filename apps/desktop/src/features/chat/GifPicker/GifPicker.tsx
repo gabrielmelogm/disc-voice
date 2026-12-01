@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Pause, Play, Search, X } from "lucide-react";
 import type { Gif, GifChoice } from "@noxxie/shared";
+import { useT } from "@/i18n";
 import { api, ApiError, message } from "@/lib/api";
 import { motionSrc, useReducedMotion } from "@/lib/motion";
+import { chat } from "@/locales/chat";
+import { common } from "@/locales/common";
 import styles from "./GifPicker.module.css";
 
 /** Waits for a pause in typing before searching. */
@@ -14,8 +17,8 @@ export function gifChoice(gif: Gif): GifChoice {
 
 /** Errors from the API in the picker's words. */
 function gifError(error: unknown) {
-  if (error instanceof ApiError && error.status === 429) return "Muitas buscas de GIF em pouco tempo. Espere um minuto e tente de novo.";
-  if (error instanceof ApiError && error.status === 503) return "Os GIFs não estão disponíveis neste servidor.";
+  if (error instanceof ApiError && error.status === 429) return chat.t("gifTooMany");
+  if (error instanceof ApiError && error.status === 503) return chat.t("gifUnavailable");
   return message(error);
 }
 
@@ -28,14 +31,15 @@ export function GifImage({ url, still, alt, className = "", onError, onOpen, ope
   /** Makes the image a button (e.g. to enlarge it); the play toggle stays separate. */
   onOpen?: () => void; openLabel?: string;
 }) {
+  const t = useT(chat);
   const reduced = useReducedMotion();
   const [playing, setPlaying] = useState(false);
   const paused = reduced && !!still && !playing;
   const image = <img src={motionSrc(url, still, paused)} alt={onOpen ? "" : alt} loading="lazy" referrerPolicy="no-referrer" draggable={false} onError={onError} />;
   return <span className={`${styles.gifImage} ${className}`}>
     {onOpen ? <button type="button" className={styles.gifOpen} aria-label={openLabel || alt} onClick={onOpen}>{image}</button> : image}
-    {reduced && still && <button type="button" className={styles.gifPlay} aria-pressed={playing} aria-label={playing ? `Pausar ${alt}` : `Reproduzir ${alt}`}
-      title={playing ? "Pausar" : "Reproduzir"} onClick={event => { event.stopPropagation(); setPlaying(!playing); }}>
+    {reduced && still && <button type="button" className={styles.gifPlay} aria-pressed={playing} aria-label={playing ? t("pauseName", { name: alt }) : t("playName", { name: alt })}
+      title={playing ? t("pause") : t("play")} onClick={event => { event.stopPropagation(); setPlaying(!playing); }}>
       {playing ? <Pause size={14} /> : <Play size={14} />}
     </button>}
   </span>;
@@ -43,20 +47,22 @@ export function GifImage({ url, still, alt, className = "", onError, onOpen, ope
 
 /** Klipy's attribution, shown wherever its GIFs are picked. */
 export function KlipyAttribution() {
-  return <span className={styles.klipyAttribution}>GIFs por <strong>KLIPY</strong></span>;
+  const t = useT(chat);
+  return <span className={styles.klipyAttribution}>{t.rich("klipyAttribution", { klipy: <strong>KLIPY</strong> })}</span>;
 }
 
 /**
  * Search and trending GIFs from Klipy, with a preview before using one.
  * `confirmLabel` names the action ("Enviar", "Usar como avatar"...).
  */
-export function GifPicker({ onPick, onClose, confirmLabel = "Enviar", className = "", label = "Escolher um GIF" }: {
+export function GifPicker({ onPick, onClose, confirmLabel, className = "", label }: {
   onPick: (gif: GifChoice) => void;
   onClose: () => void;
   confirmLabel?: string;
   className?: string;
   label?: string;
 }) {
+  const t = useT(chat);
   const reduced = useReducedMotion();
   const [query, setQuery] = useState("");
   // Together, so a new search always starts at the first page.
@@ -101,7 +107,7 @@ export function GifPicker({ onPick, onClose, confirmLabel = "Enviar", className 
   useEffect(() => { if (selected) confirm.current?.focus(); else input.current?.focus(); }, [selected]);
 
   const empty = !loading && !error && !results.length;
-  return <div ref={root} className={`gif-picker ${className}`} role="dialog" aria-label={label}
+  return <div ref={root} className={`gif-picker ${className}`} role="dialog" aria-label={label ?? t("gifPick")}
     onKeyDown={event => {
       if (event.key !== "Escape") return;
       // Only the picker closes, not a dialog around it.
@@ -111,21 +117,21 @@ export function GifPicker({ onPick, onClose, confirmLabel = "Enviar", className 
     }}>
     {selected ? <div className={styles.gifPreview}>
       <header>
-        <button type="button" className="icon-button" aria-label="Voltar para os resultados" title="Voltar" onClick={() => setSelected(null)}><ArrowLeft size={18} /></button>
+        <button type="button" className="icon-button" aria-label={t("gifBack")} title={common.t("back")} onClick={() => setSelected(null)}><ArrowLeft size={18} /></button>
         <strong title={selected.title}>{selected.title || "GIF"}</strong>
-        <button type="button" className="icon-button" aria-label="Fechar" title="Fechar" onClick={onClose}><X size={18} /></button>
+        <button type="button" className="icon-button" aria-label={common.t("close")} title={common.t("close")} onClick={onClose}><X size={18} /></button>
       </header>
-      <GifImage url={selected.url} still={selected.still} alt={selected.title || "GIF selecionado"} className={styles.gifPreviewImage} />
+      <GifImage url={selected.url} still={selected.still} alt={selected.title || t("gifSelected")} className={styles.gifPreviewImage} />
       <div className="button-row">
-        <button ref={confirm} type="button" className="button primary small" onClick={() => onPick(gifChoice(selected))}>{confirmLabel}</button>
-        <button type="button" className="button secondary small" onClick={() => setSelected(null)}>Escolher outro</button>
+        <button ref={confirm} type="button" className="button primary small" onClick={() => onPick(gifChoice(selected))}>{confirmLabel ?? common.t("send")}</button>
+        <button type="button" className="button secondary small" onClick={() => setSelected(null)}>{t("gifOther")}</button>
       </div>
     </div> : <>
       <header>
         <label className="gif-search">
           <Search size={16} aria-hidden="true" />
-          <span className="sr-only">Buscar GIFs no Klipy</span>
-          <input ref={input} type="search" placeholder="Buscar GIFs no Klipy" maxLength={100} value={query} onChange={event => setQuery(event.target.value)}
+          <span className="sr-only">{t("gifSearch")}</span>
+          <input ref={input} type="search" placeholder={t("gifSearch")} maxLength={100} value={query} onChange={event => setQuery(event.target.value)}
             onKeyDown={event => {
               // The picker sits inside forms (composer, profile): Enter searches now instead of submitting them.
               if (event.key !== "Enter") return;
@@ -134,21 +140,21 @@ export function GifPicker({ onPick, onClose, confirmLabel = "Enviar", className 
               setRequest(current => current.search === next ? current : { search: next, page: 1 });
             }} />
         </label>
-        <button type="button" className="icon-button" aria-label="Fechar" title="Fechar (Esc)" onClick={onClose}><X size={18} /></button>
+        <button type="button" className="icon-button" aria-label={common.t("close")} title={t("closeEsc")} onClick={onClose}><X size={18} /></button>
       </header>
-      <p className="gif-heading">{search ? `Resultados para “${search}”` : "Em alta"}</p>
+      <p className="gif-heading">{search ? t("gifResults", { query: search }) : t("gifTrending")}</p>
       <div className={styles.gifResults} aria-busy={loading}>
-        {error && <div className="gif-status" role="alert"><p>{error}</p><button type="button" className="link-button" onClick={() => setRetry(n => n + 1)}>Tentar novamente</button></div>}
-        {empty && <p className="gif-status" role="status">Nenhum GIF encontrado. Tente outras palavras.</p>}
+        {error && <div className="gif-status" role="alert"><p>{error}</p><button type="button" className="link-button" onClick={() => setRetry(n => n + 1)}>{common.t("retry")}</button></div>}
+        {empty && <p className="gif-status" role="status">{t("gifNone")}</p>}
         {!!results.length && <ul className={styles.gifGrid}>
           {results.map(gif => <li key={gif.id}>
-            <button type="button" className={styles.gifTile} title={gif.title || undefined} aria-label={gif.title ? `GIF: ${gif.title}` : "GIF sem título"} onClick={() => setSelected(gif)}>
+            <button type="button" className={styles.gifTile} title={gif.title || undefined} aria-label={gif.title ? t("gifTitled", { title: gif.title }) : t("gifUntitled")} onClick={() => setSelected(gif)}>
               <img src={motionSrc(gif.thumbnail, gif.still, reduced)} alt="" loading="lazy" referrerPolicy="no-referrer" draggable={false} />
             </button>
           </li>)}
         </ul>}
-        {loading && <p className="gif-status" role="status">Carregando GIFs…</p>}
-        {hasNext && !loading && !error && <button type="button" className={`button secondary small ${styles.gifMore}`} onClick={() => setRequest(current => ({ ...current, page: current.page + 1 }))}>Carregar mais</button>}
+        {loading && <p className="gif-status" role="status">{t("gifLoading")}</p>}
+        {hasNext && !loading && !error && <button type="button" className={`button secondary small ${styles.gifMore}`} onClick={() => setRequest(current => ({ ...current, page: current.page + 1 }))}>{t("loadMore")}</button>}
       </div>
     </>}
     <footer><KlipyAttribution /></footer>

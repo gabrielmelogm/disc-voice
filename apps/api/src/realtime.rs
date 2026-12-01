@@ -1285,6 +1285,7 @@ mod tests {
                 user: UserView {
                     id: user,
                     email: "voice@example.com".into(),
+                    language: None,
                     name: "Voz".into(),
                     pronouns: String::new(),
                     bio: String::new(),

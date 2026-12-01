@@ -18,6 +18,30 @@ pub(crate) struct ProfileInput {
     /// A GIF from Klipy over the banner color, or null to remove it.
     #[serde(default, rename = "bannerGif", deserialize_with = "present")]
     banner_gif: Option<Option<GifChoice>>,
+    /// Interface language, or null to follow the operating system.
+    #[serde(default, deserialize_with = "present")]
+    language: Option<Option<Language>>,
+}
+
+/// Languages the app is translated into.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+pub(crate) enum Language {
+    #[serde(rename = "pt-BR")]
+    PtBr,
+    #[serde(rename = "en")]
+    En,
+    #[serde(rename = "es")]
+    Es,
+}
+
+impl Language {
+    fn code(self) -> &'static str {
+        match self {
+            Self::PtBr => "pt-BR",
+            Self::En => "en",
+            Self::Es => "es",
+        }
+    }
 }
 
 /// Tells a field sent as null (`Some(None)`) from a missing one (`None`).
@@ -102,11 +126,19 @@ pub(crate) async fn update(
         row.banner_gif = Set(gif.map(|g| g.url));
         changed = true;
     }
-    if !changed {
+    // Private to the account: changing only the language tells no one.
+    let mut private = false;
+    if let Some(language) = input.language {
+        row.language = Set(language.map(|l| l.code().to_owned()));
+        private = true;
+    }
+    if !changed && !private {
         return Ok(Json(current.into()));
     }
     let view = UserView::from(row.update(&state.db).await?);
-    broadcast(&state, &view).await?;
+    if changed {
+        broadcast(&state, &view).await?;
+    }
     Ok(Json(view.into()))
 }
 
@@ -138,5 +170,22 @@ mod tests {
         assert!(bio("tab\there").is_err());
         assert!(banner("green").is_ok());
         assert!(banner("#ff0000").is_err());
+    }
+
+    #[test]
+    fn accepts_only_supported_languages() {
+        let parse = |json: &str| serde_json::from_str::<ProfileInput>(json).map(|i| i.language);
+        assert_eq!(
+            parse(r#"{"language":"en"}"#).unwrap(),
+            Some(Some(Language::En))
+        );
+        assert_eq!(
+            parse(r#"{"language":"pt-BR"}"#).unwrap(),
+            Some(Some(Language::PtBr))
+        );
+        assert_eq!(parse(r#"{"language":null}"#).unwrap(), Some(None));
+        assert_eq!(parse("{}").unwrap(), None);
+        assert!(parse(r#"{"language":"fr"}"#).is_err());
+        assert!(parse(r#"{"language":"pt-br"}"#).is_err());
     }
 }

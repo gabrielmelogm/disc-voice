@@ -45,6 +45,8 @@ const latest = { version: "0.1.0-beta.1", notes: "Novidades", pub_date: "2026-11
 
 async function load() {
   vi.resetModules();
+  // The fresh copy of the i18n module would follow jsdom's English: these tests read Portuguese.
+  (await import("@/i18n")).resetLanguageForTests("pt-BR");
   return import("./updater");
 }
 

@@ -1,0 +1,102 @@
+import type { Translation } from "@/i18n";
+import type pt from "../pt-BR/devices";
+
+export default {
+  you: "Tú",
+  noDevices: "No hay dispositivos disponibles",
+  windowsDefault: "Predeterminado de Windows",
+  webcamPreview: "Vista previa en vivo de la cámara web",
+  inCallNotice: "Llamada en curso. Las pruebas locales de audio estarán disponibles al salir de la sala de voz.",
+
+  // Audio test
+  audioTest: "Prueba de audio",
+  openOnWindows: "Abre la app en Windows para probar el audio.",
+  previewOnly: "Esta vista previa muestra la interfaz. La selección de entradas y salidas usa el motor nativo de la app.",
+  audioTestFailed: "No se pudo completar la prueba de audio",
+  audioTestFailedHint: "Revisa la conexión y el acceso al micrófono para apps de escritorio en la configuración de privacidad del sistema.",
+  inputDevice: "Dispositivo de entrada",
+  outputDevice: "Dispositivo de salida",
+  stopRecording: "Terminar grabación",
+  testMic: "Probar micrófono",
+  micLevel: "Nivel del micrófono",
+  listening: "Habla normalmente. Te estamos escuchando.",
+  recordingReady: "Grabación lista para escuchar en la salida seleccionada.",
+  recordHint: "Graba hasta 10 segundos y luego escucha tu propia voz para comprobarla.",
+  stopAudio: "Detener audio",
+  playTone: "Reproducir sonido",
+  playRecording: "Escuchar grabación",
+  testVolume: "Volumen de la prueba",
+  toneHint: "Tono de 440 Hz durante 3 segundos en la salida seleccionada.",
+
+  // Input mode
+  inputMode: "Modo de entrada",
+  voiceActivity: "Detección de voz",
+  pushToTalk: "Pulsar para hablar",
+  sensitivity: "Sensibilidad",
+  sensitivityHint: "Por debajo de este nivel, el micrófono queda en silencio.",
+  callVolume: "Volumen de salida de la llamada",
+
+  // Video
+  video: "Video",
+  acceptCamera: "Acepta la solicitud de acceso a la cámara.",
+  cameraHere: "Tu cámara aparece aquí",
+  waitingCamera: "Esperando la cámara…",
+  camera: "Cámara",
+  defaultCamera: "Cámara predeterminada",
+  webcamNeedsPermission: "Cámara web {n} · Se necesita permiso",
+  cancelTest: "Cancelar prueba",
+  turnOffCamera: "Apagar cámara",
+  testCamera: "Probar cámara",
+  mirror: "Reflejar vista previa",
+  cameraOnlyOnTest: "La cámara solo se activa cuando inicias la prueba.",
+
+  // Screen sharing test
+  screenSharing: "Compartir pantalla",
+  sharing: "Compartiendo",
+  screenTestHint: "Elige una pantalla o ventana y mira cómo se transmitiría. En esta prueba nada sale de tu dispositivo.",
+  screenUnavailable: "Compartir pantalla solo está disponible en la app para Windows y Linux.",
+  screenPreview: "Vista previa de la pantalla compartida",
+  pickInSystem: "Elige una pantalla o ventana en la ventana del sistema.",
+  screenHere: "Tu pantalla aparece aquí",
+  waitingChoice: "Esperando tu elección…",
+  live: "EN VIVO",
+  maxResolution: "Resolución máxima",
+  frameRate: "Velocidad de fotogramas",
+  showCursor: "Mostrar el cursor del mouse",
+  stopSharing: "Dejar de compartir",
+  shareScreen: "Compartir pantalla",
+  shareDetails: "Detalles de la pantalla compartida",
+  source: "Fuente",
+  preview: "Vista previa",
+  frames: "Fotogramas",
+  framesUpTo: "{fps} / hasta {max}",
+  sourceMonitor: "Pantalla completa",
+  sourceWindow: "Ventana",
+  sourceVirtual: "Pantalla virtual",
+  sourceUnknown: "Fuente del sistema",
+  systemAsks: "El sistema pregunta qué compartir. Una pantalla quieta envía menos fotogramas.",
+
+  // Picture-in-picture
+  pip: "Picture-in-picture",
+  pipAuto: "Picture-in-picture automático",
+  pipHint: "Muestra la pantalla compartida en una ventana flotante cuando minimizas la app o la cierras a la bandeja",
+
+  // Audio processing
+  processing: "Procesamiento de audio",
+  noiseSuppression: "Supresión de ruido",
+  noiseSuppressionHint: "Quita el teclado, el ventilador y el ruido de fondo",
+  echoCancellation: "Cancelación de eco",
+  echoCancellationHint: "Evita que tu voz vuelva por los altavoces",
+  autoGain: "Ganancia automática",
+  autoGainHint: "Ajusta el volumen del micrófono por sí solo",
+  processingNextTime: "Los cambios se aplican la próxima vez que entres a una sala.",
+  processingOnJoin: "Se aplica al entrar a una sala de voz.",
+
+  // Footer
+  searching: "Buscando…",
+  refreshDevices: "Actualizar dispositivos",
+  testRunning: "Prueba en curso",
+  noTestRunning: "Ninguna prueba en curso",
+  stopAllTests: "Terminar todas las pruebas",
+  privacyNote: "Las pruebas de audio y video ocurren solo en tu dispositivo.",
+} satisfies Translation<typeof pt>;

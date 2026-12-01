@@ -1,16 +1,17 @@
 import type { Activity, ActivityKind } from "@noxxie/shared";
+import { chat } from "@/locales/chat";
 
-const verbs: Record<ActivityKind, string> = {
-  playing: "Jogando",
-  streaming: "Transmitindo",
-  listening: "Ouvindo",
-  watching: "Assistindo",
-  competing: "Competindo em",
-};
+const verbs = {
+  playing: "activityPlaying",
+  streaming: "activityStreaming",
+  listening: "activityListening",
+  watching: "activityWatching",
+  competing: "activityCompeting",
+} as const satisfies Record<ActivityKind, string>;
 
 /** "Jogando Minecraft". */
 export function activityLabel(activity: Activity) {
-  return `${verbs[activity.kind] ?? "Em"} ${activity.name}`;
+  return chat.t(verbs[activity.kind] ?? "activityOther", { name: activity.name });
 }
 
 /** Second line, e.g. the song and artist or the game mode. */

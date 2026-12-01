@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { ChevronRight, HeadphoneOff, Headphones, Mic, MicOff, PhoneOff } from "lucide-react";
+import { useT } from "@/i18n";
 import type { Voice, VoiceState } from "@/lib/voice";
+import { voice as messages } from "@/locales/voice";
 import styles from "./CallNav.module.css";
 
 /** "4:05", or "1:02:09" past an hour. */
@@ -31,17 +33,18 @@ export function useElapsed(since: number | null) {
 export function CallChip({ voice, state, serverName, onOpen }: {
   voice: Voice; state: VoiceState; serverName?: string; onOpen: () => void;
 }) {
+  const t = useT(messages);
   const [open, setOpen] = useState(false);
   const elapsed = useElapsed(state.since);
   if (!state.channel) return null;
   const room = state.channel.name;
   const silent = state.muted || state.deafened;
-  const caption = state.deafened ? "Som desativado" : silent ? "Microfone desligado" : [serverName, elapsed].filter(Boolean).join(" · ");
-  const micLabel = state.muted ? "Ativar microfone" : "Silenciar microfone";
-  const soundLabel = state.deafened ? "Ativar áudio recebido" : "Desativar áudio recebido";
-  const toggleLabel = open ? "Recolher controles da chamada" : "Mostrar controles da chamada";
-  return <div role="group" aria-label="Você está em uma chamada" className={styles.callChip}>
-    <button className={styles.callChipMain} aria-label={`Voltar para a chamada em ${room}${serverName ? `, ${serverName}` : ""}`} title="Voltar para a chamada" onClick={onOpen}>
+  const caption = state.deafened ? t("soundDisabled") : silent ? t("micOff") : [serverName, elapsed].filter(Boolean).join(" · ");
+  const micLabel = state.muted ? t("unmuteMic") : t("muteMic");
+  const soundLabel = state.deafened ? t("undeafen") : t("deafen");
+  const toggleLabel = open ? t("collapseControls") : t("showControls");
+  return <div role="group" aria-label={t("inCall")} className={styles.callChip}>
+    <button className={styles.callChipMain} aria-label={serverName ? t("backToCallInServer", { room, server: serverName }) : t("backToCallIn", { room })} title={t("backToCall")} onClick={onOpen}>
       <span className={styles.callChipIcon} aria-hidden="true"><Headphones size={16} /></span>
       <span className={styles.callChipText}>
         <strong>{room}</strong>
@@ -56,7 +59,7 @@ export function CallChip({ voice, state, serverName, onOpen }: {
       <button className={`${styles.chipButton} ${state.deafened ? "off" : ""}`} aria-pressed={state.deafened} aria-label={soundLabel} title={soundLabel} onClick={voice.toggleDeafen}>
         {state.deafened ? <HeadphoneOff size={16} /> : <Headphones size={16} />}
       </button>
-      <button className={`${styles.chipButton} danger`} aria-label="Sair da chamada" title="Sair da chamada" onClick={voice.hangUp}><PhoneOff size={16} /></button>
+      <button className={`${styles.chipButton} danger`} aria-label={t("leaveCall")} title={t("leaveCall")} onClick={voice.hangUp}><PhoneOff size={16} /></button>
     </div>
     <button className={`${styles.chipButton} ${styles.toggle} ${open ? styles.open : ""}`} aria-expanded={open} aria-controls="call-quick-controls" aria-label={toggleLabel} title={toggleLabel} onClick={() => setOpen(!open)}>
       <ChevronRight size={16} />

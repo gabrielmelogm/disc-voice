@@ -6,6 +6,9 @@ import { useUserMenu } from "@/features/profile/ProfileCard";
 import { silencedLabel, useVoiceActions } from "@/features/voice/VoiceChannel";
 import { SEPARATOR, useContextMenu, type MenuEntry } from "@/shared/ContextMenu";
 import { Avatar, Badge, LiveTag, unreadLabel } from "@/shared/ui";
+import { lower, useT } from "@/i18n";
+import { common } from "@/locales/common";
+import { workspace } from "@/locales/workspace";
 import styles from "./ChannelSidebar.module.css";
 
 /** Asks before deleting a channel, with its messages, for everyone. */
@@ -16,6 +19,8 @@ export function DeleteChannelDialog({ channel, busy, error, onConfirm, onClose }
   onConfirm: () => void;
   onClose: () => void;
 }) {
+  const t = useT(workspace);
+  const tc = useT(common);
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -23,16 +28,16 @@ export function DeleteChannelDialog({ channel, busy, error, onConfirm, onClose }
     return () => dialog?.close();
   }, []);
   const what = channel.type === "voice"
-    ? `A sala de voz ${channel.name} some para todo mundo, com o chat dela, e quem estiver nela sai da chamada.`
-    : `O canal #${channel.name} some para todo mundo, com todas as mensagens.`;
+    ? t("deleteVoiceChannelText", { name: channel.name })
+    : t("deleteTextChannelText", { name: channel.name });
   return <dialog ref={ref} className="action-dialog" aria-labelledby="delete-channel-title"
     onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
-    <div className="dialog-heading"><h2 id="delete-channel-title">Excluir canal</h2></div>
-    <p className="lede">{what} Não dá para desfazer.</p>
+    <div className="dialog-heading"><h2 id="delete-channel-title">{t("deleteChannel")}</h2></div>
+    <p className="lede">{what}</p>
     {error && <p className="inline-error" role="alert">{error}</p>}
     <div className="dialog-actions">
-      <button type="button" className="button secondary" disabled={busy} onClick={onClose}>Cancelar</button>
-      <button type="button" className="button danger" autoFocus disabled={busy} onClick={onConfirm}><Trash2 size={16} />{busy ? "Excluindo…" : "Excluir"}</button>
+      <button type="button" className="button secondary" disabled={busy} onClick={onClose}>{tc("cancel")}</button>
+      <button type="button" className="button danger" autoFocus disabled={busy} onClick={onConfirm}><Trash2 size={16} />{busy ? t("deleting") : tc("delete")}</button>
     </div>
   </dialog>;
 }
@@ -68,6 +73,8 @@ export function ChannelSidebar({ server, channels, channelId, unread = {}, parti
   /** Opens the server settings; only for who manages something there. */
   onSettings?: () => void;
 }) {
+  const t = useT(workspace);
+  const tc = useT(common);
   const text = channels.filter(item => item.type === "text");
   const voice = channels.filter(item => item.type === "voice");
   // The same volume and moderation entries as in the call's tiles.
@@ -76,45 +83,45 @@ export function ChannelSidebar({ server, channels, channelId, unread = {}, parti
   const menu = useContextMenu();
   // Rooms opened to list who is in them, by channel id.
   const [openRooms, setOpenRooms] = useState<Record<string, boolean>>({});
-  const openMenu = (event: ReactMouseEvent, item: Channel) => menu.open(event, `Ações de ${item.name}`, [
-    onEdit && { label: "Editar canal", icon: Pencil, onSelect: () => onEdit(item) },
+  const openMenu = (event: ReactMouseEvent, item: Channel) => menu.open(event, t("channelActions", { name: item.name }), [
+    onEdit && { label: t("editChannel"), icon: Pencil, onSelect: () => onEdit(item) },
     SEPARATOR,
-    onDelete && { label: "Excluir canal", icon: Trash2, danger: true, onSelect: () => onDelete(item) },
+    onDelete && { label: t("deleteChannel"), icon: Trash2, danger: true, onSelect: () => onDelete(item) },
   ]);
 
-  return <aside className="sidebar" aria-label={`Canais de ${server.name}`}>
+  return <aside className="sidebar" aria-label={t("serverChannels", { name: server.name })}>
     {menu.element}
     <div className="sidebar-title"><h2 title={server.name}>{server.name}</h2>
-      {onSettings && <button className="icon-button small" aria-label="Configurações do servidor" title="Configurações do servidor" onClick={onSettings}><Settings size={17} /></button>}</div>
+      {onSettings && <button className="icon-button small" aria-label={t("serverSettings")} title={t("serverSettings")} onClick={onSettings}><Settings size={17} /></button>}</div>
     {server.description && <p className={styles.serverDescription}>{server.description}</p>}
-    {onInvite && <button className="button soft full" onClick={onInvite}><UserPlus size={16} />Convidar pessoas</button>}
-    {loading && <p className="sidebar-status" role="status">Carregando canais…</p>}
-    {error && <div className="sidebar-status"><p role="alert">{error}</p><button className="link-button" onClick={onReload}><RefreshCw size={13} />Tentar novamente</button></div>}
-    {!loading && !error && channels.length === 0 && <p className="sidebar-status">{onCreate ? "Crie o primeiro canal." : "Nenhum canal por aqui ainda."}</p>}
+    {onInvite && <button className="button soft full" onClick={onInvite}><UserPlus size={16} />{t("invitePeople")}</button>}
+    {loading && <p className="sidebar-status" role="status">{t("loadingChannels")}</p>}
+    {error && <div className="sidebar-status"><p role="alert">{error}</p><button className="link-button" onClick={onReload}><RefreshCw size={13} />{tc("retry")}</button></div>}
+    {!loading && !error && channels.length === 0 && <p className="sidebar-status">{onCreate ? t("createFirstChannelHint") : t("noChannelsYet")}</p>}
 
-    <div className="section-heading"><span>Conversas</span>{onCreate && <button className="icon-button small" aria-label="Criar canal de texto" title="Criar canal de texto" disabled={loading} onClick={() => onCreate("text")}><Plus size={17} /></button>}</div>
-    <nav className="channel-list" aria-label="Canais de texto">
+    <div className="section-heading"><span>{t("conversations")}</span>{onCreate && <button className="icon-button small" aria-label={t("createTextChannel")} title={t("createTextChannel")} disabled={loading} onClick={() => onCreate("text")}><Plus size={17} /></button>}</div>
+    <nav className="channel-list" aria-label={t("textChannels")}>
       {text.map(item => {
         const selected = channelId === item.id;
         // The open channel is being read: no badge there.
         const count = selected ? 0 : unread[item.id] || 0;
         return <button key={item.id} className={`channel-item ${selected ? "selected" : ""} ${count ? "unread" : ""}`} aria-pressed={selected} onClick={() => onSelect(item)}
-          onContextMenu={event => openMenu(event, item)} title={item.readOnly ? "Importando do Discord…" : undefined}>
-          {item.readOnly ? <History size={18} aria-label="Importando do Discord" /> : <MessageSquareText size={18} />}<span>{item.name}</span>
+          onContextMenu={event => openMenu(event, item)} title={item.readOnly ? t("importingFromDiscord") : undefined}>
+          {item.readOnly ? <History size={18} aria-label={t("importingFromDiscordIcon")} /> : <MessageSquareText size={18} />}<span>{item.name}</span>
           <Badge count={count} label={unreadLabel(count)} />
         </button>;
       })}
     </nav>
 
-    <div className="section-heading"><span>Salas de voz</span>{onCreate && <button className="icon-button small" aria-label="Criar canal de voz" title="Criar canal de voz" disabled={loading} onClick={() => onCreate("voice")}><Plus size={17} /></button>}</div>
-    <nav className={styles.roomList} aria-label="Canais de voz">
+    <div className="section-heading"><span>{t("voiceRooms")}</span>{onCreate && <button className="icon-button small" aria-label={t("createVoiceChannel")} title={t("createVoiceChannel")} disabled={loading} onClick={() => onCreate("voice")}><Plus size={17} /></button>}</div>
+    <nav className={styles.roomList} aria-label={t("voiceChannels")}>
       {voice.map(item => {
         const here = connectedId === item.id;
         const people = here ? voiceState.participants : participants[item.id] || [];
         const live = people.some(p => p.screen);
         const open = !!openRooms[item.id] && people.length > 0;
         const listId = `room-people-${item.id}`;
-        const toggleLabel = open ? `Recolher ${item.name}` : `Mostrar quem está em ${item.name}`;
+        const toggleLabel = open ? t("collapseRoom", { name: item.name }) : t("showRoomPeople", { name: item.name });
         return <section key={item.id} aria-label={item.name} className={`${styles.roomCard} ${here ? styles.isHere : ""} ${channelId === item.id ? "selected" : ""}`}
           onContextMenu={event => openMenu(event, item)}>
           <div className={styles.roomHead}>
@@ -127,11 +134,11 @@ export function ChannelSidebar({ server, channels, channelId, unread = {}, parti
             </button>}
           </div>
           {open ? <>
-            <ul id={listId} className={styles.roomPeople} aria-label={`Pessoas em ${item.name}`}>
+            <ul id={listId} className={styles.roomPeople} aria-label={t("roomPeople", { name: item.name })}>
               {people.map(p => <RoomPerson key={p.peerId} person={p} room={item.name} self={p.user.id === selfId} speaking={voiceState.speaking.includes(p.peerId)}
                 localMuted={p.user.id !== selfId && !!voiceState.voiceVolumes[p.user.id]?.muted} actions={voiceActions.actionsFor(p, item, p.user.id === selfId)} />)}
             </ul>
-            {!here && <button type="button" className={`button small full ${styles.roomJoin}`} aria-label={`Entrar em ${item.name}`} onClick={() => onJoin(item)}>Entrar na sala</button>}
+            {!here && <button type="button" className={`button small full ${styles.roomJoin}`} aria-label={t("joinRoomNamed", { name: item.name })} onClick={() => onJoin(item)}>{t("joinRoom")}</button>}
           </> : <div className={styles.roomMeta}>
             {people.length > 0 && <span className="avatar-stack" aria-label={people.map(p => p.user.name).join(", ")}>
               {people.slice(0, ROOM_FACES).map(p => {
@@ -142,8 +149,8 @@ export function ChannelSidebar({ server, channels, channelId, unread = {}, parti
               })}
               {people.length > ROOM_FACES && <span className={`avatar avatar-xs ${styles.moreFaces}`} aria-hidden="true">+{people.length - ROOM_FACES}</span>}
             </span>}
-            <span className={styles.roomCount}>{people.length ? "" : "Ninguém por aqui"}</span>
-            {!here && <button className="link-button" aria-label={`Entrar em ${item.name}`} onClick={() => onJoin(item)}>Entrar</button>}
+            <span className={styles.roomCount}>{people.length ? "" : t("nobodyHere")}</span>
+            {!here && <button className="link-button" aria-label={t("joinRoomNamed", { name: item.name })} onClick={() => onJoin(item)}>{t("join")}</button>}
             {live && here && <LiveTag />}
           </div>}
         </section>;
@@ -161,19 +168,20 @@ function RoomPerson({ person, room, self, speaking, localMuted = false, actions 
   /** Volume and moderation entries, as in the call's tiles. */
   actions?: MenuEntry[];
 }) {
+  const t = useT(workspace);
   const menu = useUserMenu();
   const { user } = person;
   const silenced = silencedLabel(person, localMuted);
   const state = [
-    speaking && "falando", person.screen && "compartilhando a tela", person.deafened ? "áudio desligado" : !person.serverMuted && person.muted && "microfone desligado",
-    silenced?.toLowerCase(),
+    speaking && t("personSpeaking"), person.screen && t("personSharingScreen"), person.deafened ? t("personAudioOff") : !person.serverMuted && person.muted && t("personMicOff"),
+    silenced && lower(silenced),
   ].filter(Boolean).join(", ");
-  const open = (event: ReactMouseEvent) => menu.open(event, user, { where: `Em ${room}`, actions });
+  const open = (event: ReactMouseEvent) => menu.open(event, user, { where: t("inRoom", { room }), actions });
   return <li>
-    <button type="button" className={styles.roomPerson} aria-haspopup="menu" aria-label={`${user.name}${self ? " (você)" : ""}${state ? `, ${state}` : ""}. Abrir opções`}
+    <button type="button" className={styles.roomPerson} aria-haspopup="menu" aria-label={t("personOptions", { person: `${user.name}${self ? t("you") : ""}${state ? `, ${state}` : ""}` })}
       onClick={open} onContextMenu={open}>
       <Avatar name={user.name} src={user.avatar} still={user.avatarStill} size="sm" speaking={speaking} className={speaking && localMuted ? "is-muted-speaking" : ""} />
-      <span className={styles.personName}>{user.name}{self && " (você)"}</span>
+      <span className={styles.personName}>{user.name}{self && t("you")}</span>
       {person.screen && <LiveTag />}
       {person.serverMuted
         ? <ShieldOff size={16} className={styles.personOff} aria-hidden="true" />

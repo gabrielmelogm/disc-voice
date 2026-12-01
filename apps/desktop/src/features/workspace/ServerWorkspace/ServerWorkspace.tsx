@@ -4,7 +4,10 @@ import type { Channel, DiscordAccount, Server, User, VoiceParticipant } from "@n
 import { api, message } from "@/lib/api";
 import { accessOf, can, rolesOf, type Access, type MemberBadge } from "@/lib/roles";
 import { usePictureInPicture } from "@/lib/pip";
-import { onTrayAction, recentServers, rememberServer, syncTray } from "@/lib/tray";
+import { onTrayAction, recentServers, rememberServer, syncTray, syncTrayLabels } from "@/lib/tray";
+import { useT } from "@/i18n";
+import { common } from "@/locales/common";
+import { workspace } from "@/locales/workspace";
 import { useDiscordCallPresence } from "@/lib/discordPresence";
 import { useUpdateChecks } from "@/lib/updater";
 import { useActivities } from "@/hooks/useActivities";
@@ -64,6 +67,8 @@ function rememberChannel(serverId: string, channelId: string) {
 export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: {
   user: User; joinedServer: Server | null; onLogout: () => Promise<void>; onUserChange: (user: User) => void;
 }) {
+  const t = useT(workspace);
+  const tc = useT(common);
   const [servers, setServers] = useState<Server[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [view, setView] = useState<View>("server");
@@ -222,8 +227,8 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
       setServers(current => current.map(s => s.id === event.server.id ? { ...s, ...event.server } : s));
     }
     if (event.type === "server.deleted" || event.type === "server.banned" || event.type === "server.left") {
-      removeServer(event.serverId, event.type === "server.deleted" ? `O servidor ${event.serverName} foi excluído.`
-        : event.type === "server.banned" ? `Você foi banido de ${event.serverName}.` : `Você saiu de ${event.serverName}.`);
+      removeServer(event.serverId, workspace.t(event.type === "server.deleted" ? "serverDeleted"
+        : event.type === "server.banned" ? "serverBanned" : "serverLeft", { name: event.serverName }));
     }
   }), [realtime.client, selected, user.id, onUserChange, removeServer, dropChannel]);
 
@@ -248,6 +253,8 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
   }, [callName, voiceState.muted, servers, selected]);
   // Logged out: back to the plain icon, with no servers in the menu.
   useEffect(() => () => syncTray({ call: null, muted: false, recent: [] }), []);
+  // The tray menu's texts follow the app's language.
+  useEffect(() => syncTrayLabels(), [t]);
   // Discord shows "noxxie · Em um canal de voz" while the user is in a call.
   const callChannel = inCall ? voiceState.channel : null;
   useDiscordCallPresence(callChannel ? {
@@ -501,18 +508,18 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
       onDelete={managesChannels ? next => setDeletingChannel({ channel: next, busy: false, error: "" }) : undefined}
       onInvite={selfAccess && can(selfAccess, "createInvite") ? () => setDialog({ kind: "invite", server }) : undefined} onReload={() => setChannelReload(n => n + 1)}
       onSettings={selfAccess && settingsPages(selfAccess).length ? () => setServerSettingsOpen(true) : undefined} /> : <aside className="sidebar">
-      <div className="sidebar-title"><h2>Seu espaço</h2></div>
-      <p className="sidebar-status">{loading ? "Carregando…" : "Crie um servidor ou entre pelo link de um amigo."}</p>
+      <div className="sidebar-title"><h2>{t("yourSpace")}</h2></div>
+      <p className="sidebar-status">{loading ? tc("loading") : t("noServersHint")}</p>
     </aside>}
 
     <div className={`stage ${viewingRoom ? "dark-stage" : ""} ${panelWidth !== null ? "has-panel" : ""}`}>
-      {realtime.status !== "connected" && !loading && <p className={styles.connectionBanner} role="status"><WifiOff size={15} />{realtime.status === "reconnecting" ? "Reconectando ao servidor…" : "Conectando ao servidor…"}</p>}
-      {notice && <p className={styles.noticeBanner} role="status">{notice}<button type="button" className="icon-button small" aria-label="Fechar aviso" onClick={() => setNotice("")}><X size={15} /></button></p>}
-      {error && <div className={styles.workspaceError}><p className="error-banner" role="alert">{error}</p><button className="button secondary" onClick={() => setReload(n => n + 1)} disabled={loading}>Tentar novamente</button></div>}
+      {realtime.status !== "connected" && !loading && <p className={styles.connectionBanner} role="status"><WifiOff size={15} />{realtime.status === "reconnecting" ? t("reconnecting") : t("connecting")}</p>}
+      {notice && <p className={styles.noticeBanner} role="status">{notice}<button type="button" className="icon-button small" aria-label={t("closeNotice")} onClick={() => setNotice("")}><X size={15} /></button></p>}
+      {error && <div className={styles.workspaceError}><p className="error-banner" role="alert">{error}</p><button className="button secondary" onClick={() => setReload(n => n + 1)} disabled={loading}>{tc("retry")}</button></div>}
 
-      {loading ? <div className="empty-state" role="status"><RefreshCw size={30} className="spin" /><h1>Carregando seus servidores…</h1></div> : server ? (
-        channelError && !channel ? <div className="empty-state"><p role="alert">{channelError}</p><button className="button secondary" onClick={() => setChannelReload(n => n + 1)}>Tentar novamente</button></div>
-        : channelLoading && !channel ? <div className="empty-state" role="status">Carregando canais…</div>
+      {loading ? <div className="empty-state" role="status"><RefreshCw size={30} className="spin" /><h1>{t("loadingServers")}</h1></div> : server ? (
+        channelError && !channel ? <div className="empty-state"><p role="alert">{channelError}</p><button className="button secondary" onClick={() => setChannelReload(n => n + 1)}>{tc("retry")}</button></div>
+        : channelLoading && !channel ? <div className="empty-state" role="status">{t("loadingChannels")}</div>
         : channel?.type === "text" ? <main className="channel-main"><ChannelHeader channel={channel} memberCount={members.members.length}
           tab={pinsOpen === channel.id ? "pins" : "chat"} onTab={tab => setPinsOpen(tab === "pins" ? channel.id : null)} pinCount={pins.pins.length}
           detailsOpen={detailsOpen} onDetails={() => setDetailsOpen(open => !open)} />
@@ -531,21 +538,21 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
           participants={voiceState.channel?.id === channel.id && inCall ? voiceState.participants : participants[channel.id] || []} />
         : <div className="empty-state">
           <span className="empty-icon"><MessageSquareText size={34} /></span>
-          <h2>{`Bem-vindo a ${server.name}`}</h2>
-          <p>{server.description || "Organize sua comunidade criando uma conversa de texto ou uma sala de voz."}</p>
-          {managesChannels && <button className="button primary" onClick={() => setDialog({ kind: "channel", server })}><Plus size={16} />Criar primeiro canal</button>}
+          <h2>{t("welcomeServer", { name: server.name })}</h2>
+          <p>{server.description || t("emptyServerHint")}</p>
+          {managesChannels && <button className="button primary" onClick={() => setDialog({ kind: "channel", server })}><Plus size={16} />{t("createFirstChannel")}</button>}
         </div>
       ) : <div className={`empty-state ${styles.welcomeState}`}>
-        <span className="eyebrow">Seu próximo encontro começa aqui</span>
-        <h1>Um lugar para chamar de seu.</h1>
-        <p>Crie um servidor para seus amigos ou entre em uma comunidade com um convite.</p>
-        <div className="button-row"><button className="button primary large" onClick={() => setDialog({ kind: "create" })}><Plus size={18} />Criar meu servidor</button><button className="button secondary large" onClick={() => setDialog({ kind: "join" })}><LogIn size={18} />Tenho um convite</button></div>
+        <span className="eyebrow">{t("welcomeEyebrow")}</span>
+        <h1>{t("welcomeTitle")}</h1>
+        <p>{t("welcomeText")}</p>
+        <div className="button-row"><button className="button primary large" onClick={() => setDialog({ kind: "create" })}><Plus size={18} />{t("createMyServer")}</button><button className="button secondary large" onClick={() => setDialog({ kind: "join" })}><LogIn size={18} />{t("haveInvite")}</button></div>
       </div>}
     </div>
     </div>
 
     {dmsOpen && <ServerRolesProvider value={null}><div className={`${styles.dmBackdrop} ${dmExpanded ? styles.expanded : ""}`} onClick={event => { if (event.target === event.currentTarget) show("server"); }}>
-      <div className={styles.dmDialog} role="dialog" aria-modal="true" aria-label="Mensagens diretas" ref={dmDialog} tabIndex={-1}
+      <div className={styles.dmDialog} role="dialog" aria-modal="true" aria-label={t("directMessages")} ref={dmDialog} tabIndex={-1}
         onKeyDown={event => { if (event.key === "Escape" && !event.defaultPrevented) { event.stopPropagation(); show("server"); } }}>
         <DirectMessagesSidebar conversations={dms.conversations} selectedId={dmId} selfId={user.id} unread={unread.counts} presence={presence}
           friendsOpen={!dmId} requests={friends.incoming.length} loading={dms.loading}
@@ -558,9 +565,9 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
               readState={conversation && unread.loaded ? unread.reads[conversation.channel.id] ?? null : undefined}
               onRead={unread.markRead} onNew={() => setNewDm(true)} profileOpen={profileOpen} onProfile={() => setProfileOpen(open => !open)} />
             : <FriendsPage friends={friends} selfId={user.id} onMessage={messagePerson} />}
-          <button type="button" className={`icon-button ${styles.dmClose}`} aria-label="Fechar mensagens" title="Fechar mensagens" onClick={() => show("server")}><X size={18} /></button>
+          <button type="button" className={`icon-button ${styles.dmClose}`} aria-label={t("closeMessages")} title={t("closeMessages")} onClick={() => show("server")}><X size={18} /></button>
           <button type="button" className={`icon-button ${styles.dmExpand}`} aria-pressed={dmExpanded}
-            aria-label={dmExpanded ? "Restaurar janela" : "Expandir janela"} title={dmExpanded ? "Restaurar janela" : "Expandir janela"}
+            aria-label={dmExpanded ? t("restoreWindow") : t("expandWindow")} title={dmExpanded ? t("restoreWindow") : t("expandWindow")}
             onClick={() => setDmExpanded(expanded => !expanded)}>{dmExpanded ? <Minimize2 size={18} /> : <Maximize2 size={18} />}</button>
         </div>
         {showProfile && conversation && <DirectProfilePanel key={conversation.user.id} user={visibleProfiles[conversation.user.id] || conversation.user}
@@ -582,7 +589,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
       onDiscord={server.ownerId === user.id ? () => { setServerSettingsOpen(false); setDiscordOpen(true); } : undefined} />}
     {leavingServer && server && <LeaveServerDialog key={server.id} server={server} self={user} members={members.members} voice={voice} voiceState={voiceState}
       onClose={() => setLeavingServer(false)}
-      onLeft={() => { setLeavingServer(false); removeServer(server.id, `Você saiu de ${server.name}.`); }} />}
+      onLeft={() => { setLeavingServer(false); removeServer(server.id, t("serverLeft", { name: server.name })); }} />}
     {membersOpen && server && <MembersDialog server={server} self={user} selfStatus={myStatus.status} members={members.members}
       rooms={rooms} onClose={() => setMembersOpen(false)} />}
 

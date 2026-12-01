@@ -1,8 +1,10 @@
+import { isNativeErrorCode, nativeErrorMessage } from "./nativeError";
 import type {
   Activity, AuthSession, Ban, Channel, ChatMessage, DirectConversation, DiscordGuildImport, DiscordGuildOption, DiscordImport, DiscordServer, DiscordStatus,
   FileGallery, GifChoice, GifPage, GoogleConfig, GoogleLogin, Invite,
   Friends, MessagePage, ProfileUpdate, Reaction, ReadState, InviteOptions, Role, SearchResults, Server, ServerInvite, ServerMember, User, UserProfile,
 } from "@noxxie/shared";
+import { errors } from "@/locales/errors";
 
 /** Only the fields sent change; a null color goes back to the default. */
 export type RoleChanges = { name?: string; color?: number | null; permissions?: number };
@@ -90,7 +92,7 @@ export function parseInvite(value: string): string {
     catch { code = ""; }
   }
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(code)) {
-    throw new Error("Cole um link de convite válido ou o código completo.");
+    throw new Error(errors.t("invalidInvite"));
   }
   return code;
 }
@@ -112,7 +114,7 @@ async function request<T>(path: string, options: {
     });
   } catch (error) {
     if (options.signal?.aborted) throw error;
-    throw new Error("Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.");
+    throw new Error(errors.t("connectionFailed"));
   }
   if (!response.ok) {
     const data = await response.json().catch(() => null) as { error?: string } | null;
@@ -120,7 +122,7 @@ async function request<T>(path: string, options: {
       sessionToken.clear();
       window.dispatchEvent(new Event("noxxie:session-expired"));
     }
-    throw new ApiError(data?.error || "Não foi possível concluir a operação. Tente novamente.", response.status);
+    throw new ApiError(data?.error || errors.t("operationFailedRetry"), response.status);
   }
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
@@ -266,5 +268,8 @@ export function mediaUrl(url: string) {
 }
 
 export function message(error: unknown) {
-  return error instanceof Error ? error.message : "Não foi possível concluir a operação.";
+  if (error instanceof Error) return error.message;
+  // Native commands (src-tauri) reject with a code, translated here.
+  if (isNativeErrorCode(error)) return nativeErrorMessage(error);
+  return errors.t("operationFailed");
 }

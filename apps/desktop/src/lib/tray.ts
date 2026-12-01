@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { notifications } from "@/locales/notifications";
 
 export interface WindowPrefs {
   /** The close button hides the app in the system tray instead of quitting. */
@@ -103,6 +104,28 @@ export function recentServers(servers: { id: string; name: string }[]) {
 /** Updates the tray icon (in a call or not) and its right-click menu. */
 export function syncTray(status: TrayStatus) {
   call("set_tray_status", { status });
+}
+
+const APP_NAME = "noxxie";
+
+/** The tray menu's texts in the current language; the tooltip in a call reads `noxxie — {inCall}: {room}`. */
+export function trayLabels() {
+  return {
+    open: notifications.t("trayOpen", { app: APP_NAME }),
+    recentServers: notifications.t("trayRecentServers"),
+    mute: notifications.t("trayMute"),
+    unmute: notifications.t("trayUnmute"),
+    quit: notifications.t("trayQuit", { app: APP_NAME }),
+    inCall: notifications.t("trayInCall"),
+  };
+}
+
+/**
+ * Sends the tray menu's texts in the current language, on start and whenever
+ * the language changes; the backend rebuilds the menu with them.
+ */
+export function syncTrayLabels() {
+  call("set_tray_labels", { labels: trayLabels() });
 }
 
 /** Runs the actions picked in the tray menu; returns a function that stops listening. */

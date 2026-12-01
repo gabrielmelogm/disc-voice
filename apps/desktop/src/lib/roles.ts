@@ -1,19 +1,34 @@
 import { PERMISSIONS, type Permission, type Role, type ServerMember } from "@noxxie/shared";
+import { roles as rolesText } from "@/locales/roles";
+
+/** The message key of each permission's name, in the order shown; its description adds "Description". */
+const PERMISSION_KEYS = {
+  manageServer: "permManageServer",
+  manageChannels: "permManageChannels",
+  manageRoles: "permManageRoles",
+  createInvite: "permCreateInvite",
+  manageMessages: "permManageMessages",
+  pinMessages: "permPinMessages",
+  mentionEveryone: "permMentionEveryone",
+  banMembers: "permBanMembers",
+  callMembers: "permCallMembers",
+  muteMembers: "permMuteMembers",
+  moveMembers: "permMoveMembers",
+} as const satisfies Record<Permission, string>;
+
+export interface PermissionOption {
+  id: Permission;
+  /** In the current language, read when shown. */
+  readonly label: string;
+  readonly description: string;
+}
 
 /** The toggles of a role, in the order shown, with what each one allows. */
-export const PERMISSION_OPTIONS: { id: Permission; label: string; description: string }[] = [
-  { id: "manageServer", label: "Gerenciar servidor", description: "Permite que os membros mudem o nome e a descrição do servidor e revoguem convites de qualquer pessoa." },
-  { id: "manageChannels", label: "Gerenciar canais", description: "Permite que os membros criem, renomeiem e excluam canais de texto e salas de voz." },
-  { id: "manageRoles", label: "Gerenciar cargos", description: "Permite que os membros criem, editem e excluam cargos abaixo do cargo mais alto deles, e os deem a outros membros." },
-  { id: "createInvite", label: "Criar convite", description: "Permite que os membros criem e compartilhem convites do servidor e revoguem os próprios." },
-  { id: "manageMessages", label: "Gerenciar mensagens", description: "Permite que os membros excluam mensagens de outras pessoas nos canais do servidor." },
-  { id: "pinMessages", label: "Fixar mensagens", description: "Permite que os membros fixem e desafixem mensagens nos canais do servidor." },
-  { id: "mentionEveryone", label: "Mencionar @everyone", description: "Permite que os membros usem @everyone para avisar todo mundo do servidor." },
-  { id: "banMembers", label: "Banir membros", description: "Permite que os membros banam e desbanam pessoas com cargos abaixo do deles." },
-  { id: "callMembers", label: "Chamar para a sala de voz", description: "Permite que os membros chamem outras pessoas do servidor para a sala de voz em que estão." },
-  { id: "muteMembers", label: "Silenciar membros", description: "Permite que os membros desliguem o microfone de pessoas com cargos abaixo do deles nas salas de voz, sem que elas possam religá-lo, e retirem esse silêncio." },
-  { id: "moveMembers", label: "Mover membros", description: "Permite que os membros movam pessoas com cargos abaixo do deles para outra sala de voz ou as desconectem da chamada." },
-];
+export const PERMISSION_OPTIONS: PermissionOption[] = (Object.keys(PERMISSION_KEYS) as Permission[]).map(id => ({
+  id,
+  get label() { return rolesText.t(PERMISSION_KEYS[id]); },
+  get description() { return rolesText.t(`${PERMISSION_KEYS[id]}Description`); },
+}));
 
 /** What someone may do in a server. */
 export interface Access {

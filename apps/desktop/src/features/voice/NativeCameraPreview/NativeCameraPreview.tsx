@@ -1,4 +1,6 @@
+import { useT } from "@/i18n";
 import { nativeCamera } from "@/lib/nativeCamera";
+import { devices } from "@/locales/devices";
 import { NativeFramePreview } from "@/features/voice/NativeFramePreview";
 
 /** Live preview of the native camera (Linux). */
@@ -7,11 +9,12 @@ export function NativeCameraPreview({ active, mirrored, onError }: {
   mirrored: boolean;
   onError: (message?: string) => void;
 }) {
+  const t = useT(devices);
   return (
     <NativeFramePreview
       active={active}
       pull={nativeCamera.frame}
-      label="Prévia ao vivo da webcam"
+      label={t("webcamPreview")}
       mirrored={mirrored}
       onError={onError}
     />

@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { LinkIcon, LoaderCircle } from "lucide-react";
 import type { Invite, Server, User } from "@noxxie/shared";
+import { useT } from "@/i18n";
 import { api, message, parseInvite } from "@/lib/api";
+import { auth } from "@/locales/auth";
 import { Avatar, BrandMark } from "@/shared/ui";
 import styles from "./InvitePage.module.css";
 
@@ -13,6 +15,7 @@ export function InvitePage({ code, user, onJoined, onDismiss, onSwitchAccount }:
   onDismiss: () => void;
   onSwitchAccount: () => void;
 }) {
+  const t = useT(auth);
   const [invite, setInvite] = useState<Invite | null>(null);
   const [loading, setLoading] = useState(true);
   const [joining, setJoining] = useState(false);
@@ -39,19 +42,19 @@ export function InvitePage({ code, user, onJoined, onDismiss, onSwitchAccount }:
   return <main className={styles.invitePage}>
     <BrandMark />
     <section className={styles.inviteCard} aria-labelledby="invite-title">
-      {loading ? <p role="status" className={styles.inviteLoading}><LoaderCircle size={20} className="spin" />Buscando convite…</p> : invite ? <>
-        <p className={styles.inviteFrom}>Você recebeu um convite para entrar em</p>
+      {loading ? <p role="status" className={styles.inviteLoading}><LoaderCircle size={20} className="spin" />{t("fetchingInvite")}</p> : invite ? <>
+        <p className={styles.inviteFrom}>{t("invitedTo")}</p>
         <Avatar name={invite.server.name} src={invite.server.icon} size="xl" square />
         <h1 id="invite-title">{invite.server.name}</h1>
-        <button className="button primary full large" disabled={joining} onClick={() => void accept()}>{joining && <LoaderCircle size={17} className="spin" />}{joining ? "Entrando…" : "Aceitar convite"}</button>
+        <button className="button primary full large" disabled={joining} onClick={() => void accept()}>{joining && <LoaderCircle size={17} className="spin" />}{joining ? t("joining") : t("acceptInvite")}</button>
         {error && <p className="inline-error" role="alert">{error}</p>}
-        <p className={styles.inviteAccount}><Avatar name={user.name} src={user.avatar} still={user.avatarStill} size="xs" />Entrando como {user.name} <button className="link-button" disabled={joining} onClick={onSwitchAccount}>Trocar conta</button></p>
-        <button className="link-button subtle" disabled={joining} onClick={onDismiss}>Agora não</button>
+        <p className={styles.inviteAccount}><Avatar name={user.name} src={user.avatar} still={user.avatarStill} size="xs" />{t("signedInAs", { name: user.name })} <button className="link-button" disabled={joining} onClick={onSwitchAccount}>{t("switchAccount")}</button></p>
+        <button className="link-button subtle" disabled={joining} onClick={onDismiss}>{t("notNow")}</button>
       </> : <>
         <span className={styles.inviteBroken}><LinkIcon size={28} /></span>
-        <h1 id="invite-title">Esse convite não vale mais</h1>
-        <p className="lede">{invalid || "O link expirou ou é inválido."} Peça um novo para quem te convidou.</p>
-        <button className="button primary full large" onClick={onDismiss}>Ir para o noxxie</button>
+        <h1 id="invite-title">{t("inviteInvalidTitle")}</h1>
+        <p className="lede">{invalid || t("inviteInvalid")} {t("askForNewInvite")}</p>
+        <button className="button primary full large" onClick={onDismiss}>{t("goToApp")}</button>
       </>}
     </section>
   </main>;

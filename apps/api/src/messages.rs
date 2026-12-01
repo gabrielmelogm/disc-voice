@@ -25,6 +25,7 @@ impl DiscordAuthor {
         UserView {
             id: Uuid::from_u64_pair(DISCORD_AUTHOR_PREFIX, self.id.parse().unwrap_or_default()),
             email: String::new(),
+            language: None,
             name: self.name.clone(),
             pronouns: String::new(),
             bio: String::new(),

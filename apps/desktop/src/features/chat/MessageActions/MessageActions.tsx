@@ -1,9 +1,12 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import { AtSign, CornerUpLeft, Pencil, SmilePlus, Trash2 } from "lucide-react";
 import type { ChatMessage, Reaction, ReplyPreview, User } from "@noxxie/shared";
+import { useT } from "@/i18n";
 import { QUICK_REACTIONS } from "@/lib/emoji";
 import { EVERYONE_NAME, mentionText } from "@/lib/mentions";
 import { Avatar } from "@/shared/ui";
+import { chat } from "@/locales/chat";
+import { common } from "@/locales/common";
 import styles from "./MessageActions.module.css";
 
 /** Reactions after the user adds (or removes) theirs, before the API answers. */
@@ -28,13 +31,14 @@ export function previewOf(message: ChatMessage): ReplyPreview {
 /** One line of the answered message's text, mentions as names. */
 export function replySnippet(reply: ReplyPreview) {
   const text = mentionText(reply.content || "", reply.mentions).replace(/\s+/g, " ").trim();
-  return text || (reply.attachments ? "Anexo" : "Mensagem sem texto");
+  return text || (reply.attachments ? chat.t("attachment") : chat.t("noText"));
 }
 
 /** The message a reply answers, above it: who wrote it and the start of the text. `onJump` scrolls to it. */
 export function ReplyQuote({ reply, onJump }: { reply: ReplyPreview; onJump?: () => void }) {
+  const t = useT(chat);
   if (reply.deleted || !reply.author) {
-    return <div className="message-reply deleted"><CornerUpLeft size={14} aria-hidden="true" /><em>Mensagem original excluída</em></div>;
+    return <div className="message-reply deleted"><CornerUpLeft size={14} aria-hidden="true" /><em>{t("replyDeleted")}</em></div>;
   }
   const text = replySnippet(reply);
   const content = <>
@@ -43,17 +47,19 @@ export function ReplyQuote({ reply, onJump }: { reply: ReplyPreview; onJump?: ()
     <strong>{reply.author.name}</strong><span className={styles.messageReplyText}>{text}</span>
   </>;
   return onJump
-    ? <button type="button" className="message-reply" aria-label={`Resposta a ${reply.author.name}: ${text}. Ir para a mensagem`} onClick={onJump}>{content}</button>
-    : <div className="message-reply" aria-label={`Resposta a ${reply.author.name}: ${text}`}>{content}</div>;
+    ? <button type="button" className="message-reply" aria-label={t("replyToJump", { name: reply.author.name, text })} onClick={onJump}>{content}</button>
+    : <div className="message-reply" aria-label={t("replyTo", { name: reply.author.name, text })}>{content}</div>;
 }
 
 /** "Ana, Bruno e mais 2 reagiram com 🔥". */
 export function reactionLabel(reaction: Reaction, names: Record<string, string>, selfId?: string) {
-  const people = reaction.users.map(id => id === selfId ? "Você" : names[id] || "Alguém");
+  if (reaction.users.length === 1 && reaction.users[0] === selfId) return chat.t("reactedSelf", { emoji: reaction.emoji });
+  const people = reaction.users.map(id => id === selfId ? chat.t("you") : names[id] || chat.t("someone"));
   const shown = people.slice(0, 3);
   const rest = people.length - shown.length;
-  const list = rest > 0 ? `${shown.join(", ")} e mais ${rest}` : shown.length > 1 ? `${shown.slice(0, -1).join(", ")} e ${shown.at(-1)}` : shown[0];
-  return `${list} ${people.length > 1 ? "reagiram" : "reagiu"} com ${reaction.emoji}`;
+  const list = rest > 0 ? chat.t("reactionMore", { names: shown.join(", "), count: rest })
+    : shown.length > 1 ? chat.t("reactionAnd", { names: shown.slice(0, -1).join(", "), last: shown.at(-1)! }) : shown[0];
+  return chat.t("reacted", { people: list, emoji: reaction.emoji, count: people.length });
 }
 
 /** The emoji on a message: a count each, highlighted where the user reacted. */
@@ -64,16 +70,17 @@ export function Reactions({ reactions, names, selfId, onToggle, onAdd }: {
   onToggle: (emoji: string, add: boolean) => void;
   onAdd: () => void;
 }) {
-  return <div className={styles.reactions} role="group" aria-label="Reações">
+  const t = useT(chat);
+  return <div className={styles.reactions} role="group" aria-label={t("reactions")}>
     {reactions.map(reaction => {
       const mine = !!selfId && reaction.users.includes(selfId);
       const label = reactionLabel(reaction, names, selfId);
       return <button key={reaction.emoji} type="button" className={`${styles.reaction} ${mine ? styles.mine : ""}`} aria-pressed={mine} disabled={!selfId}
-        title={label} aria-label={`${label}. ${mine ? "Remover sua reação" : "Reagir também"}`} onClick={() => onToggle(reaction.emoji, !mine)}>
+        title={label} aria-label={`${label}. ${mine ? t("reactionRemove") : t("reactionAlso")}`} onClick={() => onToggle(reaction.emoji, !mine)}>
         <span className={styles.reactionEmoji} aria-hidden="true">{reaction.emoji}</span><span className="reaction-count">{reaction.count}</span>
       </button>;
     })}
-    {selfId && <button type="button" className={`${styles.reaction} add-reaction`} aria-label="Adicionar reação" title="Adicionar reação" onClick={onAdd}><SmilePlus size={16} /></button>}
+    {selfId && <button type="button" className={`${styles.reaction} add-reaction`} aria-label={t("addReaction")} title={t("addReaction")} onClick={onAdd}><SmilePlus size={16} /></button>}
   </div>;
 }
 
@@ -89,12 +96,13 @@ export function MessageToolbar({ own, canDelete = own, onReact, onPicker, onEdit
   onEdit: () => void;
   onDelete: (immediately: boolean) => void;
 }) {
-  return <div className="message-toolbar" role="toolbar" aria-label="Ações da mensagem">
-    {QUICK_REACTIONS.map(emoji => <button key={emoji} type="button" className="icon-button" aria-label={`Reagir com ${emoji}`} title={`Reagir com ${emoji}`}
+  const t = useT(chat);
+  return <div className="message-toolbar" role="toolbar" aria-label={t("messageActions")}>
+    {QUICK_REACTIONS.map(emoji => <button key={emoji} type="button" className="icon-button" aria-label={t("reactWith", { emoji })} title={t("reactWith", { emoji })}
       onClick={() => onReact(emoji)}>{emoji}</button>)}
-    <button type="button" className="icon-button" aria-label="Adicionar reação" title="Adicionar reação" onClick={onPicker}><SmilePlus size={17} /></button>
-    {own && <button type="button" className="icon-button" aria-label="Editar mensagem" title="Editar" onClick={onEdit}><Pencil size={16} /></button>}
-    {canDelete && <button type="button" className="icon-button danger" aria-label="Excluir mensagem" title="Excluir (Shift+clique exclui sem perguntar)"
+    <button type="button" className="icon-button" aria-label={t("addReaction")} title={t("addReaction")} onClick={onPicker}><SmilePlus size={17} /></button>
+    {own && <button type="button" className="icon-button" aria-label={t("editMessage")} title={common.t("edit")} onClick={onEdit}><Pencil size={16} /></button>}
+    {canDelete && <button type="button" className="icon-button danger" aria-label={t("deleteMessage")} title={t("deleteTitle")}
       onClick={event => onDelete(event.shiftKey)}><Trash2 size={16} /></button>}
   </div>;
 }
@@ -109,6 +117,7 @@ export function DeleteMessageDialog({ message, busy, error, onConfirm, onClose, 
   /** Deleting someone else's message says whose it is. */
   selfId?: string;
 }) {
+  const t = useT(chat);
   const others = !!selfId && message.author.id !== selfId;
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -119,16 +128,16 @@ export function DeleteMessageDialog({ message, busy, error, onConfirm, onClose, 
   const text = mentionText(message.content, message.mentions).replace(/\s+/g, " ").trim();
   return <dialog ref={ref} className="action-dialog" aria-labelledby="delete-message-title"
     onCancel={event => { event.preventDefault(); onClose(); }}>
-    <div className="dialog-heading"><h2 id="delete-message-title">Excluir mensagem</h2></div>
-    <p className="lede">{others ? `A mensagem de ${message.author.name} some para todo mundo, com as reações.` : "A mensagem some para todo mundo, com as reações."} Não dá para desfazer.</p>
+    <div className="dialog-heading"><h2 id="delete-message-title">{t("deleteMessage")}</h2></div>
+    <p className="lede">{others ? t("deleteLedeOthers", { name: message.author.name }) : t("deleteLede")}</p>
     <blockquote className="delete-preview">
       <Avatar name={message.author.name} src={message.author.avatar} still={message.author.avatarStill} size="sm" />
-      <span>{text || (message.attachments?.length ? "Anexo" : "Mensagem sem texto")}</span>
+      <span>{text || (message.attachments?.length ? t("attachment") : t("noText"))}</span>
     </blockquote>
     {error && <p className="inline-error" role="alert">{error}</p>}
     <div className="dialog-actions">
-      <button type="button" className="button secondary" onClick={onClose}>Cancelar</button>
-      <button type="button" className="button danger" autoFocus disabled={busy} onClick={onConfirm}><Trash2 size={16} />{busy ? "Excluindo…" : "Excluir"}</button>
+      <button type="button" className="button secondary" onClick={onClose}>{common.t("cancel")}</button>
+      <button type="button" className="button danger" autoFocus disabled={busy} onClick={onConfirm}><Trash2 size={16} />{busy ? t("deleting") : common.t("delete")}</button>
     </div>
   </dialog>;
 }
@@ -145,6 +154,7 @@ export function MentionSuggestions({ people, everyone = false, active, empty, on
   onPick: (name: string) => void;
   onHover: (index: number) => void;
 }) {
+  const t = useT(chat);
   const shift = everyone ? 1 : 0;
   const option = (id: string, index: number, name: string, content: ReactNode, label = name) =>
     <div key={id} id={`mention-${id}`} role="option" aria-selected={index === active} aria-label={label}
@@ -154,12 +164,12 @@ export function MentionSuggestions({ people, everyone = false, active, empty, on
       onPointerEnter={() => onHover(index)} onClick={() => onPick(name)}>
       {content}
     </div>;
-  return <div className="mention-suggestions" role="listbox" id="mention-suggestions" aria-label="Mencionar alguém">
-    <p className="gif-heading">Mencionar</p>
+  return <div className="mention-suggestions" role="listbox" id="mention-suggestions" aria-label={t("mentionSomeone")}>
+    <p className="gif-heading">{t("mention")}</p>
     {everyone && option(EVERYONE_NAME, 0, EVERYONE_NAME, <>
       <span className={styles.mentionEveryoneIcon} aria-hidden="true"><AtSign size={14} /></span>
-      <strong>@{EVERYONE_NAME}</strong><span className={styles.mentionHint}>Todos do servidor</span>
-    </>, `@${EVERYONE_NAME}, todos do servidor`)}
+      <strong>@{EVERYONE_NAME}</strong><span className={styles.mentionHint}>{t("everyoneHint")}</span>
+    </>, t("everyoneLabel", { name: EVERYONE_NAME }))}
     {people.map((person, index) => option(person.id, index + shift, person.name, <>
       <Avatar name={person.name} src={person.avatar} still={person.avatarStill} size="xs" />
       <strong>{person.name}</strong>

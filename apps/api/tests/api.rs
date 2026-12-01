@@ -2740,8 +2740,9 @@ async fn profile_editing_and_global_search() {
     let (guest, guest_id) = register(&app, &format!("Convidada{tag}")).await;
     let (outsider, outsider_id) = register(&app, &format!("Estranha{tag}")).await;
 
-    // New accounts start with an empty profile.
+    // New accounts start with an empty profile, in the system language.
     let me = call(&app, "GET", "/me", Some(&guest), None).await.1;
+    assert_eq!(me["language"], json!(null), "{me}");
     assert_eq!(
         (&me["pronouns"], &me["bio"], &me["banner"]),
         (&json!(""), &json!(""), &json!("brand"))
@@ -2759,6 +2760,19 @@ async fn profile_editing_and_global_search() {
                 .0,
             StatusCode::BAD_REQUEST
         );
+    }
+
+    // Only the languages the app is translated into.
+    for invalid in [json!({ "language": "fr" }), json!({ "language": 1 })] {
+        let (status, body) = call(&app, "PATCH", "/me", Some(&guest), Some(invalid)).await;
+        assert!(
+            matches!(
+                status,
+                StatusCode::BAD_REQUEST | StatusCode::UNPROCESSABLE_ENTITY
+            ),
+            "{status} {body}"
+        );
+        assert!(body["error"].is_string(), "{body}");
     }
 
     let created = call(
@@ -2864,6 +2878,7 @@ async fn profile_editing_and_global_search() {
     assert!(updated["email"].is_string(), "{updated}");
     let mut public = updated.clone();
     public.as_object_mut().unwrap().remove("email");
+    public.as_object_mut().unwrap().remove("language");
     assert_eq!(event(&mut owner_ws, "user.updated").await["user"], public);
     assert_eq!(event(&mut guest_ws, "user.updated").await["user"], public);
     loop {
@@ -3001,6 +3016,50 @@ async fn profile_editing_and_global_search() {
     assert!(nothing.is_err());
 
     live.abort();
+
+    // The interface language is kept per account and seen only by it.
+    let (status, english) = call(
+        &app,
+        "PATCH",
+        "/me",
+        Some(&guest),
+        Some(json!({ "language": "en" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{english}");
+    assert_eq!(english["language"], "en");
+    assert_eq!(
+        call(&app, "GET", "/me", Some(&guest), None).await.1["language"],
+        "en"
+    );
+    let seen = call(
+        &app,
+        "GET",
+        &format!("/users/{guest_id}/profile"),
+        Some(&owner),
+        None,
+    )
+    .await
+    .1;
+    assert!(
+        seen.get("language").is_none() && seen["user"].get("language").is_none(),
+        "{seen}"
+    );
+    // Other fields stay as they are, and null goes back to the system language.
+    let system = call(
+        &app,
+        "PATCH",
+        "/me",
+        Some(&guest),
+        Some(json!({ "language": null })),
+    )
+    .await
+    .1;
+    assert_eq!(
+        (&system["language"], &system["name"]),
+        (&json!(null), &english["name"])
+    );
+
     db.execute(Statement::from_sql_and_values(
         DbBackend::Postgres,
         "DELETE FROM servers WHERE id = $1",

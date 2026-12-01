@@ -31,6 +31,9 @@ async fn audio_action(
 
 /// Saves the theme template in the Downloads folder and shows it in the file
 /// manager. The webview ignores `<a download>`, so the file is written here.
+///
+/// Errors are stable codes the page shows in the app language
+/// (`src/lib/nativeError.ts`); the details go to the log.
 #[tauri::command]
 fn save_theme_template<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
@@ -40,23 +43,30 @@ fn save_theme_template<R: tauri::Runtime>(
     // The app checks the theme again when it is imported; this only keeps
     // the command from writing anything other than a small JSON object.
     if contents.len() > MAX_BYTES || !contents.trim_start().starts_with('{') {
-        return Err("O modelo de tema é inválido.".into());
+        return Err("theme_template_invalid".into());
     }
-    let paths = app.path();
-    let folder = paths
-        .download_dir()
-        .or_else(|_| paths.document_dir())
-        .map_err(|_| "Não foi possível encontrar a pasta Downloads.".to_string())?;
+    let folder = downloads(&app)?;
     let mut path = folder.join("tema-noxxie.json");
     let mut copy = 2;
     while path.exists() {
         path = folder.join(format!("tema-noxxie ({copy}).json"));
         copy += 1;
     }
-    std::fs::write(&path, contents)
-        .map_err(|error| format!("Não foi possível salvar o modelo: {error}"))?;
+    std::fs::write(&path, contents).map_err(|error| {
+        eprintln!("Não foi possível salvar o modelo de tema: {error}");
+        "write_failed".to_string()
+    })?;
     let _ = tauri_plugin_opener::reveal_item_in_dir(&path);
     Ok(path.display().to_string())
+}
+
+/// The Downloads folder (or Documents, where there is none).
+fn downloads<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<std::path::PathBuf, String> {
+    let paths = app.path();
+    paths
+        .download_dir()
+        .or_else(|_| paths.document_dir())
+        .map_err(|_| "downloads_folder_missing".to_string())
 }
 
 /// Media that "Fazer download" may save: what the chat shows as an image or video.
@@ -118,10 +128,10 @@ fn save_media<R: tauri::Runtime>(
 ) -> Result<String, String> {
     const MAX_BYTES: usize = 64 * 1024 * 1024;
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
-        return Err("Arquivo inválido.".into());
+        return Err("file_invalid".into());
     };
     if bytes.is_empty() || bytes.len() > MAX_BYTES {
-        return Err("Arquivo inválido.".into());
+        return Err("file_invalid".into());
     }
     let name = request
         .headers()
@@ -129,12 +139,8 @@ fn save_media<R: tauri::Runtime>(
         .and_then(|value| value.to_str().ok())
         .and_then(percent_decode)
         .and_then(|name| media_file_name(&name))
-        .ok_or("Só é possível baixar imagens e vídeos.")?;
-    let paths = app.path();
-    let folder = paths
-        .download_dir()
-        .or_else(|_| paths.document_dir())
-        .map_err(|_| "Não foi possível encontrar a pasta Downloads.".to_string())?;
+        .ok_or("media_only")?;
+    let folder = downloads(&app)?;
     let (stem, extension) = name.rsplit_once('.').unwrap_or((&name, ""));
     let mut path = folder.join(&name);
     let mut copy = 2;
@@ -142,8 +148,10 @@ fn save_media<R: tauri::Runtime>(
         path = folder.join(format!("{stem} ({copy}).{extension}"));
         copy += 1;
     }
-    std::fs::write(&path, bytes)
-        .map_err(|error| format!("Não foi possível salvar o arquivo: {error}"))?;
+    std::fs::write(&path, bytes).map_err(|error| {
+        eprintln!("Não foi possível salvar o arquivo: {error}");
+        "write_failed".to_string()
+    })?;
     let _ = tauri_plugin_opener::reveal_item_in_dir(&path);
     Ok(path.display().to_string())
 }
@@ -300,6 +308,7 @@ pub fn run() {
             tray::tray_supported,
             tray::set_close_to_tray,
             tray::set_tray_status,
+            tray::set_tray_labels,
         ])
         .run(tauri::generate_context!())
         .expect("Não foi possível iniciar o noxxie");

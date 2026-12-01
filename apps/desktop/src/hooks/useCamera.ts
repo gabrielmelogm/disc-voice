@@ -3,6 +3,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { CameraSession, cameraError } from "@/lib/camera";
 import { errorMessage, selectDevice } from "@/lib/audio";
 import { nativeCamera, type CameraClaim } from "@/lib/nativeCamera";
+import { voice } from "@/locales/voice";
 
 export interface CameraOption {
   deviceId: string;
@@ -37,8 +38,6 @@ export interface CameraController {
 
 type Mode = "pending" | "browser" | "native";
 
-const PREVIEW_FAILED = "Não foi possível exibir o vídeo. Tente iniciar a webcam novamente.";
-const CAMERA_TAKEN = "A chamada assumiu a câmera. Desligue a câmera na chamada para testar aqui.";
 
 function useCameraMode(): Mode {
   const [mode, setMode] = useState<Mode>(() => (isTauri() ? "pending" : "browser"));
@@ -74,7 +73,7 @@ function useBrowserCamera(enabled: boolean): CameraController {
 
   const refresh = useCallback(async () => {
     try {
-      if (!navigator.mediaDevices) throw new Error("A câmera precisa do WebView2 atualizado e de um contexto seguro.");
+      if (!navigator.mediaDevices) throw new Error(voice.t("cameraNeedsWebView"));
       const found = (await navigator.mediaDevices.enumerateDevices())
         .filter((device) => device.kind === "videoinput");
       if (!mounted.current) return;
@@ -101,15 +100,15 @@ function useBrowserCamera(enabled: boolean): CameraController {
     setBusy(true);
     setError(null);
     try {
-      if (!session.current) throw new Error("A câmera não está disponível neste ambiente.");
+      if (!session.current) throw new Error(voice.t("cameraUnavailableHere"));
       const next = await session.current.start(deviceId);
       if (!mounted.current || generation.current !== request || !next) return;
       const track = next.getVideoTracks()[0];
-      if (!track) throw new Error("A webcam não forneceu uma faixa de vídeo.");
+      if (!track) throw new Error(voice.t("cameraNoTrack"));
       track.addEventListener("ended", () => {
         if (!mounted.current || generation.current !== request) return;
         stop();
-        setError("A webcam foi desconectada ou o acesso à câmera foi interrompido.");
+        setError(voice.t("cameraLost"));
         void refresh();
       }, { once: true });
       setSettings(track.getSettings());
@@ -132,7 +131,7 @@ function useBrowserCamera(enabled: boolean): CameraController {
 
   const previewFailed = useCallback((message?: string) => {
     stop();
-    setError(message ?? PREVIEW_FAILED);
+    setError(message ?? voice.t("cameraPreviewFailed"));
   }, [stop]);
 
   useEffect(() => {
@@ -208,7 +207,7 @@ function useNativeCamera(enabled: boolean): CameraController {
       setLive(false);
       setSettings({});
       setBusy(false);
-      setError(CAMERA_TAKEN);
+      setError(voice.t("cameraTakenByCall"));
     });
     claim.current = mine;
     try {
@@ -240,7 +239,7 @@ function useNativeCamera(enabled: boolean): CameraController {
 
   const previewFailed = useCallback((message?: string) => {
     stop();
-    setError(message ?? PREVIEW_FAILED);
+    setError(message ?? voice.t("cameraPreviewFailed"));
   }, [stop]);
 
   useEffect(() => {

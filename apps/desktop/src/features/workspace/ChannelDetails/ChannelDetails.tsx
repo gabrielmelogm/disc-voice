@@ -4,6 +4,8 @@ import type { VoiceState } from "@/lib/voice";
 import { peopleCount } from "@/lib/presence";
 import { PeoplePanel, type RoomPresence } from "@/features/servers/Members";
 import { FloatingPanel } from "@/shared/FloatingPanel";
+import { useT } from "@/i18n";
+import { workspace } from "@/locales/workspace";
 
 export type ChannelTab = "chat" | "pins";
 
@@ -15,24 +17,25 @@ export function ChannelHeader({ channel, memberCount, tab = "chat", onTab, pinCo
   channel: Channel; memberCount?: number; tab?: ChannelTab; onTab?: (tab: ChannelTab) => void; pinCount?: number;
   detailsOpen?: boolean; onDetails?: () => void;
 }) {
-  const kind = channel.readOnly ? "Importando do Discord…" : channel.source === "discord" ? "Canal de texto · importado do Discord" : "Canal de texto";
+  const t = useT(workspace);
+  const kind = channel.readOnly ? t("importingFromDiscord") : channel.source === "discord" ? t("textChannelImported") : t("textChannel");
   return <header className="channel-header">
     <span className="channel-icon"><MessageSquareText size={20} /></span>
     <div><h1>{channel.name}</h1><p>{kind}{!!memberCount && ` · ${peopleCount(memberCount)}`}</p></div>
     <div className="channel-header-actions">
-    {onDetails && <button className={`icon-button ${detailsOpen ? "active" : ""}`} aria-pressed={detailsOpen} aria-label={detailsOpen ? "Esconder detalhes" : "Mostrar detalhes"}
-      title={detailsOpen ? "Esconder detalhes" : "Mostrar detalhes"} onClick={onDetails}><Users size={20} /></button>}
+    {onDetails && <button className={`icon-button ${detailsOpen ? "active" : ""}`} aria-pressed={detailsOpen} aria-label={detailsOpen ? t("hideDetails") : t("showDetails")}
+      title={detailsOpen ? t("hideDetails") : t("showDetails")} onClick={onDetails}><Users size={20} /></button>}
     {/* Channel options are designed but not implemented yet. */}
-    <button className="icon-button" disabled aria-label="Opções do canal (em breve)" title="Opções do canal em breve"><MoreHorizontal size={20} /></button>
+    <button className="icon-button" disabled aria-label={t("channelOptionsSoon")} title={t("channelOptionsSoonTitle")}><MoreHorizontal size={20} /></button>
     </div>
-    <nav className="channel-tabs" aria-label="Seções da conversa">
-      <button className={`tab ${tab === "chat" ? "selected" : ""}`} aria-current={tab === "chat" ? "page" : undefined} onClick={() => onTab?.("chat")}>Conversa</button>
+    <nav className="channel-tabs" aria-label={t("conversationSections")}>
+      <button className={`tab ${tab === "chat" ? "selected" : ""}`} aria-current={tab === "chat" ? "page" : undefined} onClick={() => onTab?.("chat")}>{t("tabChat")}</button>
       <button className={`tab ${tab === "pins" ? "selected" : ""}`} aria-current={tab === "pins" ? "page" : undefined} onClick={() => onTab?.("pins")}
-        aria-label={pinCount ? `Fixadas, ${pinCount} ${pinCount === 1 ? "mensagem" : "mensagens"}` : undefined}>
-        Fixadas{pinCount > 0 && <span className="tab-count">{pinCount}</span>}
+        aria-label={pinCount ? t("tabPinsCount", { count: pinCount }) : undefined}>
+        {t("tabPins")}{pinCount > 0 && <span className="tab-count">{pinCount}</span>}
       </button>
       {/* Shared files: see the channel details issue. */}
-      <button className="tab" disabled title="Arquivos em breve">Arquivos</button>
+      <button className="tab" disabled title={t("tabFilesSoon")}>{t("tabFiles")}</button>
     </nav>
   </header>;
 }
@@ -67,9 +70,10 @@ export function ChannelDetails({ user, selfStatus, members, voiceChannels, parti
   onResize: (width: number) => void;
   onClose: () => void;
 }) {
+  const t = useT(workspace);
   const occupants = voiceOccupants(participants, voiceState);
 
-  return <FloatingPanel title="Detalhes" label="Detalhes da conversa" closeLabel="Fechar detalhes" width={width} min={DETAILS_MIN} max={DETAILS_MAX}
+  return <FloatingPanel title={t("details")} label={t("detailsLabel")} closeLabel={t("closeDetails")} width={width} min={DETAILS_MIN} max={DETAILS_MAX}
     onResize={onResize} onClose={onClose}>
     <div className="details-panel">
       <PeoplePanel self={user} selfStatus={selfStatus} members={members.members} loading={members.loading} error={members.error}

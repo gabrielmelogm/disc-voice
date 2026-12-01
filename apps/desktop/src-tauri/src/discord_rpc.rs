@@ -34,7 +34,13 @@ pub struct CallPresence {
     pub server: String,
     /// When the user joined, in milliseconds since the epoch.
     pub started_at: Option<i64>,
+    /// The first line, in the app language ("In a voice channel").
+    #[serde(default)]
+    pub details: Option<String>,
 }
+
+/// The first line when the page sends none.
+const DEFAULT_DETAILS: &str = "Em um canal de voz";
 
 #[derive(Clone, Debug, PartialEq)]
 struct Desired {
@@ -95,8 +101,13 @@ fn field(text: &str) -> Option<String> {
 /// The activity shown on Discord: "noxxie · Em um canal de voz ·
 /// Sala · Servidor", with the elapsed time.
 pub(crate) fn activity_payload(call: &CallPresence) -> Value {
+    let details = call
+        .details
+        .as_deref()
+        .and_then(field)
+        .unwrap_or_else(|| DEFAULT_DETAILS.to_owned());
     let mut activity = json!({
-        "details": "Em um canal de voz",
+        "details": details,
         "assets": { "large_image": "logo", "large_text": "noxxie" },
         "instance": false,
     });
@@ -322,6 +333,7 @@ mod tests {
             channel: "Sala de reunião".into(),
             server: "Amigos".into(),
             started_at: Some(1_700_000_000_000),
+            details: None,
         });
         assert_eq!(activity["details"], "Em um canal de voz");
         assert_eq!(activity["state"], "Sala de reunião · Amigos");
@@ -332,6 +344,7 @@ mod tests {
             channel: "x".repeat(300),
             server: String::new(),
             started_at: None,
+            details: None,
         });
         assert_eq!(long["state"].as_str().unwrap().chars().count(), 128);
         assert!(long.get("timestamps").is_none());
@@ -340,9 +353,32 @@ mod tests {
             channel: "a".into(),
             server: " ".into(),
             started_at: None,
+            details: None,
         });
         assert!(short.get("state").is_none());
         assert!(!snowflake("../x") && snowflake("123"));
+    }
+
+    #[test]
+    fn writes_the_first_line_in_the_app_language() {
+        let call: CallPresence = serde_json::from_value(json!({
+            "channel": "Meeting room",
+            "server": "Friends",
+            "startedAt": null,
+            "details": "In a voice channel",
+        }))
+        .unwrap();
+        assert_eq!(activity_payload(&call)["details"], "In a voice channel");
+        // Older pages send no details; blank ones are ignored too.
+        let call: CallPresence =
+            serde_json::from_value(json!({ "channel": "Sala", "server": "", "startedAt": null }))
+                .unwrap();
+        assert_eq!(activity_payload(&call)["details"], DEFAULT_DETAILS);
+        let blank = CallPresence {
+            details: Some(" ".into()),
+            ..call
+        };
+        assert_eq!(activity_payload(&blank)["details"], DEFAULT_DETAILS);
     }
 
     /// A fake Discord: answers are queued, writes are recorded.

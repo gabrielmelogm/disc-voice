@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowDownToLine, LoaderCircle, RefreshCw, X } from "lucide-react";
+import { useT } from "@/i18n";
 import { installUpdate, useUpdateState, type UpdateState } from "@/lib/updater";
+import { common } from "@/locales/common";
+import { updates } from "@/locales/updates";
 import styles from "./UpdateDialog.module.css";
 
 function progress(state: UpdateState) {
@@ -14,14 +17,16 @@ function progress(state: UpdateState) {
  */
 export function UpdateButton({ inCall, onLeaveCall }: { inCall: boolean; onLeaveCall: () => void }) {
   const state = useUpdateState();
+  const t = useT(updates);
   const [open, setOpen] = useState(false);
   if (state.status === "idle" || !state.version) return null;
 
   const percent = progress(state);
   const busy = state.status === "downloading" || state.status === "installing";
-  const label = state.status === "downloading" ? `Baixando a versão ${state.version}${percent === null ? "" : ` (${percent}%)`}`
-    : state.status === "installing" ? `Instalando a versão ${state.version}`
-    : `Nova versão disponível: ${state.version}`;
+  const version = state.version;
+  const label = state.status === "downloading" ? (percent === null ? t("downloadingVersion", { version }) : t("downloadingVersionPercent", { version, percent }))
+    : state.status === "installing" ? t("installingVersion", { version })
+    : t("newVersionAvailable", { version });
   return <>
     <button className={`bar-button ${styles.updateButton}`} aria-haspopup="dialog" aria-label={label} title={label} onClick={() => setOpen(true)}>
       {busy ? <LoaderCircle size={20} className="spin" /> : <ArrowDownToLine size={20} />}
@@ -35,6 +40,8 @@ export function UpdateButton({ inCall, onLeaveCall }: { inCall: boolean; onLeave
 export function UpdateDialog({ state, inCall, onLeaveCall, onClose }: {
   state: UpdateState; inCall: boolean; onLeaveCall: () => void; onClose: () => void;
 }) {
+  const t = useT(updates);
+  const tc = useT(common);
   const ref = useRef<HTMLDialogElement>(null);
   const percent = progress(state);
   const busy = state.status === "downloading" || state.status === "installing";
@@ -52,25 +59,25 @@ export function UpdateDialog({ state, inCall, onLeaveCall, onClose }: {
 
   return <dialog ref={ref} className={`action-dialog ${styles.updateDialog}`} aria-labelledby="update-title"
     onCancel={event => { event.preventDefault(); onClose(); }}>
-    <div className="dialog-heading"><h2 id="update-title">Nova versão: {state.version}</h2>
-      <button type="button" className="icon-button" aria-label="Fechar" onClick={onClose}><X size={20} /></button></div>
-    {state.notes ? <div className={styles.updateNotes} aria-label="Novidades">{state.notes}</div> : <p className="lede">Correções e melhorias.</p>}
+    <div className="dialog-heading"><h2 id="update-title">{t("dialogTitle", { version: state.version ?? "" })}</h2>
+      <button type="button" className="icon-button" aria-label={tc("close")} onClick={onClose}><X size={20} /></button></div>
+    {state.notes ? <div className={styles.updateNotes} aria-label={t("notes")}>{state.notes}</div> : <p className="lede">{t("defaultNotes")}</p>}
 
     {busy && <div className={styles.updateProgress}>
-      <progress max={100} value={state.status === "installing" ? 100 : percent ?? undefined} aria-label="Progresso do download" />
-      <span>{state.status === "installing" ? "Instalando…" : percent === null ? "Baixando…" : `Baixando… ${percent}%`}</span>
+      <progress max={100} value={state.status === "installing" ? 100 : percent ?? undefined} aria-label={t("progress")} />
+      <span>{state.status === "installing" ? t("installing") : percent === null ? t("downloading") : t("downloadingPercent", { percent })}</span>
     </div>}
-    {state.status === "error" && <p className="inline-error" role="alert">{state.error || "Não foi possível atualizar."}</p>}
-    {leavesCall && !busy && <p className="field-help" role="status">Você está em uma chamada. Ela continua durante o download e é encerrada só na hora de reiniciar.</p>}
+    {state.status === "error" && <p className="inline-error" role="alert">{state.error || t("updateFailed")}</p>}
+    {leavesCall && !busy && <p className="field-help" role="status">{t("callContinues")}</p>}
     {!busy && <p className="field-help">{state.manual
-      ? "O navegador baixa a nova versão (.flatpak). Abra o arquivo para atualizar o app: você continua conectado."
-      : "O app reinicia sozinho na nova versão, e você continua conectado."}</p>}
+      ? t("manualHelp")
+      : t("automaticHelp")}</p>}
 
     <div className="dialog-actions">
-      <button type="button" className="button secondary" onClick={onClose}>{busy ? "Fechar" : "Depois"}</button>
+      <button type="button" className="button secondary" onClick={onClose}>{busy ? tc("close") : t("later")}</button>
       <button type="button" className="button primary" autoFocus disabled={busy} onClick={update}>
         {busy ? <LoaderCircle size={16} className="spin" /> : state.manual ? <ArrowDownToLine size={16} /> : <RefreshCw size={16} />}
-        {state.status === "error" ? "Tentar de novo" : state.manual ? "Baixar a nova versão" : leavesCall ? "Atualizar e sair da chamada" : "Atualizar agora"}
+        {state.status === "error" ? t("tryAgain") : state.manual ? t("downloadNewVersion") : leavesCall ? t("updateAndLeaveCall") : t("updateNow")}
       </button>
     </div>
   </dialog>;

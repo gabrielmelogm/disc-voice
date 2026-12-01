@@ -2,6 +2,7 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Channel, RealtimeEvent, Server, VoiceParticipant } from "@noxxie/shared";
+import { setLanguagePreference } from "@/i18n";
 import { api } from "@/lib/api";
 import type { Realtime } from "@/lib/realtime";
 import type { Voice, VoiceState } from "@/lib/voice";
@@ -99,6 +100,16 @@ describe("in-call navigation", () => {
   it("says the microphone is off while muted", () => {
     render(<CallChip voice={voice() as unknown as Voice} state={state({ muted: true })} serverName="Estúdio Norte" onOpen={vi.fn()} />);
     expect(screen.getByText("Microfone desligado")).toHaveClass("is-muted");
+  });
+
+  it("follows the chosen language", () => {
+    setLanguagePreference("en");
+    render(<CallChip voice={voice() as unknown as Voice} state={state({ muted: true })} serverName="Estúdio Norte" onOpen={vi.fn()} />);
+    expect(screen.getByRole("group", { name: "You're in a call" })).toBeInTheDocument();
+    expect(screen.getByText("Microphone off")).toBeInTheDocument();
+    act(() => setLanguagePreference("es"));
+    expect(screen.getByText("Micrófono apagado")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Volver a la llamada en Sala de reunião, Estúdio Norte" })).toBeInTheDocument();
   });
 
   it("says the sound is off while deafened", () => {

@@ -1,4 +1,6 @@
 import type { User } from "@noxxie/shared";
+import { compareText } from "@/i18n";
+import { chat } from "@/locales/chat";
 
 /** A mention as stored in a message: `<@user-id>`. */
 export const MENTION = /<@([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})>/gi;
@@ -15,7 +17,7 @@ export function mentionsEveryone(content: string) {
 /** Text for previews and notifications: `<@id>` becomes `@Name`. */
 export function mentionText(content: string, people: Pick<User, "id" | "name">[] = []) {
   return content
-    .replace(MENTION, (_, id: string) => `@${people.find(p => p.id === id.toLowerCase())?.name || "alguém"}`)
+    .replace(MENTION, (_, id: string) => `@${people.find(p => p.id === id.toLowerCase())?.name || chat.t("someoneMention")}`)
     .replaceAll(EVERYONE, `@${EVERYONE_NAME}`);
 }
 
@@ -64,10 +66,10 @@ export function mentionQuery(text: string, caret: number): { start: number; quer
   return { start: at, query };
 }
 
-/** Whether `@everyone` (or "todos") fits what is being typed. */
+/** Whether `@everyone` (or "todos", in the current language) fits what is being typed. */
 export function everyoneMatches(query: string) {
   const q = fold(query);
-  return EVERYONE_NAME.startsWith(q) || "todos".startsWith(q);
+  return EVERYONE_NAME.startsWith(q) || fold(chat.t("everyoneAlias")).startsWith(q);
 }
 
 /** People whose name (or a word of it) starts with the query, accents aside. */
@@ -80,7 +82,7 @@ export function mentionMatches<T extends Pick<User, "name">>(people: T[], query:
       return { person, rank };
     })
     .filter(item => item.rank >= 0)
-    .sort((a, b) => a.rank - b.rank || a.person.name.localeCompare(b.person.name, "pt-BR"))
+    .sort((a, b) => a.rank - b.rank || compareText(a.person.name, b.person.name))
     .slice(0, limit)
     .map(item => item.person);
 }

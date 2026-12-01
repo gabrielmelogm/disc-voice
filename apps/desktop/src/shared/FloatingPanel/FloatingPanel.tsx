@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { X } from "lucide-react";
+import { useT } from "@/i18n";
+import { common } from "@/locales/common";
+import { ui } from "@/locales/ui";
 import "./FloatingPanel.css";
 
 /** Distance from the panel to the right edge of the area it floats over. */
@@ -28,7 +31,7 @@ export function usePanelWidth(key: string, initial: number, min: number, max: nu
  * Side panel floating over the right of its positioned parent, with a handle to resize it.
  * The content behind leaves room for it through `--panel-width` (see `.stage.has-panel`).
  */
-export function FloatingPanel({ title, label, width, min, max, onResize, onClose, closeLabel = "Fechar", actions, className = "", children }: {
+export function FloatingPanel({ title, label, width, min, max, onResize, onClose, closeLabel, actions, className = "", children }: {
   title: string;
   /** Accessible name of the panel. */
   label: string;
@@ -37,12 +40,16 @@ export function FloatingPanel({ title, label, width, min, max, onResize, onClose
   max: number;
   onResize: (width: number) => void;
   onClose: () => void;
+  /** Name of the close button; "Fechar" by default. */
   closeLabel?: string;
   /** Extra buttons in the header, before the close one. */
   actions?: ReactNode;
   className?: string;
   children: ReactNode;
 }) {
+  const t = useT(ui);
+  const tc = useT(common);
+  const close = closeLabel ?? tc("close");
   const panel = useRef<HTMLElement>(null);
   const [dragging, setDragging] = useState(false);
   const resize = useRef(onResize);
@@ -71,13 +78,13 @@ export function FloatingPanel({ title, label, width, min, max, onResize, onClose
 
   return <aside ref={panel} className={`floating-panel ${dragging ? "resizing" : ""} ${className}`} aria-label={label}
     style={{ "--panel-width": `${width}px` } as CSSProperties}>
-    <div className="floating-panel-handle" role="separator" aria-orientation="vertical" aria-label={`Largura: ${label}`}
-      aria-valuemin={min} aria-valuemax={max} aria-valuenow={width} tabIndex={0} title="Arraste para mudar a largura"
+    <div className="floating-panel-handle" role="separator" aria-orientation="vertical" aria-label={t("panelWidth", { label })}
+      aria-valuemin={min} aria-valuemax={max} aria-valuenow={width} tabIndex={0} title={t("resizeHint")}
       onPointerDown={start} onKeyDown={key}><span aria-hidden="true" /></div>
     <header className="floating-panel-header">
       <h2>{title}</h2>
       {actions}
-      <button type="button" className="icon-button small" aria-label={closeLabel} title={closeLabel} onClick={onClose}><X size={18} /></button>
+      <button type="button" className="icon-button small" aria-label={close} title={close} onClick={onClose}><X size={18} /></button>
     </header>
     {children}
   </aside>;

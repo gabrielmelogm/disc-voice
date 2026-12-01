@@ -21,8 +21,10 @@ function mockApi() {
 }
 
 describe("desktop Google Sign-In", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.resetModules();
+    // The fresh modules read the system language (English in jsdom); the texts checked are Portuguese.
+    (await import("@/i18n")).resetLanguageForTests("pt-BR");
     (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
     plugin.onUrl.mockImplementation(async (listener: (url: string) => void) => {
       plugin.listener = listener;

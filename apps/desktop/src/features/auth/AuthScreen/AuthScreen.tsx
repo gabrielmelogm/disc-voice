@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { LoaderCircle, MicOff } from "lucide-react";
 import type { AuthSession } from "@noxxie/shared";
+import { useT } from "@/i18n";
 import { api, message } from "@/lib/api";
+import { auth } from "@/locales/auth";
+import { common } from "@/locales/common";
 import { signInWithDiscord } from "@/lib/discordLogin";
 import { signInWithGoogle } from "@/lib/google";
 import { Avatar, BrandMark, DiscordMark, GoogleMark } from "@/shared/ui";
@@ -14,6 +17,8 @@ export function AuthScreen({ onAuthenticated, hasInvite, notice }: {
   hasInvite: boolean;
   notice: string;
 }) {
+  const t = useT(auth);
+  const tc = useT(common);
   const [busy, setBusy] = useState<Provider | null>(null);
   const [error, setError] = useState("");
   // Offered unless the server says the integration is not configured.
@@ -52,28 +57,26 @@ export function AuthScreen({ onAuthenticated, hasInvite, notice }: {
     setBusy(null);
   }
 
-  const waiting = <><LoaderCircle size={17} className="spin" />Continue no navegador…</>;
+  const waiting = <><LoaderCircle size={17} className="spin" />{t("continueInBrowser")}</>;
 
   return <main className={styles.authPage}>
     <section className={styles.authPanel}>
       <BrandMark />
       <div className={styles.authForm}>
-        <h1>Boas-vindas ao noxxie</h1>
-        <p className="lede">{discord
-          ? "Entre com o Discord para trazer sua foto, sua atividade e seus servidores, ou use sua conta Google."
-          : "Entre com sua conta Google para voltar às suas comunidades, chamadas e conversas."}</p>
-        {hasInvite && <div className="notice">Você tem um convite. Entre para continuar.</div>}
+        <h1>{t("welcome")}</h1>
+        <p className="lede">{discord ? t("introDiscord") : t("introGoogle")}</p>
+        {hasInvite && <div className="notice">{t("hasInvite")}</div>}
         {notice && <p className="notice" role="status">{notice}</p>}
 
         {discord && <button type="button" className="button primary full large discord-button" disabled={!!busy} onClick={() => void signIn("discord")}>
-          {busy === "discord" ? waiting : <><DiscordMark />Continuar com Discord</>}
+          {busy === "discord" ? waiting : <><DiscordMark />{t("continueWithDiscord")}</>}
         </button>}
         <button type="button" className={`button ${discord ? "secondary" : "primary"} full large ${styles.googleButton}`} disabled={!!busy} onClick={() => void signIn("google")}>
-          {busy === "google" ? waiting : <><GoogleMark />Continuar com Google</>}
+          {busy === "google" ? waiting : <><GoogleMark />{t("continueWithGoogle")}</>}
         </button>
-        {busy && <button type="button" className="link-button" onClick={cancel}>Cancelar</button>}
+        {busy && <button type="button" className="link-button" onClick={cancel}>{tc("cancel")}</button>}
         {error && <p className="inline-error" role="alert">{error}</p>}
-        <p className={styles.authSwitch}>Primeira vez por aqui? Sua conta é criada no primeiro acesso.</p>
+        <p className={styles.authSwitch}>{t("firstTime")}</p>
       </div>
     </section>
 
@@ -85,10 +88,10 @@ export function AuthScreen({ onAuthenticated, hasInvite, notice }: {
         </div>
         <div className={styles.showcaseMessage}>
           <Avatar name="Carla Mendes" />
-          <div><p><strong>Carla Mendes</strong><time>Hoje às 10:04</time></p><p>Bora começar a call em 5 min?</p></div>
+          <div><p><strong>Carla Mendes</strong><time>{t("showcaseTime")}</time></p><p>{t("showcaseMessage")}</p></div>
         </div>
-        <h2>Voz, vídeo e chat no mesmo lugar</h2>
-        <p>Crie canais para o seu time ou comunidade e entre numa chamada com um clique.</p>
+        <h2>{t("showcaseTitle")}</h2>
+        <p>{t("showcaseText")}</p>
       </div>
     </section>
   </main>;

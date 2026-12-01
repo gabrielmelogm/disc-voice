@@ -1,6 +1,7 @@
 import type { AuthSession, GoogleLogin } from "@noxxie/shared";
 import { api } from "./api";
 import { challenge, native, random, signInThroughBrowser } from "./loopback";
+import { auth } from "@/locales/auth";
 
 // Google Sign-In with an authorization code and PKCE. The app only gets the
 // code; the API exchanges it with Google using the client secret.
@@ -28,7 +29,7 @@ async function authUrl(clientId: string, redirectUri: string, state: string, ver
 }
 
 function notConfigured(): never {
-  throw new Error("O login com Google não está configurado neste servidor.");
+  throw new Error(auth.t("googleNotConfigured"));
 }
 
 /** Checks Google's redirect and exchanges the code through the API. */
@@ -36,10 +37,10 @@ function finish(url: URL, state: string, codeVerifier: string, redirectUri: stri
   const params = url.searchParams;
   const error = params.get("error");
   if (error) {
-    throw new Error(error === "access_denied" ? "O login com Google foi cancelado." : "O Google não autorizou o login. Tente novamente.");
+    throw new Error(error === "access_denied" ? auth.t("googleCanceled") : auth.t("googleDenied"));
   }
   const code = params.get("code");
-  if (!code || params.get("state") !== state) throw new Error("Resposta de login inválida. Tente novamente.");
+  if (!code || params.get("state") !== state) throw new Error(auth.t("invalidResponse"));
   return api.googleLogin({ code, codeVerifier, redirectUri, platform });
 }
 
@@ -64,7 +65,7 @@ export async function signInWithGoogle(signal?: AbortSignal): Promise<AuthSessio
   return signInThroughBrowser({
     authorize: port => authUrl(clientId, `http://127.0.0.1:${port}`, state, verifier),
     finish: (url, port) => finish(url, state, verifier, `http://127.0.0.1:${port}`, "desktop"),
-    expired: "O login com Google expirou. Tente novamente.",
+    expired: auth.t("googleExpired"),
     signal,
   });
 }
@@ -85,7 +86,7 @@ export function completeGoogleRedirect(): Promise<AuthSession> {
     window.history.replaceState(null, "", "/");
     let flow: { state?: string; verifier?: string } | null = null;
     try { flow = saved ? JSON.parse(saved) : null; } catch { flow = null; }
-    if (!flow?.state || !flow.verifier) throw new Error("O login expirou. Tente entrar novamente.");
+    if (!flow?.state || !flow.verifier) throw new Error(auth.t("loginExpired"));
     return finish(url, flow.state, flow.verifier, `${window.location.origin}${CALLBACK_PATH}`, "web");
   })().finally(() => { completing = null; });
   return completing;

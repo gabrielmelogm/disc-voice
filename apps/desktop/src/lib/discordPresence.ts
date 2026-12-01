@@ -1,5 +1,7 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { useLocale } from "@/i18n";
+import { native } from "@/locales/native";
 import { api } from "./api";
 
 /**
@@ -40,7 +42,8 @@ function loadClientId() {
 
 function push() {
   if (!isTauri()) return;
-  const presence = showCall ? call : null;
+  // The first line on Discord goes in the app language; a new language sends it again.
+  const presence = showCall && call ? { ...call, details: native.t("discordInVoice") } : null;
   const key = JSON.stringify(presence);
   if (key === sent) return;
   // Nothing was ever shown: no need to clear or to ask the API.
@@ -86,9 +89,10 @@ export function useDiscordCallPresence(current: { channelId: string; channel: st
   const startedAt = joined.current?.at ?? null;
   const channel = current?.channel ?? null;
   const server = current?.server ?? "";
+  const locale = useLocale();
   useEffect(() => {
     syncDiscordPresence(channel === null ? null : { channel, server, startedAt });
-  }, [channel, server, startedAt]);
+  }, [channel, server, startedAt, locale]);
   useEffect(() => () => syncDiscordPresence(null), []);
 }
 

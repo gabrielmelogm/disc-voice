@@ -2,12 +2,15 @@ import { useState } from "react";
 import type { Channel, User } from "@noxxie/shared";
 import { CornerDownRight, Pin, PinOff, RefreshCw } from "lucide-react";
 import type { PinsState } from "@/hooks/usePins";
+import { formatDateTime, useT } from "@/i18n";
 import { api, message } from "@/lib/api";
 import { messageTime } from "@/lib/display";
 import { nameColor } from "@/lib/roles";
 import { Attachments, MediaViewer, MessageText, type Media } from "@/features/chat/MessageContent";
 import { useCan, useServerRoles } from "@/features/servers/ServerRoles";
 import { Avatar } from "@/shared/ui";
+import { chat } from "@/locales/chat";
+import { common } from "@/locales/common";
 import styles from "./PinnedMessages.module.css";
 
 /**
@@ -17,6 +20,7 @@ import styles from "./PinnedMessages.module.css";
 export function PinnedMessages({ channel, pins, self, onJump }: {
   channel: Channel; pins: PinsState; self?: User; onJump: (messageId: string) => void;
 }) {
+  const t = useT(chat);
   const { badges } = useServerRoles();
   const mayPin = useCan("pinMessages");
   const mayManage = useCan("manageMessages");
@@ -33,15 +37,15 @@ export function PinnedMessages({ channel, pins, self, onJump }: {
     finally { setBusy(null); }
   }
 
-  return <section className={styles.pinned} aria-label={`Mensagens fixadas em ${channel.name}`}>
-    {notice && <div className="chat-error" role="alert">{notice} <button className="link-button" onClick={() => setNotice("")}>Fechar</button></div>}
-    {pins.error && <div className="chat-error" role="alert">{pins.error} <button className="link-button" onClick={pins.retry}>Tentar novamente</button></div>}
+  return <section className={styles.pinned} aria-label={t("pinnedIn", { name: channel.name })}>
+    {notice && <div className="chat-error" role="alert">{notice} <button className="link-button" onClick={() => setNotice("")}>{common.t("close")}</button></div>}
+    {pins.error && <div className="chat-error" role="alert">{pins.error} <button className="link-button" onClick={pins.retry}>{common.t("retry")}</button></div>}
     <div className={styles.list}>
-      {pins.loading && !pins.pins.length ? <p className={styles.status} role="status"><RefreshCw size={16} className="spin" />Carregando mensagens fixadas…</p>
+      {pins.loading && !pins.pins.length ? <p className={styles.status} role="status"><RefreshCw size={16} className="spin" />{t("pinnedLoading")}</p>
         : !pins.pins.length && !pins.error ? <div className={styles.empty}>
           <span className={styles.emptyIcon}><Pin size={26} /></span>
-          <h2>Nenhuma mensagem fixada</h2>
-          <p>Clique com o botão direito em uma mensagem e escolha “Fixar mensagem” para guardá-la aqui.</p>
+          <h2>{t("pinnedNone")}</h2>
+          <p>{t("pinnedHint")}</p>
         </div>
         : <ul className={styles.items}>
           {pins.pins.map(item => <li key={item.id} className={styles.item}>
@@ -49,16 +53,16 @@ export function PinnedMessages({ channel, pins, self, onJump }: {
             <div className={styles.body}>
               <div className={styles.meta}>
                 <strong style={{ color: nameColor(badges[item.author.id]) }}>{item.author.name}</strong>
-                <time dateTime={item.createdAt} title={new Date(item.createdAt).toLocaleString("pt-BR")}>{messageTime(item.createdAt)}</time>
+                <time dateTime={item.createdAt} title={formatDateTime(item.createdAt)}>{messageTime(item.createdAt)}</time>
               </div>
               {item.content ? <MessageText text={item.content} mentions={item.mentions} selfId={self?.id} />
-                : !item.attachments?.length && <p className="muted"><em>Mensagem sem texto</em></p>}
+                : !item.attachments?.length && <p className="muted"><em>{t("noText")}</em></p>}
               {!!item.attachments?.length && <Attachments files={item.attachments} onView={setViewing} />}
             </div>
             <div className={styles.actions}>
-              <button type="button" className="icon-button small" aria-label={`Ir para a mensagem de ${item.author.name}`} title="Ir para a mensagem"
+              <button type="button" className="icon-button small" aria-label={t("jumpToMessageOf", { name: item.author.name })} title={t("jumpToMessage")}
                 onClick={() => onJump(item.id)}><CornerDownRight size={16} /></button>
-              {canPin && <button type="button" className="icon-button small" aria-label={`Desafixar mensagem de ${item.author.name}`} title="Desafixar"
+              {canPin && <button type="button" className="icon-button small" aria-label={t("unpinMessageOf", { name: item.author.name })} title={t("unpin")}
                 disabled={busy === item.id} onClick={() => void unpin(item.id)}><PinOff size={16} /></button>}
             </div>
           </li>)}

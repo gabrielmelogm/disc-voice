@@ -5,7 +5,8 @@
 //! window back; AppIndicator (Linux) has no click events and opens the menu on any click,
 //! and shows no tooltip. The icon gets a green dot while the user is in a call. The page
 //! tells this module what to show (`set_tray_status`) and acts on the `tray-*` events it
-//! emits.
+//! emits. The page also sends the menu's texts in the app language (`set_tray_labels`); until
+//! then they are in Portuguese.
 //!
 //! On Linux the icon needs the AppIndicator library and a panel that shows tray icons
 //! (GNOME only does with the AppIndicator extension). Without them closing the window
@@ -24,6 +25,7 @@ const ICON: &[u8] = include_bytes!("../icons/32x32.png");
 const APP_NAME: &str = "noxxie";
 const MAX_RECENT: usize = 5;
 const MAX_NAME_CHARS: usize = 32;
+const MAX_LABEL_CHARS: usize = 64;
 
 const OPEN: &str = "open";
 const MUTE: &str = "mute";
@@ -46,6 +48,9 @@ struct TrayMenu<R: Runtime> {
 struct Shown {
     in_call: bool,
     entries: Vec<Entry>,
+    /// What the page last sent, to draw the menu again in a new language.
+    status: TrayStatus,
+    labels: TrayLabels,
 }
 
 #[cfg(windows)]
@@ -147,6 +152,60 @@ pub struct TrayStatus {
     recent: Vec<RecentServer>,
 }
 
+/// The menu's texts in the app language.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TrayLabels {
+    open: String,
+    recent_servers: String,
+    mute: String,
+    unmute: String,
+    quit: String,
+    /// The tooltip during a call: "noxxie — {in_call}: {channel}".
+    in_call: String,
+}
+
+impl Default for TrayLabels {
+    fn default() -> Self {
+        Self {
+            open: format!("Abrir {APP_NAME}"),
+            recent_servers: "Servidores recentes".into(),
+            mute: "Silenciar microfone".into(),
+            unmute: "Ativar microfone".into(),
+            quit: format!("Sair do {APP_NAME}"),
+            in_call: "Em chamada".into(),
+        }
+    }
+}
+
+impl TrayLabels {
+    /// Short, single-line texts; anything empty keeps the Portuguese default.
+    fn cleaned(self) -> Self {
+        let fallback = Self::default();
+        let clean = |text: String, default: String| {
+            let text: String = text
+                .chars()
+                .filter(|c| !c.is_control())
+                .take(MAX_LABEL_CHARS)
+                .collect();
+            let text = text.trim();
+            if text.is_empty() {
+                default
+            } else {
+                text.to_owned()
+            }
+        };
+        Self {
+            open: clean(self.open, fallback.open),
+            recent_servers: clean(self.recent_servers, fallback.recent_servers),
+            mute: clean(self.mute, fallback.mute),
+            unmute: clean(self.unmute, fallback.unmute),
+            quit: clean(self.quit, fallback.quit),
+            in_call: clean(self.in_call, fallback.in_call),
+        }
+    }
+}
+
 #[derive(Debug, PartialEq)]
 enum Entry {
     Item {
@@ -181,8 +240,8 @@ fn label(name: &str) -> String {
 }
 
 /// What the right-click menu shows, top to bottom.
-fn menu_entries(status: &TrayStatus) -> Vec<Entry> {
-    let mut entries = vec![item(OPEN, format!("Abrir {APP_NAME}"), true)];
+fn menu_entries(status: &TrayStatus, labels: &TrayLabels) -> Vec<Entry> {
+    let mut entries = vec![item(OPEN, labels.open.replace('&', "&&"), true)];
     let recent: Vec<_> = status
         .recent
         .iter()
@@ -191,7 +250,11 @@ fn menu_entries(status: &TrayStatus) -> Vec<Entry> {
         .collect();
     if !recent.is_empty() {
         entries.push(Entry::Separator);
-        entries.push(item(RECENT_TITLE, "Servidores recentes", false));
+        entries.push(item(
+            RECENT_TITLE,
+            labels.recent_servers.replace('&', "&&"),
+            false,
+        ));
         for server in recent {
             entries.push(item(
                 &format!("{SERVER_PREFIX}{}", server.id),
@@ -202,19 +265,19 @@ fn menu_entries(status: &TrayStatus) -> Vec<Entry> {
     }
     entries.push(Entry::Separator);
     let mute = if status.muted {
-        "Ativar microfone"
+        &labels.unmute
     } else {
-        "Silenciar microfone"
+        &labels.mute
     };
-    entries.push(item(MUTE, mute, status.call.is_some()));
+    entries.push(item(MUTE, mute.replace('&', "&&"), status.call.is_some()));
     entries.push(Entry::Separator);
-    entries.push(item(QUIT, format!("Sair do {APP_NAME}"), true));
+    entries.push(item(QUIT, labels.quit.replace('&', "&&"), true));
     entries
 }
 
-fn tooltip(status: &TrayStatus) -> String {
+fn tooltip(status: &TrayStatus, labels: &TrayLabels) -> String {
     match &status.call {
-        Some(channel) => format!("{APP_NAME} — Em chamada: {}", short(channel)),
+        Some(channel) => format!("{APP_NAME} — {}: {}", labels.in_call, short(channel)),
         None => APP_NAME.into(),
     }
 }
@@ -314,7 +377,8 @@ fn on_icon<R: Runtime>(tray: &TrayIcon<R>, event: TrayIconEvent) {
 fn build<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<()> {
     let handle = app.handle();
     let status = TrayStatus::default();
-    let entries = menu_entries(&status);
+    let labels = TrayLabels::default();
+    let entries = menu_entries(&status, &labels);
     let menu = Menu::new(handle)?;
     fill(handle, &menu, &entries)?;
     let mut builder = TrayIconBuilder::with_id(TRAY_ID);
@@ -323,7 +387,7 @@ fn build<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<()> {
     }
     builder
         .icon(icon(false)?)
-        .tooltip(tooltip(&status))
+        .tooltip(tooltip(&status, &labels))
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(on_menu)
@@ -334,6 +398,8 @@ fn build<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<()> {
         shown: Mutex::new(Shown {
             in_call: false,
             entries,
+            status,
+            labels,
         }),
     });
     Ok(())
@@ -367,28 +433,45 @@ pub fn set_close_to_tray(app: AppHandle<impl Runtime>, enabled: bool) {
     }
 }
 
-#[tauri::command]
-pub fn set_tray_status<R: Runtime>(app: AppHandle<R>, status: TrayStatus) -> Result<(), String> {
+/// Changes what the tray shows: `change` updates the status or the texts, then the icon,
+/// tooltip and menu are drawn again where they differ.
+fn update<R: Runtime>(app: &AppHandle<R>, change: impl FnOnce(&mut Shown)) -> Result<(), String> {
     let (Some(tray), Some(menu)) = (app.tray_by_id(TRAY_ID), app.try_state::<TrayMenu<R>>()) else {
-        return Err("Ícone da bandeja indisponível".into());
+        return Err("tray_unavailable".into());
     };
     let mut shown = menu.shown.lock().unwrap_or_else(PoisonError::into_inner);
+    change(&mut shown);
     (|| -> tauri::Result<()> {
-        let in_call = status.call.is_some();
+        let in_call = shown.status.call.is_some();
         // On Linux every new icon is written to a file: only change it when it differs.
         if shown.in_call != in_call {
             tray.set_icon(Some(icon(in_call)?))?;
             shown.in_call = in_call;
         }
-        tray.set_tooltip(Some(tooltip(&status)))?;
-        let entries = menu_entries(&status);
+        tray.set_tooltip(Some(tooltip(&shown.status, &shown.labels)))?;
+        let entries = menu_entries(&shown.status, &shown.labels);
         if shown.entries != entries {
-            fill(&app, &menu.menu, &entries)?;
+            fill(app, &menu.menu, &entries)?;
             shown.entries = entries;
         }
         Ok(())
     })()
-    .map_err(|error| error.to_string())
+    .map_err(|error| {
+        eprintln!("Não foi possível atualizar a bandeja: {error}");
+        "tray_failed".to_string()
+    })
+}
+
+#[tauri::command]
+pub fn set_tray_status<R: Runtime>(app: AppHandle<R>, status: TrayStatus) -> Result<(), String> {
+    update(&app, |shown| shown.status = status)
+}
+
+/// The menu's texts in the app language, sent on start and when the language changes.
+#[tauri::command]
+pub fn set_tray_labels<R: Runtime>(app: AppHandle<R>, labels: TrayLabels) -> Result<(), String> {
+    let labels = labels.cleaned();
+    update(&app, |shown| shown.labels = labels)
 }
 
 #[cfg(test)]
@@ -411,7 +494,7 @@ mod tests {
 
     #[test]
     fn mute_only_works_in_a_call() {
-        let idle = menu_entries(&TrayStatus::default());
+        let idle = menu_entries(&TrayStatus::default(), &TrayLabels::default());
         assert_eq!(find(&idle, MUTE), Some(("Silenciar microfone", false)));
         let muted = TrayStatus {
             call: Some("Geral".into()),
@@ -419,7 +502,7 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(
-            find(&menu_entries(&muted), MUTE),
+            find(&menu_entries(&muted, &TrayLabels::default()), MUTE),
             Some(("Ativar microfone", true))
         );
     }
@@ -429,10 +512,13 @@ mod tests {
         let recent = (0..8)
             .map(|i| server(&i.to_string(), &format!("S{i}")))
             .collect();
-        let entries = menu_entries(&TrayStatus {
-            recent,
-            ..Default::default()
-        });
+        let entries = menu_entries(
+            &TrayStatus {
+                recent,
+                ..Default::default()
+            },
+            &TrayLabels::default(),
+        );
         let servers = entries
             .iter()
             .filter(
@@ -450,8 +536,51 @@ mod tests {
 
     #[test]
     fn no_recent_section_without_servers() {
-        let entries = menu_entries(&TrayStatus::default());
+        let entries = menu_entries(&TrayStatus::default(), &TrayLabels::default());
         assert_eq!(find(&entries, RECENT_TITLE), None);
+    }
+
+    #[test]
+    fn shows_the_labels_sent_by_the_page() {
+        let labels: TrayLabels = serde_json::from_value(serde_json::json!({
+            "open": "Open noxxie",
+            "recentServers": "Recent servers",
+            "mute": "Mute microphone",
+            "unmute": "Unmute microphone",
+            "quit": "Quit noxxie",
+            "inCall": "In a call",
+        }))
+        .unwrap();
+        let labels = labels.cleaned();
+        let status = TrayStatus {
+            call: Some("General".into()),
+            recent: vec![server("1", "S1")],
+            ..Default::default()
+        };
+        let entries = menu_entries(&status, &labels);
+        assert_eq!(find(&entries, OPEN), Some(("Open noxxie", true)));
+        assert_eq!(
+            find(&entries, RECENT_TITLE),
+            Some(("Recent servers", false))
+        );
+        assert_eq!(find(&entries, MUTE), Some(("Mute microphone", true)));
+        assert_eq!(find(&entries, QUIT), Some(("Quit noxxie", true)));
+        assert_eq!(tooltip(&status, &labels), "noxxie — In a call: General");
+        assert_eq!(
+            tooltip(&status, &TrayLabels::default()),
+            "noxxie — Em chamada: General"
+        );
+    }
+
+    #[test]
+    fn missing_or_blank_labels_keep_the_portuguese_ones() {
+        let labels: TrayLabels =
+            serde_json::from_value(serde_json::json!({ "open": "  ", "quit": "x".repeat(100) }))
+                .unwrap();
+        let labels = labels.cleaned();
+        assert_eq!(labels.open, "Abrir noxxie");
+        assert_eq!(labels.mute, "Silenciar microfone");
+        assert_eq!(labels.quit.chars().count(), MAX_LABEL_CHARS);
     }
 
     #[test]
