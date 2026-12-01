@@ -100,8 +100,9 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
   const [discordOpen, setDiscordOpen] = useState(false);
   const { voice, state: voiceState } = useVoice(realtime.client);
   const pip = usePictureInPicture(voiceState);
-  // Pointers and drawings on the monitor we share, wherever we are in the app.
-  useDesktopOverlay(voice.annotations, voiceState.peerId, voiceState.screenInfo, voiceState.screen === "live" && !!voiceState.channel, voiceState.participants);
+  // Pointers and drawings on the monitor we share, wherever we are in the app, unless turned off when sharing.
+  useDesktopOverlay(voice.annotations, voiceState.peerId, voiceState.screenInfo,
+    voiceState.screen === "live" && !!voiceState.channel && voiceState.screenOverlay, voiceState.participants);
   const [participants, setParticipants] = useState<Record<string, VoiceParticipant[]>>({});
   // Latest profile of each user seen in a profile update, for the profile cards.
   const [profiles, setProfiles] = useState<Record<string, User>>({});

@@ -26,6 +26,7 @@ export const DRAW_EVERY_MS = 70;
 export const POINTER_TTL_MS = 6_000;
 
 export const DEFAULT_POLICY: DrawPolicy = { mode: "everyone", allowed: [] };
+const isDefaultPolicy = (policy: DrawPolicy) => policy.mode === DEFAULT_POLICY.mode && !policy.allowed.length;
 
 /** Hex of each color of the palette, the same for everyone. */
 export const DRAW_COLORS: Record<DrawColor, string> = {
@@ -93,6 +94,9 @@ export class ScreenAnnotations {
   private pointing: { screen: string; pending: ScreenPoint | null; sent: number; timer?: ReturnType<typeof setTimeout> } | null = null;
   /** The stroke we are drawing, with the points not sent yet. */
   private drawing: { screen: string; stroke: ScreenStroke; pending: ScreenPoint[]; timer?: ReturnType<typeof setTimeout> } | null = null;
+
+  /** Who we chose to draw on our screen, while we share it; sent again if the call reconnects. */
+  private ownPolicy: DrawPolicy = DEFAULT_POLICY;
 
   constructor(private realtime: Pick<Realtime, "send">, private call: () => CallView, private self: () => string | undefined) {}
 
@@ -337,7 +341,26 @@ export class ScreenAnnotations {
 
   /** Who may draw on the screen we share. */
   setPolicy(mode: DrawMode, allowed: string[]) {
+    this.ownPolicy = { mode, allowed };
     this.send({ type: "screen.policy", mode, allowed });
+  }
+
+  /**
+   * We start sharing with the dialog's choice; it goes with our controls
+   * (`restorePolicy`), as the server starts every sharing with anyone allowed.
+   */
+  startSharing(policy: DrawPolicy) {
+    this.ownPolicy = policy;
+  }
+
+  /**
+   * Right after our controls reach the server while we share: the sharing
+   * just started, or a reconnect started it over with anyone allowed, so our
+   * choice goes again (the server ignores it when nothing changed).
+   */
+  restorePolicy() {
+    const { mode, allowed } = this.ownPolicy;
+    if (!isDefaultPolicy(this.ownPolicy)) this.send({ type: "screen.policy", mode, allowed });
   }
 
   /** Lets `userId` draw on our screen (switching to "chosen" people). */

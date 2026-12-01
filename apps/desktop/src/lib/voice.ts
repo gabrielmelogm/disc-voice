@@ -1,6 +1,6 @@
-import type { Channel, RealtimeEvent, ScreenInfo, ScreenRequest, SignalPayload, VoiceParticipant } from "@noxxie/shared";
+import type { Channel, DrawMode, DrawPolicy, RealtimeEvent, ScreenInfo, ScreenRequest, SignalPayload, VoiceParticipant } from "@noxxie/shared";
 import { voice } from "@/locales/voice";
-import { ScreenAnnotations } from "./annotations";
+import { DEFAULT_POLICY, ScreenAnnotations } from "./annotations";
 import { api, message } from "./api";
 import { nativeAudio } from "./audio";
 import { cameraError, stopStream } from "./camera";
@@ -36,7 +36,13 @@ export interface ScreenOptions {
   frameRate: ScreenFrameRate;
   /** Send the computer's audio with it. */
   audio: boolean;
+  /** Who may draw on it, from the start. */
+  draw: DrawPolicy;
+  /** Show the call's pointers and drawings over the shared monitor (the Linux and Windows apps). */
+  overlay: boolean;
 }
+
+const DRAW_MODES: DrawMode[] = ["everyone", "chosen", "onlyMe"];
 
 export function screenBitrate(quality: ScreenQuality, frameRate: ScreenFrameRate) {
   return SCREEN_QUALITIES[quality].bitrate[frameRate];
@@ -138,6 +144,10 @@ export interface VoiceState {
   /** Quality and frame rate for the next share (saved). */
   screenQuality: ScreenQuality;
   screenFrameRate: ScreenFrameRate;
+  /** Who may draw on the next screen we share (the mode is saved; the people, only for the session). */
+  drawPolicy: DrawPolicy;
+  /** Show the pointers and drawings over the monitor we share (saved). */
+  screenOverlay: boolean;
   /** What our screen is being sent at, while we share it. */
   screenShare: { quality: ScreenQuality; frameRate: ScreenFrameRate } | null;
   /** The screen we share carries the computer's audio right now. */
@@ -240,6 +250,11 @@ function savedScreenFrameRate(): ScreenFrameRate {
   return preference("screenFrameRate") === "60" ? 60 : 30;
 }
 
+function savedDrawPolicy(): DrawPolicy {
+  const saved = preference("screenDrawMode") as DrawMode;
+  return DRAW_MODES.includes(saved) ? { mode: saved, allowed: [] } : DEFAULT_POLICY;
+}
+
 /** Volumes saved under `key`, each from 0 to `max`. */
 function savedVolumes(key: "screenVolumes" | "voiceVolumes", max: number): Record<string, ScreenVolume> {
   try {
@@ -339,6 +354,7 @@ export class Voice {
     shareAudio: preference("screenAudio") !== "off", screenAudio: false, screenVolumes: savedScreenVolumes(),
     voiceVolumes: savedVoiceVolumes(), serverMuted: false, notice: "", input: inputSettings(), talking: false, pttTrigger: null, pttError: "",
     screenQuality: savedScreenQuality(), screenFrameRate: savedScreenFrameRate(), screenShare: null,
+    drawPolicy: savedDrawPolicy(), screenOverlay: preference("screenOverlay") !== "off",
     cameraSupported: typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia,
     camera: "idle", cameraId: preference("camera"), cameraQuality: savedQuality(), cameras: [], localCamera: null, remoteCameras: {},
     cameraError: "", cameraPresence: "unknown", cameraLabel: preference("cameraLabel"),
@@ -639,6 +655,7 @@ export class Voice {
           screen: this.state.screen === "live", camera: this.state.camera === "live",
           screenAudio: this.state.screen === "live" && this.state.screenAudio,
         });
+        if (this.state.screen === "live") this.annotations.restorePolicy();
       } catch { /* Reconnect restores controls. */ }
     }
   }
@@ -654,10 +671,14 @@ export class Voice {
     const quality = options?.quality && options.quality in SCREEN_QUALITIES ? options.quality : this.state.screenQuality;
     const frameRate: ScreenFrameRate = options?.frameRate === 60 || options?.frameRate === 30 ? options.frameRate : this.state.screenFrameRate;
     const audio = options?.audio ?? this.state.shareAudio;
+    const draw = options?.draw && DRAW_MODES.includes(options.draw.mode) ? options.draw : this.state.drawPolicy;
+    const overlay = options?.overlay ?? this.state.screenOverlay;
     savePreference("screenQuality", quality);
     savePreference("screenFrameRate", String(frameRate));
     savePreference("screenAudio", audio ? "on" : "off");
-    this.update({ screenQuality: quality, screenFrameRate: frameRate, shareAudio: audio });
+    savePreference("screenDrawMode", draw.mode);
+    saveFlag("screenOverlay", overlay);
+    this.update({ screenQuality: quality, screenFrameRate: frameRate, shareAudio: audio, drawPolicy: draw, screenOverlay: overlay });
     const size = SCREEN_QUALITIES[quality];
     const request: ScreenRequest = { maxWidth: size.width, maxHeight: size.height, frameRate, cursor: true };
     const bitrate = screenBitrate(quality, frameRate);
@@ -688,6 +709,7 @@ export class Voice {
         this.nativeShare = true;
         await nativeCall.startScreen(info.frameRate, bitrate);
         if (!current()) { void nativeCall.stopScreen().catch(() => {}); return; }
+        this.annotations.startSharing(draw);
         this.update({ screen: "live", screenInfo: info, localScreen: { pull: nativeScreen.frame }, screenShare: { quality, frameRate } });
         this.syncControls();
         playScreenSound();
@@ -702,6 +724,7 @@ export class Voice {
       this.share = share;
       this.shareBitrate = bitrate;
       this.peers.forEach(peer => this.sendScreen(peer));
+      this.annotations.startSharing(draw);
       this.update({ screen: "live", screenInfo: info, localScreen: share.stream, screenShare: { quality, frameRate } });
       this.syncControls();
       playScreenSound();

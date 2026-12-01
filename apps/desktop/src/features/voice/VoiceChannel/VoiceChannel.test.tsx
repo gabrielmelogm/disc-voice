@@ -26,7 +26,7 @@ function state(overrides: Partial<VoiceState> = {}): VoiceState {
     status: "connected", channel, since: null, participants: [self, friend], muted: false, deafened: false, error: "", speaking: [],
     devices: [], inputId: "", outputId: "", playbackBlocked: false, deviceBusy: false, peerId: "self",
     screenSupported: true, native: false, screen: "idle", screenInfo: null, localScreen: null, remoteScreens: {}, focusedScreen: null, pausedScreens: {}, screenPausedBy: {},
-    shareAudio: true, screenAudio: false, screenVolumes: {}, voiceVolumes: {}, serverMuted: false, notice: "", input: { ...DEFAULT_INPUT }, talking: false, pttTrigger: null, pttError: "", screenQuality: "1080p", screenFrameRate: 30, screenShare: null,
+    shareAudio: true, screenAudio: false, screenVolumes: {}, voiceVolumes: {}, serverMuted: false, notice: "", input: { ...DEFAULT_INPUT }, talking: false, pttTrigger: null, pttError: "", screenQuality: "1080p", screenFrameRate: 30, screenShare: null, drawPolicy: { mode: "everyone", allowed: [] }, screenOverlay: true,
     cameraSupported: true, camera: "idle", cameraId: "", cameraQuality: "360p", cameras: [], localCamera: null, remoteCameras: {},
     cameraError: "", cameraPresence: "unknown", cameraLabel: "",
     latency: {}, serverLatency: null, ...overrides,
@@ -290,14 +290,40 @@ describe("VoiceChannel screen sharing", () => {
     expect(within(dialog).getByRole("radio", { name: /720p/ })).toBeChecked();
     expect(within(dialog).getByRole("radio", { name: /^60 fps/ })).toBeChecked();
     expect(within(dialog).getByRole("switch", { name: /Compartilhar o áudio do computador/ })).not.toBeChecked();
-    expect(within(dialog).getAllByRole("radio").map(radio => (radio as HTMLInputElement).value)).toEqual(["360p", "720p", "1080p", "30", "60"]);
+    expect(within(dialog).getAllByRole("radio").map(radio => (radio as HTMLInputElement).value)).toEqual(["360p", "720p", "1080p", "30", "60", "everyone", "chosen"]);
 
     await userEvent.click(within(dialog).getByRole("radio", { name: /1080p/ }));
     await userEvent.click(within(dialog).getByRole("radio", { name: /^30 fps/ }));
     await userEvent.click(within(dialog).getByRole("switch", { name: /Compartilhar o áudio do computador/ }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Escolher tela" }));
-    expect(controls.startScreen).toHaveBeenCalledWith({ quality: "1080p", frameRate: 30, audio: true });
+    expect(controls.startScreen).toHaveBeenCalledWith({
+      quality: "1080p", frameRate: 30, audio: true, draw: { mode: "everyone", allowed: [] }, overlay: true,
+    });
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("asks who may draw on the screen before sharing it", async () => {
+    const controls = voice();
+    const twin = { ...friend, peerId: "friend-web" };
+    render(<ScreenButton voice={controls as unknown as Voice} state={state({ participants: [self, friend, twin, { ...caio, screen: false }] })} />);
+    await userEvent.click(screen.getByRole("button", { name: "Compartilhar tela" }));
+    const dialog = screen.getByRole("dialog", { name: "Compartilhar tela" });
+    expect(within(dialog).getByRole("radio", { name: /Todos/ })).toBeChecked();
+
+    // Picking people starts from everyone here, once per account and without us.
+    await userEvent.click(within(dialog).getByRole("radio", { name: /Escolher/ }));
+    expect(within(dialog).getAllByRole("switch", { name: /^Permitir que .* desenhe$/ }).map(s => s.getAttribute("aria-label")))
+      .toEqual(["Permitir que Bia desenhe", "Permitir que Caio Lima desenhe"]);
+    await userEvent.click(within(dialog).getByRole("switch", { name: "Permitir que Caio Lima desenhe" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Escolher tela" }));
+    expect(controls.startScreen).toHaveBeenLastCalledWith(expect.objectContaining({ draw: { mode: "chosen", allowed: ["user-2"] } }));
+
+    // Turning the drawing off for others: only us.
+    await userEvent.click(screen.getByRole("button", { name: "Compartilhar tela" }));
+    await userEvent.click(screen.getByRole("switch", { name: /Permitir que outras pessoas desenhem/ }));
+    expect(screen.queryByRole("radio", { name: /Escolher/ })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Escolher tela" }));
+    expect(controls.startScreen).toHaveBeenLastCalledWith(expect.objectContaining({ draw: { mode: "onlyMe", allowed: [] } }));
   });
 
   it("cancelling the share dialog shares nothing", async () => {
