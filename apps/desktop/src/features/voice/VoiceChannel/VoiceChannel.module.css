@@ -16,6 +16,9 @@
 .call-grid:global(.count-1) { grid-template-columns: minmax(0, 720px); justify-content: center; }
 .call-tile { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; border: 2px solid transparent; border-radius: var(--radius-lg); background: var(--video-surface); transition: border-color .15s; }
 .call-tile:global(.is-speaking) { border-color: var(--speaking); }
+/* Speaking while we silenced them for us: the ring blinks red (steady with reduced motion). */
+.call-tile:global(.is-speaking.is-muted-speaking) { border-color: var(--danger); animation: muted-speaking 1s step-end infinite; }
+@keyframes muted-speaking { 50% { border-color: transparent; } }
 .call-tile.has-video { overflow: hidden; }
 .tile-video { position: absolute; inset: 0; background: #000; }
 .tile-video video, .tile-video canvas { display: block; width: 100%; height: 100%; object-fit: cover; }

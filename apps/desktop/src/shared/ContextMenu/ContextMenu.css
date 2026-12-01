@@ -7,6 +7,11 @@
 .context-menu [role="menuitem"].danger { color: var(--danger-text); }
 .context-menu [role="menuitem"].danger svg { color: currentColor; }
 .context-menu [role="menuitem"].danger:focus { background: var(--danger-soft); }
+.context-menu-slider { display: flex; flex-direction: column; gap: 6px; padding: 6px 10px 8px; color: var(--ink); font-size: 14px; font-weight: 600; }
+.context-menu-slider > span { display: flex; justify-content: space-between; gap: 12px; }
+.context-menu-slider output { color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+.context-menu-slider input { width: 100%; accent-color: var(--brand, currentColor); }
+.context-menu-slider input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .context-menu-separator { height: 1px; margin: 4px 6px; background: var(--line); }
 .context-menu-header { display: flex; align-items: center; gap: 10px; padding: 6px 8px 4px; --avatar-cutout: var(--surface-raised); }
 .context-menu-header > span:last-child { display: flex; flex: 1; flex-direction: column; min-width: 0; }

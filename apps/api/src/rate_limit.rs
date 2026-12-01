@@ -89,6 +89,10 @@ pub fn rule(method: &Method, path: &str) -> Option<Rule> {
             "PUT" | "DELETE",
             "/servers/{id}/members/{user}/roles/{role}" | "/servers/{id}/bans/{user}",
         ) => per(30, 60),
+        // Voice moderation reaches everyone in the room.
+        ("PUT" | "DELETE", "/channels/{id}/voice/{user}/mute") => per(30, 60),
+        ("POST", "/channels/{id}/voice/{user}/move")
+        | ("DELETE", "/channels/{id}/voice/{user}") => per(20, 60),
         ("DELETE", "/channels/{id}/messages/{message}") => per(30, 60),
         ("PUT" | "DELETE", "/channels/{id}/messages/{message}/pin") => per(20, 10),
         ("POST", "/channels/{id}/read") => per(120, 60),
@@ -340,6 +344,10 @@ mod tests {
             (Method::DELETE, "/api/channels/{id}/messages/{message}"),
             (Method::PUT, "/api/channels/{id}/messages/{message}/pin"),
             (Method::POST, "/api/channels/{id}/read"),
+            (Method::PUT, "/api/channels/{id}/voice/{user}/mute"),
+            (Method::DELETE, "/api/channels/{id}/voice/{user}/mute"),
+            (Method::POST, "/api/channels/{id}/voice/{user}/move"),
+            (Method::DELETE, "/api/channels/{id}/voice/{user}"),
             (Method::POST, "/api/releases/notify"),
             (Method::GET, "/api/realtime"),
         ] {

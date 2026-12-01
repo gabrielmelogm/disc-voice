@@ -283,6 +283,7 @@ pub fn run() {
             call::native::call_screen_audio_start,
             call::native::call_screen_audio_stop,
             call::native::call_screen_volume,
+            call::native::call_voice_volume,
             call::native::call_camera_start,
             call::native::call_camera_stop,
             call::native::call_video_frame,

@@ -40,6 +40,15 @@ export function canBanUser({ serverId, self, access }: ServerRoles, userId: stri
   return !!serverId && !!other && can(self, "banMembers") && outranks(self, other);
 }
 
+/**
+ * Whether the user may silence (`muteMembers`) or move and disconnect
+ * (`moveMembers`) this person in the voice rooms of `roles`'s server.
+ */
+export function canModerateVoice({ serverId, self, access }: ServerRoles, userId: string, permission: "muteMembers" | "moveMembers") {
+  const other = access[userId];
+  return !!serverId && !!other && can(self, permission) && outranks(self, other);
+}
+
 /** Whether the user may ban this person from the open server. */
 export function useCanBan(userId: string) {
   return canBanUser(useServerRoles(), userId);

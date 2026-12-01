@@ -39,6 +39,11 @@
 .avatar-stack .avatar { margin-left: -6px; box-shadow: 0 0 0 2px var(--surface-raised); }
 .avatar-stack .avatar:first-child { margin-left: 0; }
 .avatar-stack .avatar.is-speaking { box-shadow: 0 0 0 2px var(--surface-raised), 0 0 0 3px var(--speaking); z-index: 1; }
+/* Speaking while we silenced them for us: the ring blinks red (steady with reduced motion). */
+.avatar.is-speaking.is-muted-speaking { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--danger); animation: muted-speaking-ring 1s step-end infinite; }
+.avatar-stack .avatar.is-speaking.is-muted-speaking { box-shadow: 0 0 0 2px var(--surface-raised), 0 0 0 3px var(--danger); animation-name: muted-speaking-stack; }
+@keyframes muted-speaking-ring { 50% { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px transparent; } }
+@keyframes muted-speaking-stack { 50% { box-shadow: 0 0 0 2px var(--surface-raised), 0 0 0 3px transparent; } }
 
 .brand-lockup { display: inline-flex; align-items: center; gap: 12px; font-size: 26px; font-weight: 700; letter-spacing: -.03em; }
 .noxxie-mark { flex: none; }

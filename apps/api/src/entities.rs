@@ -78,6 +78,8 @@ pub mod member {
         #[sea_orm(primary_key, auto_increment = false)]
         pub user_id: Uuid,
         pub joined_at: DateTimeUtc,
+        /// Silenced in the server's voice rooms by the moderation.
+        pub voice_muted: bool,
     }
     #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
     pub enum Relation {}

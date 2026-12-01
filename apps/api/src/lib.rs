@@ -21,6 +21,7 @@ mod search;
 mod servers;
 pub mod storage;
 pub mod turn;
+mod voice;
 
 use axum::{
     extract::{DefaultBodyLimit, Path, Request, State},
@@ -213,6 +214,15 @@ pub fn router(state: AppState, origins: Vec<HeaderValue>) -> Router {
             axum::routing::put(messages::pin).delete(messages::pin),
         )
         .route("/channels/{id}/pins", get(messages::pins))
+        .route(
+            "/channels/{id}/voice/{user}",
+            axum::routing::delete(voice::disconnect),
+        )
+        .route(
+            "/channels/{id}/voice/{user}/mute",
+            axum::routing::put(voice::mute).delete(voice::mute),
+        )
+        .route("/channels/{id}/voice/{user}/move", post(voice::move_member))
         .route("/channels/{id}/read", post(reads::mark))
         .route("/reads", get(reads::list))
         .route("/dms", get(dms::list).post(dms::open))
@@ -842,6 +852,7 @@ async fn insert_server(
         server_id: Set(server.id),
         user_id: Set(owner),
         joined_at: Set(Utc::now()),
+        voice_muted: Set(false),
     }
     .insert(&tx)
     .await?;
@@ -866,6 +877,7 @@ async fn join_invite(
         server_id: Set(server.id),
         user_id: Set(user.id),
         joined_at: Set(Utc::now()),
+        voice_muted: Set(false),
     };
     let tx = state.db.begin().await?;
     let inserted = member::Entity::insert(member)
