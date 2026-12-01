@@ -247,6 +247,8 @@ pub fn run() {
             crate::webview2::disable_browser_shortcuts(app);
             #[cfg(target_os = "linux")]
             crate::linux::enable_media(app)?;
+            #[cfg(target_os = "linux")]
+            crate::linux::limit_memory(app)?;
             Ok(())
         })
         .on_window_event(|window, event| {

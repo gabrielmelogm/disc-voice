@@ -132,7 +132,7 @@ export interface Share {
   mine: boolean;
   /** The picture; absent while it starts arriving. */
   feed?: ScreenFeed;
-  /** We stopped receiving it. */
+  /** We stopped receiving it; for ours, we do not show it (it starts so). */
   paused: boolean;
 }
 
@@ -143,7 +143,7 @@ export function callShares(state: VoiceState, participants: VoiceParticipant[]):
   }));
   if (!state.localScreen) return remote;
   const self = participants.find(p => p.peerId === state.peerId);
-  return [...remote, { peerId: state.peerId, participant: self, mine: true, feed: state.localScreen, paused: false }];
+  return [...remote, { peerId: state.peerId, participant: self, mine: true, feed: state.localScreen, paused: !state.watchingOwnScreen }];
 }
 
 /**
@@ -157,9 +157,12 @@ export function mainShare(shares: Share[], chosen: string | null): Share | undef
 const shareTitle = (share: Share) => share.mine ? messages.t("yourScreen") : messages.t("screenOf", { name: share.participant?.user.name ?? messages.t("someone") });
 const firstName = (share: Share) => share.participant?.user.name.split(" ")[0] ?? messages.t("someone");
 
-function ShareFrames({ feed, label, paused }: { feed: ScreenFeed; label: string; paused?: boolean }) {
+/** Frames a second drawn in a screen's thumbnail: enough to follow it, at a fraction of the work. */
+const THUMB_FPS = 10;
+
+function ShareFrames({ feed, label, paused, thumb = false }: { feed: ScreenFeed; label: string; paused?: boolean; thumb?: boolean }) {
   return "pull" in feed
-    ? <NativeFramePreview active={!paused} pull={feed.pull} label={label} onError={ignoreFrameError} />
+    ? <NativeFramePreview active={!paused} pull={feed.pull} label={label} maxFps={thumb ? THUMB_FPS : undefined} onError={ignoreFrameError} />
     : <StreamVideo stream={feed} label={label} fullscreen={false} />;
 }
 
@@ -209,6 +212,9 @@ function ScreenStage({ voice, state, participants, paused, strip, end }: {
         {main && !main.mine && <button type="button" className={styles.pill} aria-pressed={main.paused} onClick={() => voice.setScreenPaused(main.peerId, !main.paused)}>
           <ReceiveIcon receiving={!main.paused} size={16} />{main.paused ? t("resumeReceiving") : t("stopReceiving")}
         </button>}
+        {main?.mine && <button type="button" className={styles.pill} aria-pressed={main.paused} onClick={() => voice.watchOwnScreen(main.paused)}>
+          <ReceiveIcon receiving={!main.paused} size={16} />{main.paused ? t("watchOwnScreen") : t("hideOwnScreen")}
+        </button>}
         {main && !main.paused && <button type="button" className={`${styles.pill} ${styles.pillIcon}`} aria-pressed={fullscreen}
           aria-label={fullscreen ? t("exitFullscreen") : t("fullscreen")} title={fullscreen ? t("exitFullscreenEsc") : t("fullscreen")} onClick={toggleFullscreen}>
           {fullscreen ? <Minimize size={16} /> : <Maximize size={16} />}
@@ -219,7 +225,13 @@ function ScreenStage({ voice, state, participants, paused, strip, end }: {
 
     <section ref={stage} className={styles.stage} aria-label={picking && !main ? t("pickingScreen") : title}>
       {!main && picking && <p className={styles.stageNote} role="status">{t("pickInSystem")}</p>}
-      {main && main.paused && <div className={styles.stopped} role="status">
+      {main?.mine && main.paused && <div className={styles.stopped} role="status">
+        <span className={styles.stoppedIcon} aria-hidden><EyeOff size={28} /></span>
+        <p className={styles.stoppedTitle}>{t("ownScreenHiddenTitle")}</p>
+        <p>{t("ownScreenHiddenHint")}</p>
+        <button type="button" className="button primary" onClick={() => voice.watchOwnScreen(true)}>{t("watchOwnScreen")}</button>
+      </div>}
+      {main && !main.mine && main.paused && <div className={styles.stopped} role="status">
         <span className={styles.stoppedIcon} aria-hidden><EyeOff size={28} /></span>
         <p className={styles.stoppedTitle}>{t("stoppedReceivingTitle", { name: firstName(main) })}</p>
         <p>{t("stoppedReceivingHint")}</p>
@@ -272,8 +284,9 @@ function useScreenTools(voice: Voice, state: VoiceState, participants: VoicePart
   const [panel, setPanel] = useState(false);
   const [asked, setAsked] = useState<Record<string, true>>({});
   const self = participants.find(p => p.peerId === state.peerId);
-  const screen = main && !main.paused && main.feed ? main.peerId : null;
-  const canDraw = !!main && !main.paused && mayDraw(main.participant, self?.user.id);
+  // Our own screen keeps its tools (and who asks to draw) while we do not show it here.
+  const screen = main && (main.mine || !main.paused) && main.feed ? main.peerId : null;
+  const canDraw = !!main && (main.mine || !main.paused) && mayDraw(main.participant, self?.user.id);
   const policy = main?.participant?.draw ?? DEFAULT_POLICY;
   const mustAsk = !!main && !main.mine && !main.paused && policy.mode === "chosen" && !canDraw;
   const pointing = active && tool === "point" && !!screen;
@@ -291,6 +304,14 @@ function useScreenTools(voice: Voice, state: VoiceState, participants: VoicePart
   }, [desktop.drawing, onDesktop]);
 
   const stop = useCallback(() => { store.stopPointing(); store.endStroke(); setActive(false); }, [store]);
+  // Pointing or drawing here needs the picture: taking the tool shows our hidden screen, hiding it puts the tool down.
+  const hiddenHere = !!main?.mine && main.paused && !onDesktop;
+  const start = () => { if (hiddenHere) voice.watchOwnScreen(true); setActive(true); };
+  const wasHidden = useRef(hiddenHere);
+  useEffect(() => {
+    if (hiddenHere && !wasHidden.current) stop();
+    wasHidden.current = hiddenHere;
+  }, [hiddenHere, stop]);
   // Another screen in focus, or the pen taken away: put the tool down.
   useEffect(() => { stop(); }, [screen, stop]);
   useEffect(() => { if (active && tool === "draw" && !canDraw) { store.endStroke(); setActive(false); } }, [active, tool, canDraw, store]);
@@ -324,12 +345,12 @@ function useScreenTools(voice: Voice, state: VoiceState, participants: VoicePart
     <PointersBadge pointers={pointers} participants={participants} selfPointing={pointing} />
     <ToolButton tool={tool} active={pointing || drawing} canDraw={canDraw} mustAsk={mustAsk} asked={!!asked[main.peerId]} owner={owner} mine={main.mine}
       requests={main.mine ? annotations.asks.length : 0}
-      onToggle={() => pointing || drawing ? stop() : setActive(true)}
-      onPick={next => { if (next !== tool) { store.stopPointing(); store.endStroke(); } setTool(next); setActive(true); }}
+      onToggle={() => pointing || drawing ? stop() : start()}
+      onPick={next => { if (next !== tool) { store.stopPointing(); store.endStroke(); } setTool(next); start(); }}
       onAsk={() => { store.ask(main.peerId); setAsked(previous => ({ ...previous, [main.peerId]: true })); }}
       onPermissions={() => setPanel(true)} />
   </>;
-  const layer = screen && <AnnotationLayer frame={frame} screen={screen} store={store} annotations={annotations} participants={participants}
+  const layer = screen && !main.paused && <AnnotationLayer frame={frame} screen={screen} store={store} annotations={annotations} participants={participants}
     selfId={self?.user.id} active={pointing || drawingHere} tool={tool} pen={pen} color={color} />;
   const toolbar = drawingHere && screen && <DrawToolbar pen={pen} color={color} mine={main.mine} onPen={setPen} onColor={setColor}
     onUndo={() => store.undo(screen)} onClear={() => main.mine ? store.clearAll(screen) : store.clearMine(screen)} onDone={stop} />;
@@ -371,14 +392,18 @@ function ShareThumb({ share, voice, paused, reorder }: { share: Share; voice: Vo
     {...reorderProps(reorder, share.peerId, event => (event.target as HTMLElement).dataset.reorder !== undefined)}>
     {share.paused
       ? <span className={styles.thumbStopped} aria-hidden><EyeOff size={26} /></span>
-      : share.feed ? <ShareFrames feed={share.feed} label={label} paused={paused} /> : <span className={styles.thumbStopped} aria-hidden><LoaderCircle size={22} className="spin" /></span>}
+      : share.feed ? <ShareFrames feed={share.feed} label={label} paused={paused} thumb /> : <span className={styles.thumbStopped} aria-hidden><LoaderCircle size={22} className="spin" /></span>}
     <button type="button" className={styles.thumbOpen} title={t("focus")} data-reorder=""
       aria-label={share.mine ? t("focusMine") : t(share.paused ? "focusOtherPaused" : "focusOther", { name: share.participant?.user.name ?? t("someone") })}
       onClick={() => voice.focusScreen?.(share.peerId)} />
-    {!share.mine && <button type="button" className={styles.thumbEye} aria-pressed={share.paused}
-      aria-label={t(share.paused ? "resumeReceivingFrom" : "stopReceivingFrom", { name: firstName(share) })}
-      title={t(share.paused ? "resumeReceivingFrom" : "stopReceivingFrom", { name: firstName(share) })}
-      onClick={() => voice.setScreenPaused(share.peerId, !share.paused)}><ReceiveIcon receiving={!share.paused} size={16} /></button>}
+    {share.mine
+      ? <button type="button" className={styles.thumbEye} aria-pressed={share.paused}
+        aria-label={t(share.paused ? "watchOwnScreen" : "hideOwnScreen")} title={t(share.paused ? "watchOwnScreen" : "hideOwnScreen")}
+        onClick={() => voice.watchOwnScreen(share.paused)}><ReceiveIcon receiving={!share.paused} size={16} /></button>
+      : <button type="button" className={styles.thumbEye} aria-pressed={share.paused}
+        aria-label={t(share.paused ? "resumeReceivingFrom" : "stopReceivingFrom", { name: firstName(share) })}
+        title={t(share.paused ? "resumeReceivingFrom" : "stopReceivingFrom", { name: firstName(share) })}
+        onClick={() => voice.setScreenPaused(share.peerId, !share.paused)}><ReceiveIcon receiving={!share.paused} size={16} /></button>}
     <span className={styles.thumbName}><MonitorUp size={12} aria-hidden /><span>{share.mine ? t("yourScreen") : share.participant?.user.name ?? t("screen")}</span></span>
   </li>;
 }

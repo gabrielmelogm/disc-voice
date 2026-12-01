@@ -10,6 +10,8 @@ import styles from "./GifPicker.module.css";
 
 /** Waits for a pause in typing before searching. */
 const SEARCH_DELAY = 350;
+/** Pages loaded at most for one search: past that, a narrower search finds it sooner. */
+const MAX_PAGES = 5;
 
 export function gifChoice(gif: Gif): GifChoice {
   return { slug: gif.slug, title: gif.title, url: gif.url, still: gif.still, width: gif.width, height: gif.height };
@@ -73,6 +75,8 @@ export function GifPicker({ onPick, onClose, confirmLabel, className = "", label
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   const [selected, setSelected] = useState<Gif | null>(null);
+  // Only the GIF under the pointer (or focused) moves: each moving one keeps its frames decoded.
+  const [moving, setMoving] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const confirm = useRef<HTMLButtonElement>(null);
@@ -148,13 +152,15 @@ export function GifPicker({ onPick, onClose, confirmLabel, className = "", label
         {empty && <p className="gif-status" role="status">{t("gifNone")}</p>}
         {!!results.length && <ul className={styles.gifGrid}>
           {results.map(gif => <li key={gif.id}>
-            <button type="button" className={styles.gifTile} title={gif.title || undefined} aria-label={gif.title ? t("gifTitled", { title: gif.title }) : t("gifUntitled")} onClick={() => setSelected(gif)}>
-              <img src={motionSrc(gif.thumbnail, gif.still, reduced)} alt="" loading="lazy" referrerPolicy="no-referrer" draggable={false} />
+            <button type="button" className={styles.gifTile} title={gif.title || undefined}
+              onPointerEnter={() => setMoving(gif.id)} onPointerLeave={() => setMoving(current => current === gif.id ? null : current)}
+              onFocus={() => setMoving(gif.id)} onBlur={() => setMoving(current => current === gif.id ? null : current)} aria-label={gif.title ? t("gifTitled", { title: gif.title }) : t("gifUntitled")} onClick={() => setSelected(gif)}>
+              <img src={motionSrc(gif.thumbnail, gif.still, reduced || moving !== gif.id)} alt="" loading="lazy" referrerPolicy="no-referrer" draggable={false} />
             </button>
           </li>)}
         </ul>}
         {loading && <p className="gif-status" role="status">{t("gifLoading")}</p>}
-        {hasNext && !loading && !error && <button type="button" className={`button secondary small ${styles.gifMore}`} onClick={() => setRequest(current => ({ ...current, page: current.page + 1 }))}>{t("loadMore")}</button>}
+        {hasNext && page < MAX_PAGES && !loading && !error && <button type="button" className={`button secondary small ${styles.gifMore}`} onClick={() => setRequest(current => ({ ...current, page: current.page + 1 }))}>{t("loadMore")}</button>}
       </div>
     </>}
     <footer><KlipyAttribution /></footer>

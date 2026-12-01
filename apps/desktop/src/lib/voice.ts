@@ -131,6 +131,11 @@ export interface VoiceState {
   screenInfo: ScreenInfo | null;
   /** What we send, for the local preview. */
   localScreen: ScreenFeed | null;
+  /**
+   * We watch our own screen in the call view. It starts off with each share:
+   * drawing it costs as much memory as any other screen.
+   */
+  watchingOwnScreen: boolean;
   /** Screens received, by peer ID, in the order they arrived. */
   remoteScreens: Record<string, ScreenFeed>;
   /** The peer whose screen is expanded in the call view, if any. */
@@ -350,7 +355,7 @@ export class Voice {
   private state: VoiceState = {
     status: "idle", channel: null, since: null, participants: [], muted: savedFlag("muted"), deafened: savedFlag("deafened"), error: "",
     speaking: [], devices: [], inputId: preference("input"), outputId: preference("output"), playbackBlocked: false, deviceBusy: false,
-    peerId: "", screenSupported: false, native: false, screen: "idle", screenInfo: null, localScreen: null, remoteScreens: {}, focusedScreen: null, pausedScreens: {}, screenPausedBy: {},
+    peerId: "", screenSupported: false, native: false, screen: "idle", screenInfo: null, localScreen: null, watchingOwnScreen: false, remoteScreens: {}, focusedScreen: null, pausedScreens: {}, screenPausedBy: {},
     shareAudio: preference("screenAudio") !== "off", screenAudio: false, screenVolumes: savedScreenVolumes(),
     voiceVolumes: savedVoiceVolumes(), serverMuted: false, notice: "", input: inputSettings(), talking: false, pttTrigger: null, pttError: "",
     screenQuality: savedScreenQuality(), screenFrameRate: savedScreenFrameRate(), screenShare: null,
@@ -710,7 +715,7 @@ export class Voice {
         await nativeCall.startScreen(info.frameRate, bitrate);
         if (!current()) { void nativeCall.stopScreen().catch(() => {}); return; }
         this.annotations.startSharing(draw);
-        this.update({ screen: "live", screenInfo: info, localScreen: { pull: nativeScreen.frame }, screenShare: { quality, frameRate } });
+        this.update({ screen: "live", screenInfo: info, localScreen: { pull: nativeScreen.frame }, watchingOwnScreen: false, screenShare: { quality, frameRate } });
         this.syncControls();
         playScreenSound();
         if (audio) void this.startNativeScreenAudio(current);
@@ -725,7 +730,7 @@ export class Voice {
       this.shareBitrate = bitrate;
       this.peers.forEach(peer => this.sendScreen(peer));
       this.annotations.startSharing(draw);
-      this.update({ screen: "live", screenInfo: info, localScreen: share.stream, screenShare: { quality, frameRate } });
+      this.update({ screen: "live", screenInfo: info, localScreen: share.stream, watchingOwnScreen: false, screenShare: { quality, frameRate } });
       this.syncControls();
       playScreenSound();
       if (audio) void this.startScreenAudio(share);
@@ -802,8 +807,8 @@ export class Voice {
     });
     audio?.stop();
     share?.stop();
-    if (this.state.screen !== "idle" || this.state.localScreen || this.state.screenAudio || this.state.screenShare) {
-      this.update({ screen: "idle", screenInfo: null, localScreen: null, screenAudio: false, screenShare: null });
+    if (this.state.screen !== "idle" || this.state.localScreen || this.state.screenAudio || this.state.screenShare || this.state.watchingOwnScreen) {
+      this.update({ screen: "idle", screenInfo: null, localScreen: null, watchingOwnScreen: false, screenAudio: false, screenShare: null });
     }
   }
 
@@ -842,6 +847,11 @@ export class Voice {
     this.update({ pausedScreens: paused ? { ...rest, [peerId]: true } : rest });
     this.sendScreenPause(peerId, paused);
     this.applyScreenVolume(peerId);
+  };
+
+  /** Shows (or hides) our own screen in the call view; the others go on receiving it. */
+  watchOwnScreen = (watching: boolean) => {
+    if (this.state.watchingOwnScreen !== watching) this.update({ watchingOwnScreen: watching });
   };
 
   private sendScreenPause(peerId: string, paused: boolean) {
