@@ -3,25 +3,18 @@ import { ariaShortcuts, shortcutKeys, useBindings, type CommandId } from "@/lib/
 import styles from "./ShortcutHint.module.css";
 
 /** A shortcut as keys: Ctrl  Shift  S. */
-export function Keys({ accelerator, className, hidden }: { accelerator: string; className?: string; hidden?: boolean }) {
-  return <span className={`${styles.keys} ${className ?? ""}`} aria-hidden={hidden || undefined}>
+export function Keys({ accelerator, className }: { accelerator: string; className?: string }) {
+  return <span className={`${styles.keys} ${className ?? ""}`}>
     {shortcutKeys(accelerator).map((key, index) => <kbd key={index}>{key}</kbd>)}
   </span>;
 }
 
-/** The command's first shortcut at the end of a menu item; nothing when it has none. */
-export function MenuShortcut({ command }: { command: CommandId }) {
-  const first = useBindings()[command][0];
-  // The item says it with `aria-keyshortcuts`; its name stays just the action.
-  return first ? <Keys accelerator={first} className={styles.menuKeys} hidden /> : null;
-}
-
-/** `aria-keyshortcuts` of a command, for items that show the keys with `MenuShortcut`. */
+/** `aria-keyshortcuts` of a command, for items that don't show the keys (menu items). */
 export function useAriaShortcuts(command: CommandId) {
   return ariaShortcuts(useBindings()[command]);
 }
 
-type Hintable =ReactElement<{ "aria-describedby"?: string; "aria-keyshortcuts"?: string; title?: string }>;
+type Hintable = ReactElement<{ "aria-describedby"?: string; "aria-keyshortcuts"?: string; title?: string }>;
 
 /**
  * Shows what a button does and its shortcut (the first one, when there are

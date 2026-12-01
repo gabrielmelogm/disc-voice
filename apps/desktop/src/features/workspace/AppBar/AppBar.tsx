@@ -10,7 +10,7 @@ import { CallChip } from "@/features/voice/CallNav";
 import { ScreenShareDialog } from "@/features/voice/ScreenShareDialog";
 import { UpdateButton } from "@/features/settings/UpdateDialog";
 import { Avatar, Badge, unreadLabel } from "@/shared/ui";
-import { MenuShortcut, ShortcutHint, useAriaShortcuts } from "@/shared/ShortcutHint";
+import { ShortcutHint, useAriaShortcuts } from "@/shared/ShortcutHint";
 import { useT } from "@/i18n";
 import { workspace } from "@/locales/workspace";
 import styles from "./AppBar.module.css";
@@ -268,7 +268,7 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
         })}
         {!servers.length && <p className="menu-empty">{t("noServers")}</p>}
         <hr />
-        {onManageServers && <button role="menuitem" aria-keyshortcuts={serversKeys} onClick={pick(onManageServers)}><span className="menu-icon"><LayoutGrid size={16} /></span>{t("manageServers")}<MenuShortcut command="servers" /></button>}
+        {onManageServers && <button role="menuitem" aria-keyshortcuts={serversKeys} onClick={pick(onManageServers)}><span className="menu-icon"><LayoutGrid size={16} /></span>{t("manageServers")}</button>}
         <button role="menuitem" onClick={pick(onCreateServer)}><span className="menu-icon"><Plus size={16} /></span>{t("createServer")}</button>
         <button role="menuitem" onClick={pick(onJoinServer)}><span className="menu-icon"><LogIn size={16} /></span>{t("joinWithInvite")}</button>
         {server && onLeaveServer && <>
