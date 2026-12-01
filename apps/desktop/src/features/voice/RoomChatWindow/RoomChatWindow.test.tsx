@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError, sessionToken } from "@/lib/api";
 import { Realtime } from "@/lib/realtime";
@@ -26,7 +26,7 @@ describe("RoomChatWindow", () => {
     expect(await screen.findByRole("heading", { name: "conversa" })).toBeVisible();
     expect(screen.getByRole("textbox", { name: "Mensagem para o chat da sala" })).toBeVisible();
     expect(api.channels).toHaveBeenCalledWith(serverId, expect.anything());
-    expect(document.title).toBe("conversa · noxxie");
+    await waitFor(() => expect(document.title).toBe("conversa · noxxie"));
   });
 
   it("asks to sign in when there is no session", () => {
