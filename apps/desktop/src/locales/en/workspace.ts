@@ -65,7 +65,7 @@ export default {
   callControls: "Call controls",
   leaveCall: "Leave call",
   searchButton: "Search messages, people and channels",
-  searchButtonTitle: "Search (Ctrl+K)",
+  searchHint: "Search",
   filesButton: "Your files in the cloud",
   filesButtonTitle: "Your files",
   directMessages: "Direct messages",

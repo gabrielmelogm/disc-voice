@@ -1,0 +1,33 @@
+/** Configurações → Atalhos: comandos, gravação, conflitos e hints dos botões. */
+export default {
+  groupCall: "Chamada",
+  groupCallHint: "Só funcionam durante uma chamada",
+  groupGeneral: "Geral",
+  groupGeneralHint: "Funciona até enquanto você digita",
+
+  mute: "Silenciar / ativar microfone",
+  camera: "Ligar / desligar câmera",
+  deafen: "Ensurdecer",
+  screen: "Compartilhar tela",
+  search: "Buscar",
+
+  defaultIs: "Padrão: {keys}",
+  noDefault: "Sem atalho padrão",
+  restore: "Restaurar",
+  restoreLabel: "Restaurar o atalho padrão de {command}",
+  restoreAll: "Restaurar todos",
+  variant: "Variante",
+  addVariant: "Adicionar variante para {command}",
+  removeShortcut: "Remover {keys} de {command}",
+  changeShortcut: "Trocar o atalho {keys} de {command}",
+  noShortcut: "Sem atalho",
+  recordShortcut: "Gravar atalho para {command}",
+  pressKeys: "Pressione as teclas…",
+  recordHint: "Use {ctrl}, {alt} ou {shift} com outra tecla, ou uma tecla de {f1} a {f12}. {esc} cancela.",
+  needsModifier: "{keys} sozinha atrapalha a digitação. Use Ctrl, Alt ou Shift junto, ou uma tecla de F1 a F12.",
+  reserved: "{keys} já é usado pelo sistema e não pode virar atalho.",
+  conflict: "{keys} já é usado em {command}. Trocar para este comando?",
+  cancel: "Cancelar",
+  swap: "Trocar",
+  footer: "Os atalhos funcionam com o noxxie em foco, em qualquer tela, e não disparam enquanto você digita, exceto Buscar. Ficam salvos só neste computador.",
+};

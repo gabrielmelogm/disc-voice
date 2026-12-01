@@ -96,9 +96,13 @@ const KEY_LABELS: Record<string, string> = {
   Control: "Ctrl", Super: "Super",
 };
 
+/** How one part of an accelerator reads: "Ctrl", "V", "Num 1", "↑". */
+export function keyLabel(part: string) {
+  if (part === "Space") return devices.t("keySpace");
+  return KEY_LABELS[part] ?? part.replace(/^Key/, "").replace(/^Digit/, "").replace(/^Numpad(\d)$/, "Num $1");
+}
+
 /** "Ctrl + Shift + V", for the settings. */
 export function acceleratorLabel(accelerator: string) {
-  const labels: Record<string, string> = { ...KEY_LABELS, Space: devices.t("keySpace") };
-  return accelerator.split("+").map(part =>
-    labels[part] ?? part.replace(/^Key/, "").replace(/^Digit/, "").replace(/^Numpad(\d)$/, "Num $1")).join(" + ");
+  return accelerator.split("+").map(keyLabel).join(" + ");
 }

@@ -106,6 +106,20 @@ describe("VoiceChannel audio controls in the app bar", () => {
     view.rerender(<DeafenButton voice={controls as unknown as Voice} state={state({ deafened: true })} />);
     expect(screen.getByRole("button", { name: "Ativar áudio recebido" })).toHaveAttribute("aria-pressed", "true");
   });
+
+  it("shows what each call button does with its shortcut", () => {
+    const controls = voice() as unknown as Voice;
+    render(<>
+      <MicButton voice={controls} state={state()} menuOpen={false} onMenu={vi.fn()} onPicked={vi.fn()} onVoiceSettings={vi.fn()} />
+      <DeafenButton voice={controls} state={state()} />
+      <ScreenButton voice={controls} state={state()} />
+    </>);
+    expect(screen.getAllByRole("tooltip").map(hint => hint.textContent)).toEqual([
+      "Silenciar microfoneCtrlD", "Desativar áudio recebidoCtrlM", "Compartilhar telaCtrlShiftS",
+    ]);
+    expect(screen.getByRole("button", { name: "Silenciar microfone" })).toHaveAttribute("aria-keyshortcuts", "Control+D");
+    expect(screen.getByRole("button", { name: "Compartilhar tela" })).not.toHaveAttribute("title");
+  });
 });
 
 describe("VoiceChannel screen sharing", () => {
@@ -339,7 +353,8 @@ describe("VoiceChannel webcam", () => {
     const props = { voice: controls as unknown as Voice, menuOpen: false, onMenu: vi.fn(), onPicked: vi.fn() };
     const view = render(<CameraButton {...props} state={state()} />);
     expect(screen.getByRole("button", { name: "Ligar câmera" })).toHaveClass("off");
-    expect(screen.queryByRole("tooltip")).toBeNull();
+    // No notice: just the hint with the action and its shortcut.
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Ligar câmeraCtrlE");
 
     view.rerender(<CameraButton {...props} state={state({ cameraId: "cam-9", cameraLabel: "Logitech C920", cameraPresence: "missing" })} />);
     const button = screen.getByRole("button", { name: "Câmera indisponível" });
