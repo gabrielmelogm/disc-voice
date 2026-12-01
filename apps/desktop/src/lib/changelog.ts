@@ -19,6 +19,29 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.1.0-beta.4",
+    date: "2026-12-01",
+    added: [
+      "Agora você pode chamar pessoas para a sala de voz em que está. Os donos de servidor podem escolher quais cargos têm essa permissão.",
+      "Ao assistir a uma tela compartilhada, você pode deixá-la em destaque com as outras em miniatura, ou parar de receber uma transmissão.",
+      "Agora você pode sair de um servidor.",
+      "Agora você pode convidar amigos para um servidor, e os convites aparecem como cartões no chat.",
+      "Quem gerencia o servidor agora vê todos os convites, com quem os criou, até quando valem e quantas vezes podem ser usados.",
+      "Agora você pode abrir o perfil das pessoas e ver em qual sala de voz elas estão.",
+      "A busca rápida agora encontra conversas, servidores e canais (digite servidor#canal) e aceita comandos começando com /.",
+      "Agora você pode soltar o chat da sala de voz em uma janela à parte e abrir as conversas em janelas próprias.",
+    ],
+    improved: [
+      "O app lembra se você estava mudo ou com o som desligado, mesmo depois de sair da chamada ou reiniciar.",
+      "As salas de voz podem ser expandidas e recolhidas, e o chat da chamada fica salvo.",
+      "Na lista de membros, quem está fazendo alguma atividade aparece primeiro.",
+      "Os painéis ficaram flutuantes e a caixa de mensagem recebe o foco sozinha, além de outros ajustes no visual.",
+    ],
+    fixed: [
+      "Vídeos e emojis coloridos voltaram a funcionar na versão AppImage para Linux.",
+    ],
+  },
+  {
     version: "0.1.0-beta.3",
     date: "2026-11-30",
     added: [
