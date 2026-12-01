@@ -19,6 +19,8 @@ tauri-plugin-opener = "2"
 # Self-update: checks the website, verifies the signature, installs and relaunches.
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
+# Push-to-talk while the app is in the background (Windows and X11; Wayland uses the portal, ptt.rs).
+tauri-plugin-global-shortcut = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 disc-audio = { path = "../../../packages/audio-engine" }
@@ -27,6 +29,9 @@ disc-video = { path = "../../../packages/video-engine" }
 [target.'cfg(windows)'.dependencies]
 tauri-winrt-notification = "0.8"
 winreg = "0.56"
+# Turns off WebView2's browser shortcuts (Ctrl+P, Ctrl+F, F5...): same versions as wry's.
+webview2-com = "0.39"
+windows-core = "0.62"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 disc-call = { path = "../../../packages/call-engine" }
@@ -37,6 +42,8 @@ symphonia = { version = "0.5", default-features = false, features = ["mp3"] }
 webkit2gtk = { version = "2.0", features = ["v2_38"] }
 # The window over the shared monitor (overlay.rs): the same GTK as Tauri's.
 gtk = "0.18"
+# The XDG GlobalShortcuts portal, for push-to-talk on Wayland (ptt.rs).
+gio = "0.18"
 # Checks for the AppIndicator library before the tray uses it (it panics without it).
 libloading = "0.8"
 # The browser launchers, run without the AppImage's bundled libraries (browser.rs).

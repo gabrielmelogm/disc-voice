@@ -22,7 +22,8 @@ import { useRealtime } from "@/hooks/useRealtime";
 import { useUnread } from "@/hooks/useUnread";
 import { useVoice } from "@/hooks/useVoice";
 import { useVoiceRings, type IncomingRing } from "@/hooks/useVoiceRings";
-import { AppBar } from "@/features/workspace/AppBar";
+import { AppBar, ScreenAskDialog } from "@/features/workspace/AppBar";
+import { useShortcut } from "@/lib/shortcuts";
 import { ChannelDetails, ChannelHeader, DETAILS_MAX, DETAILS_MIN, roomPresence, voiceOccupants } from "@/features/workspace/ChannelDetails";
 import { usePanelWidth } from "@/shared/FloatingPanel";
 import { MembersDialog } from "@/features/servers/Members";
@@ -284,17 +285,33 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
     toggleMute: () => trayActions.current.toggleMute(),
   }), []);
 
-  // Ctrl+K (⌘K on macOS) opens the search from anywhere in the app.
-  useEffect(() => {
-    const open = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        setSearching(true);
-      }
-    };
-    window.addEventListener("keydown", open);
-    return () => window.removeEventListener("keydown", open);
-  }, []);
+  // Keyboard shortcuts (Configurações → Atalhos). The call ones do nothing outside a call,
+  // nor where the button is unavailable.
+  const [askingScreen, setAskingScreen] = useState(false);
+  const callLive = inCall && voiceState.status === "connected";
+  useShortcut("search", () => setSearching(true));
+  // Going somewhere closes what is open over the screen first.
+  const leaveOverlays = () => { setSettingsOpen(false); setSearching(false); setServersOpen(false); setFilesOpen(false); };
+  useShortcut("settings", () => {
+    if (settingsOpen) { setSettingsOpen(false); return; }
+    leaveOverlays();
+    openSettings("overview");
+  });
+  useShortcut("servers", () => { leaveOverlays(); setServersOpen(true); });
+  useShortcut("friends", () => { leaveOverlays(); setDmId(null); show("dms"); });
+  useShortcut("mute", () => { if (inCall) voice.toggleMute(); });
+  useShortcut("deafen", () => { if (inCall) voice.toggleDeafen(); });
+  useShortcut("camera", () => {
+    if (!inCall || !voiceState.cameraSupported) return;
+    if (voiceState.camera !== "idle") voice.stopCamera();
+    else if (callLive) void voice.startCamera();
+  });
+  useShortcut("screen", () => {
+    if (!inCall || !voiceState.screenSupported) return;
+    if (voiceState.screen !== "idle") voice.stopScreen();
+    else if (callLive) setAskingScreen(true);
+  });
+  useEffect(() => { if (!inCall) setAskingScreen(false); }, [inCall]);
   useEffect(() => { setParticipants({}); setChannels([]); setChannelId(null); setDiscordOpen(false); setMembersOpen(false); setServerSettingsOpen(false); setLeavingServer(false); }, [selected]);
 
   useEffect(() => {
@@ -586,8 +603,10 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
           onCreateServer={() => setDialog({ kind: "create" })} onJoinServer={() => setDialog({ kind: "join" })}
           onManageServers={() => setServersOpen(true)} onLeaveServer={() => setLeavingServer(true)}
           onDms={() => show(view === "dms" ? "server" : "dms")} onVoice={goToVoice}
-          onSettings={() => openSettings("overview")} onVoiceSettings={() => openSettings("voice")} onSearch={() => setSearching(true)} onFiles={() => setFilesOpen(true)} />
+          onSettings={() => openSettings("overview")} onVoiceSettings={() => openSettings("voice")} onSearch={() => setSearching(true)} onFiles={() => setFilesOpen(true)}
+          onAskScreen={() => setAskingScreen(true)} />
       </div>
+    {askingScreen && <ScreenAskDialog voice={voice} state={voiceState} onClose={() => setAskingScreen(false)} />}
     {serverSettingsOpen && server && <ServerSettings server={server} members={members.members} onClose={closeServerSettings}
       onDiscord={server.ownerId === user.id ? () => { setServerSettingsOpen(false); setDiscordOpen(true); } : undefined} />}
     {leavingServer && server && <LeaveServerDialog key={server.id} server={server} self={user} members={members.members} voice={voice} voiceState={voiceState}
@@ -597,7 +616,8 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
       rooms={rooms} onClose={() => setMembersOpen(false)} />}
 
     {settingsOpen && <Settings user={user} page={settingsPage} onPage={setSettingsPage} onClose={() => setSettingsOpen(false)} onLogout={() => void logout()}
-      leaving={leaving} error={logoutError} inCall={inCall} callDevices={callDevices} onUserChange={onUserChange} realtime={realtime.client} />}
+      leaving={leaving} error={logoutError} inCall={inCall} callDevices={callDevices} onUserChange={onUserChange} realtime={realtime.client}
+      voice={voice} voiceState={voiceState} />}
     {search}
     {serversOpen && <ServersDialog servers={servers} currentId={view === "server" ? server?.id : undefined}
       callServerId={inCall ? voiceState.channel?.serverId ?? undefined : undefined} unread={unread.serverUnread} onClose={() => setServersOpen(false)}

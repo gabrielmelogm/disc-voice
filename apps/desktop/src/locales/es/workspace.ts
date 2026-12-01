@@ -65,7 +65,7 @@ export default {
   callControls: "Controles de la llamada",
   leaveCall: "Salir de la llamada",
   searchButton: "Buscar mensajes, personas y canales",
-  searchButtonTitle: "Buscar (Ctrl+K)",
+  searchHint: "Buscar",
   filesButton: "Tus archivos en la nube",
   filesButtonTitle: "Tus archivos",
   directMessages: "Mensajes directos",

@@ -310,6 +310,26 @@ describe("global search", () => {
     expect(fetch).toHaveBeenCalledWith("/api/channels/channel-2/messages?before=43", expect.anything());
   });
 
+  it("opens the settings, the servers and the friends with their shortcuts", async () => {
+    mockApi(path => /\/(friends|dms)/.test(path) ? { body: [] } : undefined);
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByRole("button", { name: "Buscar mensagens, pessoas e canais" });
+
+    await user.keyboard("{Control>}[Semicolon]{/Control}");
+    expect(await screen.findByRole("dialog", { name: "Configurações" })).toBeVisible();
+    await user.keyboard("{Control>}[Semicolon]{/Control}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Configurações" })).not.toBeInTheDocument());
+
+    await user.keyboard("{Control>}{Shift>}p{/Shift}{/Control}");
+    expect(await screen.findByRole("dialog", { name: "Seus servidores" })).toBeVisible();
+
+    // From the servers dialog straight to the friends: the dialog closes.
+    await user.keyboard("{Control>}{Shift>}f{/Shift}{/Control}");
+    expect(await screen.findByRole("heading", { name: "Amigos", level: 1 })).toBeVisible();
+    expect(screen.queryByRole("dialog", { name: "Seus servidores" })).not.toBeInTheDocument();
+  });
+
   it("opens a channel or a person's profile card", async () => {
     mockApi(path => path.startsWith("/api/search?") ? { body: results } : undefined);
     const user = userEvent.setup();

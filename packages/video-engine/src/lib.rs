@@ -7,7 +7,7 @@ mod worker;
 #[cfg(target_os = "linux")]
 mod pipewire;
 #[cfg(target_os = "linux")]
-mod portal;
+pub mod portal;
 #[cfg(target_os = "linux")]
 mod screencast;
 #[cfg(windows)]

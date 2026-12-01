@@ -11,13 +11,18 @@ pub fn call_native() -> bool {
 
 #[cfg(target_os = "linux")]
 pub mod native {
-    use disc_call::{CallConfig, CallDevices, CallEngine, CallEvent, VideoSource, SCREEN_BITRATE};
+    use disc_call::{
+        CallConfig, CallDevices, CallEngine, CallEvent, InputSettings, VideoSource, SCREEN_BITRATE,
+    };
     use disc_video::{CameraEngine, ScreenEngine};
     use std::{sync::Arc, time::Duration};
     use tauri::{
         ipc::{Channel, Response},
         State,
     };
+
+    /// Peer IDs are UUIDs; anything longer is not one.
+    const MAX_PEER_ID: usize = 64;
 
     /// Long enough to avoid busy polling, short enough to notice a stop.
     const FRAME_WAIT: Duration = Duration::from_millis(250);
@@ -157,10 +162,37 @@ pub mod native {
         engine.set_screen_volume(&peer_id, volume);
     }
 
+    /// Microphone volume, voice activity threshold and push-to-talk mode.
+    #[tauri::command]
+    pub fn call_input_settings(engine: State<'_, CallEngine>, settings: InputSettings) {
+        engine.set_input_settings(settings);
+    }
+
+    /// Whether the push-to-talk shortcut is held.
+    #[tauri::command]
+    pub fn call_push_to_talk(engine: State<'_, CallEngine>, held: bool) {
+        engine.set_push_to_talk(held);
+    }
+
+    /// Volume (0 to 1) of everything the call plays.
+    #[tauri::command]
+    pub fn call_output_volume(engine: State<'_, CallEngine>, volume: f32) {
+        engine.set_output_volume(volume);
+    }
+
     /// Our local volume (0 to 2) for a peer's voice.
     #[tauri::command]
     pub fn call_voice_volume(engine: State<'_, CallEngine>, peer_id: String, volume: f32) {
-        engine.set_voice_volume(&peer_id, volume);
+        if peer_id.len() <= MAX_PEER_ID {
+            engine.set_voice_volume(&peer_id, volume);
+        }
+    }
+
+    /// Reports the microphone level (`inputLevel` events) while the
+    /// settings meter is open.
+    #[tauri::command]
+    pub fn call_meter(engine: State<'_, CallEngine>, on: bool) {
+        engine.set_metering(on);
     }
 
     /// Sends what the camera engine captures (after `camera_start_call`) to
@@ -271,7 +303,19 @@ pub mod native {
     pub fn call_screen_volume() {}
 
     #[tauri::command]
+    pub fn call_input_settings() {}
+
+    #[tauri::command]
+    pub fn call_push_to_talk() {}
+
+    #[tauri::command]
+    pub fn call_output_volume() {}
+
+    #[tauri::command]
     pub fn call_voice_volume() {}
+
+    #[tauri::command]
+    pub fn call_meter() {}
 
     #[tauri::command]
     pub fn call_camera_start() -> Result<(), String> {

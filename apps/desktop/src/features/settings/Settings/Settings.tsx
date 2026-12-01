@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { Download, ExternalLink, IdCard, KeyRound, Link2, LogOut, Mic, Palette, RefreshCw, Search, Sparkles, Upload, UserRound, X, type LucideIcon } from "lucide-react";
+import { Download, ExternalLink, IdCard, Keyboard, KeyRound, Link2, LogOut, Mic, Palette, RefreshCw, Search, Sparkles, Upload, UserRound, X, type LucideIcon } from "lucide-react";
 import type { BannerColor, DiscordStatus, GifChoice, ProfileUpdate, User } from "@noxxie/shared";
 import { DeviceSettings } from "@/features/settings/DeviceSettings";
+import { RestoreAllShortcuts, Shortcuts } from "@/features/settings/Shortcuts";
 import { version as bundledVersion } from "../../../../package.json";
 import { api, message } from "@/lib/api";
 import { CHANGELOG, releaseDate } from "@/lib/changelog";
 import { maskEmail } from "@/lib/display";
 import { openExternal } from "@/lib/external";
 import type { Realtime } from "@/lib/realtime";
+import type { Voice, VoiceState } from "@/lib/voice";
 import { requestDesktopPermission, useNotificationPrefs } from "@/lib/notifications";
 import { useTraySupported, useWindowPrefs } from "@/lib/tray";
 import { useShowCallOnDiscord } from "@/lib/discordPresence";
@@ -28,7 +30,7 @@ import { updates } from "@/locales/updates";
 import { Avatar, RadioCards, Switch } from "@/shared/ui";
 import styles from "./Settings.module.css";
 
-export type SettingsPage = "overview" | "voice" | "profile" | "connections" | "themes" | "whatsnew";
+export type SettingsPage = "overview" | "voice" | "profile" | "connections" | "shortcuts" | "themes" | "whatsnew";
 
 type SettingsMessage = MessageKey<typeof settings.messages["pt-BR"]>;
 
@@ -38,6 +40,7 @@ const pages: { id: SettingsPage; label: SettingsMessage; icon: LucideIcon; keywo
   { id: "profile", label: "pageProfile", icon: IdCard, keywords: "pageProfileKeywords" },
   { id: "connections", label: "pageConnections", icon: Link2, keywords: "pageConnectionsKeywords" },
   { id: "voice", label: "pageVoice", icon: Mic, keywords: "pageVoiceKeywords" },
+  { id: "shortcuts", label: "pageShortcuts", icon: Keyboard, keywords: "pageShortcutsKeywords" },
   { id: "themes", label: "pageThemes", icon: Palette, keywords: "pageThemesKeywords" },
   { id: "whatsnew", label: "pageWhatsNew", icon: Sparkles, keywords: "pageWhatsNewKeywords" },
 ];
@@ -51,7 +54,7 @@ const appearanceOptions: { value: Appearance; label: SettingsMessage }[] = [
 const normalize = (text: string) => lower(text.normalize("NFD").replace(/\p{M}/gu, ""));
 
 /** User settings, in a floating dialog over the app. */
-export function Settings({ user, page, onPage, onClose, onLogout, leaving, error, inCall, callDevices, onUserChange, realtime }: {
+export function Settings({ user, page, onPage, onClose, onLogout, leaving, error, inCall, callDevices, onUserChange, realtime, voice, voiceState }: {
   user: User;
   page: SettingsPage;
   onPage: (page: SettingsPage) => void;
@@ -64,6 +67,9 @@ export function Settings({ user, page, onPage, onClose, onLogout, leaving, error
   onUserChange: (user: User) => void;
   /** Live updates, e.g. when a Discord account finishes linking. */
   realtime?: Realtime;
+  /** The call: input mode and volumes apply to it right away. */
+  voice?: Voice;
+  voiceState?: VoiceState;
 }) {
   const t = useT(settings);
   const ref = useRef<HTMLDialogElement>(null);
@@ -109,15 +115,20 @@ export function Settings({ user, page, onPage, onClose, onLogout, leaving, error
       <main ref={main} className={styles.settingsMain}>
         <div className={styles.settingsContent}>
           <header className={styles.settingsHeader}>
-            <h1>{title}</h1>
+            <div className={styles.sectionRow}>
+              <h1>{title}</h1>
+              {page === "shortcuts" && <RestoreAllShortcuts />}
+            </div>
+            {page === "shortcuts" && <p className="lede">{t("shortcutsLede")}</p>}
             {page === "themes" && <p className="lede">{t("themesLede")}</p>}
             {page === "connections" && <p className="lede">{t("connectionsLede")}</p>}
             {page === "whatsnew" && <p className="lede">{t("whatsNewLede")}</p>}
           </header>
           {page === "overview" && <Overview user={user} onUserChange={onUserChange} onEditProfile={() => onPage("profile")} onThemes={() => onPage("themes")} />}
-          {page === "voice" && <DeviceSettings inCall={inCall} callDevices={callDevices} userName={user.name} />}
+          {page === "voice" && <DeviceSettings inCall={inCall} callDevices={callDevices} userName={user.name} voice={voice} voiceState={voiceState} />}
           {page === "profile" && <Profile key={user.id} user={user} onUserChange={onUserChange} />}
           {page === "connections" && <Connections realtime={realtime} />}
+          {page === "shortcuts" && <Shortcuts />}
           {page === "themes" && <Themes />}
           {page === "whatsnew" && <WhatsNew />}
         </div>
