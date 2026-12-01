@@ -97,10 +97,15 @@ describe("people panel", () => {
     expect(screen.getByText("Bia Souza")).toBeVisible();
   });
 
-  it("describes what someone is doing, most specific first", () => {
+  it("describes what someone is doing: activity first, then the voice room, then the status", () => {
     const game = { kind: "playing" as const, name: "Minecraft", details: null, state: null, startedAt: null, source: "discord" as const };
-    expect(activityText("online", { channel: room, screen: true }, game)).toBe("Compartilhando a tela");
-    expect(activityText("online", { channel: room, screen: false }, game)).toBe("Na Sala de reunião");
+    // Playing while in a room (or sharing the screen there) shows the game.
+    expect(activityText("online", { channel: room, screen: true }, game)).toBe("Jogando Minecraft");
+    expect(activityText("online", { channel: room, screen: false }, game)).toBe("Jogando Minecraft");
+    expect(activityText("dnd", { channel: room, screen: false }, game)).toBe("Jogando Minecraft");
+    expect(activityText("online", { channel: room, screen: true }, undefined)).toBe("Compartilhando a tela");
+    expect(activityText("online", { channel: room, screen: false }, undefined)).toBe("Na Sala de reunião");
+    expect(activityText("dnd", { channel: room, screen: false }, undefined)).toBe("Na Sala de reunião");
     expect(activityText("online", undefined, game)).toBe("Jogando Minecraft");
     expect(activityText("idle", undefined, undefined)).toBe("Ausente");
     expect(activityText("online", undefined, undefined)).toBe("");

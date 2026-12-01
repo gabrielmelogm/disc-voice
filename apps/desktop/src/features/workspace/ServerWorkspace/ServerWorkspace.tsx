@@ -168,6 +168,8 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
   const conversation = dms.conversations.find(c => c.channel.id === dmId);
   const inCall = !!voiceState.channel && voiceState.status !== "error";
   const voiceChannels = channels.filter(c => c.type === "voice");
+  // Only the rooms we can see: the list and the profile card never name a private room.
+  const rooms = useMemo(() => roomPresence(channels.filter(c => c.type === "voice"), voiceOccupants(participants, voiceState)), [channels, participants, voiceState]);
   useUpdateChecks(realtime.client);
   useNotifications({
     realtime: realtime.client,
@@ -451,7 +453,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
     void messagePerson(person).catch(cause => { setDmError(message(cause)); show("dms"); });
   };
 
-  return <ServerRolesProvider value={rolesValue}><ProfileCardProvider profiles={visibleProfiles} activities={activities} selfId={user.id} onMessage={profileMessage} friends={friends}><div className={`${styles.appShell} ${styles.workspaceShell}`}
+  return <ServerRolesProvider value={rolesValue}><ProfileCardProvider profiles={visibleProfiles} activities={activities} rooms={rooms} selfId={user.id} onMessage={profileMessage} friends={friends}><div className={`${styles.appShell} ${styles.workspaceShell}`}
     style={panelWidth !== null ? { "--panel-width": `${panelWidth}px` } as CSSProperties : undefined}>
     <div className={styles.workspaceBody} inert={dmsOpen}>
     {server ? <ChannelSidebar server={server} channels={channels} channelId={channelId} unread={unread.counts}
@@ -545,7 +547,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
       onClose={() => setLeavingServer(false)}
       onLeft={() => { setLeavingServer(false); removeServer(server.id, `Você saiu de ${server.name}.`); }} />}
     {membersOpen && server && <MembersDialog server={server} self={user} selfStatus={myStatus.status} members={members.members}
-      rooms={roomPresence(voiceChannels, voiceOccupants(participants, voiceState))} onClose={() => setMembersOpen(false)} />}
+      rooms={rooms} onClose={() => setMembersOpen(false)} />}
 
     {settingsOpen && <Settings user={user} page={settingsPage} onPage={setSettingsPage} onClose={() => setSettingsOpen(false)} onLogout={() => void logout()}
       leaving={leaving} error={logoutError} inCall={inCall} callDevices={callDevices} onUserChange={onUserChange} realtime={realtime.client} />}
