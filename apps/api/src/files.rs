@@ -389,7 +389,7 @@ async fn write(state: &AppState, id: Uuid, kind: &str, bytes: Vec<u8>) -> ApiRes
     Ok("local")
 }
 
-async fn erase(state: &AppState, id: Uuid, storage: &str) {
+pub(crate) async fn erase(state: &AppState, id: Uuid, storage: &str) {
     let result = match (storage, &state.bucket) {
         ("s3", Some(bucket)) => bucket.delete(id).await,
         ("s3", None) => Err("bucket não configurado".into()),

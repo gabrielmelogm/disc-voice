@@ -7,6 +7,7 @@ import { native } from "@/locales/native";
  */
 const MESSAGES = {
   theme_template_invalid: "errorThemeTemplateInvalid",
+  data_export_invalid: "errorDataExportInvalid",
   downloads_folder_missing: "errorDownloadsFolderMissing",
   write_failed: "errorWriteFailed",
   file_invalid: "errorFileInvalid",

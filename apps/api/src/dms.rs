@@ -222,7 +222,7 @@ pub(crate) async fn open(
         server_id: Set(None),
         name: Set("dm".into()),
         kind: Set("dm".into()),
-        created_by: Set(user.id),
+        created_by: Set(Some(user.id)),
         created_at: Set(Utc::now()),
         source: Set("local".into()),
     }

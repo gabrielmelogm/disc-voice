@@ -412,7 +412,11 @@ impl Authors {
         if let Some(id) = user {
             return self.users.get(&id).cloned();
         }
-        let author: DiscordAuthor = serde_json::from_value(discord?.clone()).ok()?;
+        // Neither a noxxie nor a Discord author: the account was deleted.
+        let Some(discord) = discord else {
+            return Some(UserView::removed());
+        };
+        let author: DiscordAuthor = serde_json::from_value(discord.clone()).ok()?;
         Some(
             self.linked
                 .get(&author.id)

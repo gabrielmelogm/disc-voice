@@ -4,6 +4,7 @@ import type pt from "../pt-BR/native";
 export default {
   discordInVoice: "In a voice channel",
   errorThemeTemplateInvalid: "The theme template is invalid.",
+  errorDataExportInvalid: "Couldn't prepare your data.",
   errorDownloadsFolderMissing: "Couldn't find the Downloads folder.",
   errorWriteFailed: "Couldn't save the file.",
   errorFileInvalid: "Invalid file.",

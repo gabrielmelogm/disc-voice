@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { Download, ExternalLink, IdCard, Keyboard, KeyRound, Link2, LogOut, Mic, Palette, RefreshCw, Search, Sparkles, Upload, UserRound, X, type LucideIcon } from "lucide-react";
+import { Download, ExternalLink, IdCard, Keyboard, KeyRound, Link2, LogOut, Mic, Palette, RefreshCw, Search, Sparkles, Trash2, Upload, UserRound, X, type LucideIcon } from "lucide-react";
 import type { BannerColor, DiscordStatus, GifChoice, ProfileUpdate, User } from "@noxxie/shared";
 import { DeviceSettings } from "@/features/settings/DeviceSettings";
 import { RestoreAllShortcuts, Shortcuts } from "@/features/settings/Shortcuts";
@@ -54,12 +54,14 @@ const appearanceOptions: { value: Appearance; label: SettingsMessage }[] = [
 const normalize = (text: string) => lower(text.normalize("NFD").replace(/\p{M}/gu, ""));
 
 /** User settings, in a floating dialog over the app. */
-export function Settings({ user, page, onPage, onClose, onLogout, leaving, error, inCall, callDevices, onUserChange, realtime, voice, voiceState }: {
+export function Settings({ user, page, onPage, onClose, onLogout, onDeleteAccount, leaving, error, inCall, callDevices, onUserChange, realtime, voice, voiceState }: {
   user: User;
   page: SettingsPage;
   onPage: (page: SettingsPage) => void;
   onClose: () => void;
   onLogout: () => void;
+  /** Deletes the account; rejects with the reason when the API refuses. */
+  onDeleteAccount: () => Promise<void>;
   leaving: boolean;
   error: string;
   inCall: boolean;
@@ -124,7 +126,8 @@ export function Settings({ user, page, onPage, onClose, onLogout, leaving, error
             {page === "connections" && <p className="lede">{t("connectionsLede")}</p>}
             {page === "whatsnew" && <p className="lede">{t("whatsNewLede")}</p>}
           </header>
-          {page === "overview" && <Overview user={user} onUserChange={onUserChange} onEditProfile={() => onPage("profile")} onThemes={() => onPage("themes")} />}
+          {page === "overview" && <Overview user={user} onUserChange={onUserChange} onEditProfile={() => onPage("profile")} onThemes={() => onPage("themes")}
+            onDeleteAccount={onDeleteAccount} />}
           {page === "voice" && <DeviceSettings inCall={inCall} callDevices={callDevices} userName={user.name} voice={voice} voiceState={voiceState} />}
           {page === "profile" && <Profile key={user.id} user={user} onUserChange={onUserChange} />}
           {page === "connections" && <Connections realtime={realtime} />}
@@ -137,9 +140,12 @@ export function Settings({ user, page, onPage, onClose, onLogout, leaving, error
   </dialog>;
 }
 
-function Overview({ user, onUserChange, onEditProfile, onThemes }: { user: User; onUserChange: (user: User) => void; onEditProfile: () => void; onThemes: () => void }) {
+function Overview({ user, onUserChange, onEditProfile, onThemes, onDeleteAccount }: {
+  user: User; onUserChange: (user: User) => void; onEditProfile: () => void; onThemes: () => void; onDeleteAccount: () => Promise<void>;
+}) {
   const t = useT(settings);
   const tc = useT(common);
+  const [deleting, setDeleting] = useState(false);
   const [appearance, setAppearance] = useAppearance();
   const custom = themeById(appearance);
   const [showEmail, setShowEmail] = useState(false);
@@ -190,11 +196,93 @@ function Overview({ user, onUserChange, onEditProfile, onThemes }: { user: User;
 
     <Updates />
 
+    <YourData />
+
     <section className={styles.dangerZone}>
       <div><h2>{t("deleteAccount")}</h2><p>{t("deleteAccountHelp")}</p></div>
-      <button className="button danger" disabled title={t("deleteAccountSoon")}>{t("deleteAccount")}</button>
+      <button className="button danger" aria-haspopup="dialog" onClick={() => setDeleting(true)}>{t("deleteAccount")}</button>
     </section>
+    {deleting && <DeleteAccountDialog onConfirm={onDeleteAccount} onClose={() => setDeleting(false)} />}
   </>;
+}
+
+/** Saves the export as a JSON file: in Downloads in the app, or as a download in the browser. */
+async function saveDataExport(data: unknown): Promise<string | null> {
+  const contents = JSON.stringify(data, null, 2) + "\n";
+  if (isTauri()) return invoke<string>("save_data_export", { contents });
+  const url = URL.createObjectURL(new Blob([contents], { type: "application/json" }));
+  const link = Object.assign(document.createElement("a"), { href: url, download: "noxxie-meus-dados.json" });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+  return null;
+}
+
+/** "Baixar meus dados": a copy of everything the account keeps (LGPD). */
+function YourData() {
+  const t = useT(settings);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ saved?: string; error?: string }>({});
+  async function download() {
+    setBusy(true); setResult({});
+    try {
+      const saved = await saveDataExport(await api.exportData());
+      if (saved) setResult({ saved });
+    } catch (cause) { setResult({ error: typeof cause === "string" ? nativeErrorMessage(cause) : message(cause) }); }
+    finally { setBusy(false); }
+  }
+  return <section aria-labelledby="your-data-title">
+    <h2 id="your-data-title" className="settings-section-title">{t("yourData")}</h2>
+    <p className="field-help">{t("yourDataHelp")}</p>
+    <div className="button-row">
+      <button className="button secondary small" disabled={busy} onClick={() => void download()}><Download size={16} />{busy ? t("preparingData") : t("downloadData")}</button>
+    </div>
+    {result.saved && <p className="notice" role="status">{t.rich("dataSaved", { path: <code>{result.saved}</code> })}</p>}
+    {result.error && <p className="inline-error" role="alert">{result.error}</p>}
+  </section>;
+}
+
+/**
+ * Confirms deleting the account. Servers where the person is alone go with
+ * it; owning one with other people makes the API refuse, and the reason shows here.
+ */
+function DeleteAccountDialog({ onConfirm, onClose }: { onConfirm: () => Promise<void>; onClose: () => void }) {
+  const t = useT(settings);
+  const tc = useT(common);
+  const ref = useRef<HTMLDialogElement>(null);
+  const [understood, setUnderstood] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
+  async function confirm() {
+    setBusy(true); setError("");
+    try { await onConfirm(); }
+    catch (cause) { setError(message(cause)); setBusy(false); }
+  }
+  // Escape closes this dialog only, not the settings behind it.
+  return <dialog ref={ref} className="action-dialog" aria-labelledby="delete-account-title"
+    onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); event.preventDefault(); if (!busy) onClose(); } }}
+    onClick={event => event.stopPropagation()}
+    onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
+    <div className="dialog-heading"><h2 id="delete-account-title">{t("deleteAccountTitle")}</h2></div>
+    <p className="lede">{t("deleteAccountText")}</p>
+    <p className="field-help">{t("deleteAccountServers")}</p>
+    <p className="field-help">{t("deleteAccountExport")}</p>
+    <label className="checkbox-label">
+      <input type="checkbox" checked={understood} disabled={busy} onChange={event => setUnderstood(event.target.checked)} />
+      {t("deleteAccountUnderstand")}
+    </label>
+    {error && <p className="inline-error" role="alert">{error}</p>}
+    <div className="dialog-actions">
+      <button type="button" className="button secondary" autoFocus disabled={busy} onClick={onClose}>{tc("cancel")}</button>
+      <button type="button" className="button danger" disabled={busy || !understood} onClick={() => void confirm()}><Trash2 size={16} />{busy ? t("deletingAccount") : t("deleteAccount")}</button>
+    </div>
+  </dialog>;
 }
 
 /**

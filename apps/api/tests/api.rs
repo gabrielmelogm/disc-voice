@@ -7104,3 +7104,373 @@ async fn drawing_on_a_shared_screen() {
         }
     }
 }
+
+#[tokio::test]
+#[ignore = "Requires TEST_DATABASE_URL pointing to a PostgreSQL test database"]
+async fn exporting_and_deleting_an_account() {
+    let db = Database::connect(std::env::var("TEST_DATABASE_URL").expect("Set TEST_DATABASE_URL"))
+        .await
+        .unwrap();
+    Migrator::up(&db, None).await.unwrap();
+    let uploads = std::env::temp_dir().join(format!("noxxie-test-{}", Uuid::new_v4()));
+    let app = router(
+        AppState::new(
+            db.clone(),
+            "https://noxxie.example".into(),
+            fake_google().await,
+        )
+        .with_uploads(uploads.clone()),
+        vec![],
+    );
+    let (ana, ana_id) = register(&app, "Ana").await;
+    let (bia, bia_id) = register(&app, "Bia").await;
+    let (caio, caio_id) = register(&app, "Caio").await;
+
+    // Only the account itself, signed in, can see or delete it.
+    for (method, path) in [("GET", "/me/export"), ("DELETE", "/me")] {
+        assert_eq!(
+            call(&app, method, path, None, None).await.0,
+            StatusCode::UNAUTHORIZED,
+            "{method} {path}"
+        );
+        assert_eq!(
+            call(&app, method, path, Some(&"x".repeat(64)), None)
+                .await
+                .0,
+            StatusCode::UNAUTHORIZED,
+            "{method} {path}"
+        );
+    }
+
+    // Ana owns a server with Bia and one where she is alone.
+    let created = call(
+        &app,
+        "POST",
+        "/servers",
+        Some(&ana),
+        Some(json!({ "name": "Clube" })),
+    )
+    .await
+    .1;
+    let club = created["server"]["id"].as_str().unwrap().to_owned();
+    let code = created["code"].as_str().unwrap().to_owned();
+    let solo = call(
+        &app,
+        "POST",
+        "/servers",
+        Some(&ana),
+        Some(json!({ "name": "Só eu" })),
+    )
+    .await
+    .1["server"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let joined = call(
+        &app,
+        "POST",
+        &format!("/invites/{code}/join"),
+        Some(&bia),
+        None,
+    )
+    .await;
+    assert_eq!(joined.0, StatusCode::OK, "{}", joined.1);
+    let general = call(
+        &app,
+        "POST",
+        &format!("/servers/{club}/channels"),
+        Some(&ana),
+        Some(json!({ "name": "geral" })),
+    )
+    .await
+    .1["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let messages_path = format!("/channels/{general}/messages");
+
+    // A message with a file, a friend and a conversation.
+    let (status, file) = upload(&app, &ana, "notas.txt", b"segredo".to_vec()).await;
+    assert_eq!(status, StatusCode::CREATED, "{file}");
+    let file_id = file["id"].as_str().unwrap().to_owned();
+    let file_url = file["url"].as_str().unwrap().to_owned();
+    let (status, sent) = call(
+        &app,
+        "POST",
+        &messages_path,
+        Some(&ana),
+        Some(json!({ "clientId": Uuid::new_v4(), "content": "Oi, gente", "files": [file_id] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{sent}");
+    let message_id = sent["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        call(
+            &app,
+            "POST",
+            "/friends/requests",
+            Some(&ana),
+            Some(json!({ "userId": caio_id }))
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    assert!(call(
+        &app,
+        "POST",
+        &format!("/friends/requests/{ana_id}/accept"),
+        Some(&caio),
+        None
+    )
+    .await
+    .0
+    .is_success());
+    let (status, opened) = call(
+        &app,
+        "POST",
+        "/dms",
+        Some(&ana),
+        Some(json!({ "userId": bia_id })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{opened}");
+    let dm = opened["channel"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        call(
+            &app,
+            "POST",
+            &format!("/channels/{dm}/messages"),
+            Some(&ana),
+            Some(json!({ "clientId": Uuid::new_v4(), "content": "Só entre nós" })),
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    db.execute(Statement::from_sql_and_values(
+        DbBackend::Postgres,
+        "INSERT INTO discord_accounts (user_id, discord_id, username, access_token, refresh_token) \
+         VALUES ($1, $2, 'ana_dc', 'token-de-acesso', 'token-de-renovacao')",
+        [
+            Uuid::parse_str(&ana_id).unwrap().into(),
+            format!("{}", 9_000_000_000u64 + rand_suffix()).into(),
+        ],
+    ))
+    .await
+    .unwrap();
+
+    // The export has her own data, and only hers, without Discord's tokens.
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/me/export")
+                .header("Authorization", format!("Bearer {ana}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(response.headers()["content-disposition"]
+        .to_str()
+        .unwrap()
+        .starts_with("attachment"));
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    let text = String::from_utf8(bytes.to_vec()).unwrap();
+    assert!(!text.contains("token-de-acesso") && !text.contains("token-de-renovacao"));
+    let export: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(export["profile"]["id"], ana_id);
+    assert!(export["profile"]["email"]
+        .as_str()
+        .unwrap()
+        .starts_with("ana-"));
+    assert_eq!(export["profile"]["googleLinked"], true);
+    let servers = export["servers"].as_array().unwrap();
+    assert_eq!(servers.len(), 2);
+    assert!(servers.iter().all(|s| s["owner"] == true));
+    let messages = export["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 2);
+    assert_eq!(messages[0]["id"], message_id);
+    assert_eq!(messages[0]["content"], "Oi, gente");
+    assert_eq!(messages[0]["server"], "Clube");
+    assert_eq!(messages[0]["channel"], "geral");
+    assert_eq!(messages[1]["channelType"], "dm");
+    assert_eq!(messages[1]["channel"], "Bia");
+    assert_eq!(export["files"][0]["id"], file_id);
+    assert_eq!(export["friendships"][0]["userId"], caio_id);
+    assert_eq!(export["friendships"][0]["direction"], "sent");
+    assert_eq!(export["friendships"][0]["status"], "accepted");
+    assert_eq!(export["discordAccount"]["username"], "ana_dc");
+    // Bia's export has nothing of Ana's.
+    let bias = call(&app, "GET", "/me/export", Some(&bia), None).await.1;
+    assert_eq!(bias["profile"]["id"], bia_id);
+    assert!(bias["messages"].as_array().unwrap().is_empty());
+    assert!(bias["files"].as_array().unwrap().is_empty());
+    assert_eq!(bias["servers"][0]["owner"], false);
+
+    // A server with other people has to be handed over first.
+    let (status, refused) = call(&app, "DELETE", "/me", Some(&ana), None).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert!(refused["error"].as_str().unwrap().contains("\"Clube\""));
+    assert!(!refused["error"].as_str().unwrap().contains("Só eu"));
+    assert_eq!(
+        call(&app, "GET", "/me", Some(&ana), None).await.0,
+        StatusCode::OK
+    );
+    let left = call(
+        &app,
+        "POST",
+        &format!("/servers/{club}/leave"),
+        Some(&ana),
+        Some(json!({ "newOwnerId": bia_id, "silent": true })),
+    )
+    .await;
+    assert_eq!(left.0, StatusCode::NO_CONTENT, "{}", left.1);
+    // Back in the server, so her membership goes with the account.
+    let rejoined = call(
+        &app,
+        "POST",
+        &format!("/invites/{code}/join"),
+        Some(&ana),
+        None,
+    )
+    .await;
+    assert!(rejoined.0.is_success(), "{}", rejoined.1);
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("ws://{}/api/realtime", listener.local_addr().unwrap());
+    let live_app = app.clone();
+    let live = tokio::spawn(async move {
+        axum::serve(listener, live_app).await.unwrap();
+    });
+    let (mut ana_ws, _) = socket(&url, &ana).await;
+    let (mut caio_ws, _) = socket(&url, &caio).await;
+
+    let (status, body) = call(&app, "DELETE", "/me", Some(&ana), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    event(&mut ana_ws, "session.expired").await;
+    event(&mut caio_ws, "friends.changed").await;
+    assert_eq!(
+        call(&app, "GET", "/me", Some(&ana), None).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    // Signing in again makes a new, empty account.
+    let count = |sql: &'static str, id: String| {
+        let db = db.clone();
+        async move {
+            db.query_one(Statement::from_sql_and_values(
+                DbBackend::Postgres,
+                sql,
+                [Uuid::parse_str(&id).unwrap().into()],
+            ))
+            .await
+            .unwrap()
+            .unwrap()
+            .try_get::<i64>("", "n")
+            .unwrap()
+        }
+    };
+    assert_eq!(
+        count(
+            "SELECT count(*) AS n FROM users WHERE id = $1",
+            ana_id.clone()
+        )
+        .await,
+        0
+    );
+    assert_eq!(
+        count(
+            "SELECT count(*) AS n FROM discord_accounts WHERE user_id = $1",
+            ana_id.clone()
+        )
+        .await,
+        0
+    );
+    assert_eq!(
+        count(
+            "SELECT count(*) AS n FROM files WHERE id = $1",
+            file_id.clone()
+        )
+        .await,
+        0
+    );
+    // The server where she was alone went with her; the other stays with Bia.
+    assert_eq!(
+        count(
+            "SELECT count(*) AS n FROM servers WHERE id = $1",
+            solo.clone()
+        )
+        .await,
+        0
+    );
+    assert_eq!(
+        count(
+            "SELECT count(*) AS n FROM channels WHERE id = $1",
+            dm.clone()
+        )
+        .await,
+        0
+    );
+    assert_eq!(
+        count(
+            "SELECT count(*) AS n FROM channels WHERE id = $1",
+            general.clone()
+        )
+        .await,
+        1
+    );
+    // Her message stays, from "Usuário removido", without the file.
+    let page = call(&app, "GET", &messages_path, Some(&bia), None).await.1;
+    let kept = page["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["id"] == message_id)
+        .expect("the message stays")
+        .clone();
+    assert_eq!(kept["content"], "Oi, gente");
+    assert_eq!(kept["author"]["name"], "Usuário removido");
+    assert_eq!(kept["author"]["removed"], true);
+    assert_ne!(kept["author"]["id"], ana_id);
+    assert_eq!(kept["attachments"][0]["deleted"], true);
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(&file_url)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    assert!(!uploads
+        .join(Uuid::parse_str(&file_id).unwrap().simple().to_string())
+        .exists());
+    // Bia's and Caio's lists no longer have her.
+    let members = call(
+        &app,
+        "GET",
+        &format!("/servers/{club}/members"),
+        Some(&bia),
+        None,
+    )
+    .await
+    .1;
+    assert!(!members.to_string().contains(&ana_id));
+    let friends = call(&app, "GET", "/friends", Some(&caio), None).await.1;
+    assert!(!friends.to_string().contains(&ana_id));
+    assert!(call(&app, "GET", "/dms", Some(&bia), None)
+        .await
+        .1
+        .as_array()
+        .unwrap()
+        .is_empty());
+    live.abort();
+}
+
+fn rand_suffix() -> u64 {
+    Uuid::new_v4().as_u64_pair().0 % 1_000_000_000
+}

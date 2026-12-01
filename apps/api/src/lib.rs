@@ -1,3 +1,4 @@
+mod account;
 mod activity;
 pub mod discord;
 mod dms;
@@ -151,7 +152,11 @@ pub fn router(state: AppState, origins: Vec<HeaderValue>) -> Router {
         None => router,
     };
     let protected = Router::new()
-        .route("/me", get(me).patch(profile::update))
+        .route(
+            "/me",
+            get(me).patch(profile::update).delete(account::remove),
+        )
+        .route("/me/export", get(account::export))
         .route("/search", get(search::search))
         .route("/auth/logout", post(logout))
         .route("/servers", get(list_servers).post(create_server))
@@ -438,6 +443,22 @@ pub struct UserView {
     /// Discord username of an author known only from imported messages.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub discord: Option<String>,
+    /// Author of messages whose account was deleted ("Usuário removido").
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub removed: bool,
+}
+
+impl UserView {
+    /// Stands for a deleted account on the messages it left in servers.
+    pub(crate) fn removed() -> Self {
+        Self {
+            id: Uuid::nil(),
+            name: "Usuário removido".into(),
+            banner: profile::DEFAULT_BANNER.into(),
+            removed: true,
+            ..Default::default()
+        }
+    }
 }
 
 impl From<user::Model> for UserView {
@@ -456,6 +477,7 @@ impl From<user::Model> for UserView {
             banner_gif: user.banner_gif,
             banner_still: user.banner_still,
             discord: None,
+            removed: false,
         }
     }
 }
@@ -980,7 +1002,7 @@ async fn create_channel(
         server_id: Set(Some(id)),
         name: Set(name),
         kind: Set(input.kind.as_str().into()),
-        created_by: Set(user.id),
+        created_by: Set(Some(user.id)),
         created_at: Set(Utc::now()),
         source: Set("local".into()),
     }

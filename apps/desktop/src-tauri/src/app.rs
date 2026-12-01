@@ -47,15 +47,39 @@ fn save_theme_template<R: tauri::Runtime>(
     if contents.len() > MAX_BYTES || !contents.trim_start().starts_with('{') {
         return Err("theme_template_invalid".into());
     }
-    let folder = downloads(&app)?;
-    let mut path = folder.join("tema-noxxie.json");
+    save_json(&app, "tema-noxxie", &contents)
+}
+
+/// Saves the copy of the account's data (`GET /api/me/export`) in the
+/// Downloads folder and shows it in the file manager, like the theme template.
+#[tauri::command]
+fn save_data_export<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    contents: String,
+) -> Result<String, String> {
+    // Everything someone ever wrote fits easily; this only bounds the write.
+    const MAX_BYTES: usize = 512 * 1024 * 1024;
+    if contents.len() > MAX_BYTES || !contents.trim_start().starts_with('{') {
+        return Err("data_export_invalid".into());
+    }
+    save_json(&app, "noxxie-meus-dados", &contents)
+}
+
+/// Writes `{stem}.json` (or `{stem} (2).json`…) in Downloads and reveals it.
+fn save_json<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    stem: &str,
+    contents: &str,
+) -> Result<String, String> {
+    let folder = downloads(app)?;
+    let mut path = folder.join(format!("{stem}.json"));
     let mut copy = 2;
     while path.exists() {
-        path = folder.join(format!("tema-noxxie ({copy}).json"));
+        path = folder.join(format!("{stem} ({copy}).json"));
         copy += 1;
     }
     std::fs::write(&path, contents).map_err(|error| {
-        eprintln!("Não foi possível salvar o modelo de tema: {error}");
+        eprintln!("Não foi possível salvar {stem}.json: {error}");
         "write_failed".to_string()
     })?;
     let _ = tauri_plugin_opener::reveal_item_in_dir(&path);
@@ -320,6 +344,7 @@ pub fn run() {
             discord_rpc::discord_presence,
             browser::open_url,
             save_theme_template,
+            save_data_export,
             save_media,
             updater_platform,
             overlay::native::overlay_show,

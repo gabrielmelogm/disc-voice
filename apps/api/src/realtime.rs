@@ -1419,7 +1419,7 @@ mod tests {
             server_id: Some(server),
             name: "voz".into(),
             kind: "voice".into(),
-            created_by: Uuid::new_v4(),
+            created_by: Some(Uuid::new_v4()),
             created_at: Utc::now(),
             source: "local".into(),
         }
