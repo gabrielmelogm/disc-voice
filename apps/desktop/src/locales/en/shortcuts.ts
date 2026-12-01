@@ -6,13 +6,16 @@ export default {
   groupCall: "Call",
   groupCallHint: "Only work during a call",
   groupGeneral: "General",
-  groupGeneralHint: "Works even while you type",
+  groupGeneralHint: "Work even while you type",
 
   mute: "Mute / unmute microphone",
   camera: "Turn camera on / off",
   deafen: "Deafen",
   screen: "Share screen",
   search: "Search",
+  settings: "Open settings",
+  servers: "Manage servers",
+  friends: "Friends",
 
   defaultIs: "Default: {keys}",
   noDefault: "No default shortcut",
@@ -32,5 +35,5 @@ export default {
   conflict: "{keys} is already used by {command}. Move it to this command?",
   cancel: "Cancel",
   swap: "Move",
-  footer: "Shortcuts work while noxxie is focused, on any screen, and don't fire while you type, except Search. They're saved on this computer only.",
+  footer: "Shortcuts work while noxxie is focused, on any screen, and the call ones don't fire while you type. They're saved on this computer only.",
 } satisfies Translation<typeof pt>;

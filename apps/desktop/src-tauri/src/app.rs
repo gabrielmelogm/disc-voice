@@ -240,6 +240,9 @@ pub fn run() {
                 window.set_decorations(false)?;
                 window.set_shadow(true)?;
             }
+            // Ctrl+P, Ctrl+F, F5 and the like belong to a browser, not to the app.
+            #[cfg(windows)]
+            crate::webview2::disable_browser_shortcuts(app);
             #[cfg(target_os = "linux")]
             crate::linux::enable_media(app)?;
             Ok(())

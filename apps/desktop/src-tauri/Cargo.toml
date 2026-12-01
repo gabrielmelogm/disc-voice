@@ -29,6 +29,9 @@ disc-video = { path = "../../../packages/video-engine" }
 [target.'cfg(windows)'.dependencies]
 tauri-winrt-notification = "0.8"
 winreg = "0.56"
+# Turns off WebView2's browser shortcuts (Ctrl+P, Ctrl+F, F5...): same versions as wry's.
+webview2-com = "0.39"
+windows-core = "0.62"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 disc-call = { path = "../../../packages/call-engine" }

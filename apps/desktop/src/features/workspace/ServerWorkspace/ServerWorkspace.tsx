@@ -287,6 +287,15 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
   const [askingScreen, setAskingScreen] = useState(false);
   const callLive = inCall && voiceState.status === "connected";
   useShortcut("search", () => setSearching(true));
+  // Going somewhere closes what is open over the screen first.
+  const leaveOverlays = () => { setSettingsOpen(false); setSearching(false); setServersOpen(false); setFilesOpen(false); };
+  useShortcut("settings", () => {
+    if (settingsOpen) { setSettingsOpen(false); return; }
+    leaveOverlays();
+    openSettings("overview");
+  });
+  useShortcut("servers", () => { leaveOverlays(); setServersOpen(true); });
+  useShortcut("friends", () => { leaveOverlays(); setDmId(null); show("dms"); });
   useShortcut("mute", () => { if (inCall) voice.toggleMute(); });
   useShortcut("deafen", () => { if (inCall) voice.toggleDeafen(); });
   useShortcut("camera", () => {

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { HeadphoneOff, Info, Mic, Monitor, Plus, RotateCcw, Search, TriangleAlert, Video, X, type LucideIcon } from "lucide-react";
+import {
+  HeadphoneOff, Info, LayoutGrid, Mic, Monitor, Plus, RotateCcw, Search, Settings2, TriangleAlert, Users, Video, X, type LucideIcon,
+} from "lucide-react";
 import { useT } from "@/i18n";
 import { shortcuts as messages } from "@/locales/shortcuts";
 import {
@@ -10,7 +12,9 @@ import { acceleratorFrom } from "@/lib/voiceInput";
 import { Keys } from "@/shared/ShortcutHint";
 import styles from "./Shortcuts.module.css";
 
-const icons: Record<CommandId, LucideIcon> = { mute: Mic, camera: Video, deafen: HeadphoneOff, screen: Monitor, search: Search };
+const icons: Record<CommandId, LucideIcon> = {
+  mute: Mic, camera: Video, deafen: HeadphoneOff, screen: Monitor, search: Search, settings: Settings2, servers: LayoutGrid, friends: Users,
+};
 const groups: { id: CommandGroup; title: "groupCall" | "groupGeneral"; hint: "groupCallHint" | "groupGeneralHint" }[] = [
   { id: "call", title: "groupCall", hint: "groupCallHint" },
   { id: "general", title: "groupGeneral", hint: "groupGeneralHint" },

@@ -10,7 +10,7 @@ import { CallChip } from "@/features/voice/CallNav";
 import { ScreenShareDialog } from "@/features/voice/ScreenShareDialog";
 import { UpdateButton } from "@/features/settings/UpdateDialog";
 import { Avatar, Badge, unreadLabel } from "@/shared/ui";
-import { ShortcutHint } from "@/shared/ShortcutHint";
+import { MenuShortcut, ShortcutHint, useAriaShortcuts } from "@/shared/ShortcutHint";
 import { useT } from "@/i18n";
 import { workspace } from "@/locales/workspace";
 import styles from "./AppBar.module.css";
@@ -229,6 +229,8 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
 }) {
   const t = useT(workspace);
   const [menu, setMenu] = useState<"servers" | "mic" | "camera" | "account" | null>(null);
+  const serversKeys = useAriaShortcuts("servers");
+  const settingsKeys = useAriaShortcuts("settings");
   const ref = useRef<HTMLElement>(null);
   const inCall = !!voiceState.channel && voiceState.status !== "error";
   const mode = !inCall ? "app" : viewingCall ? "call" : "away";
@@ -266,7 +268,7 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
         })}
         {!servers.length && <p className="menu-empty">{t("noServers")}</p>}
         <hr />
-        {onManageServers && <button role="menuitem" onClick={pick(onManageServers)}><span className="menu-icon"><LayoutGrid size={16} /></span>{t("manageServers")}</button>}
+        {onManageServers && <button role="menuitem" aria-keyshortcuts={serversKeys} onClick={pick(onManageServers)}><span className="menu-icon"><LayoutGrid size={16} /></span>{t("manageServers")}<MenuShortcut command="servers" /></button>}
         <button role="menuitem" onClick={pick(onCreateServer)}><span className="menu-icon"><Plus size={16} /></span>{t("createServer")}</button>
         <button role="menuitem" onClick={pick(onJoinServer)}><span className="menu-icon"><LogIn size={16} /></span>{t("joinWithInvite")}</button>
         {server && onLeaveServer && <>
@@ -322,7 +324,7 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
           {option.value === chosenStatus && <Check size={16} />}
         </button>)}
         <hr />
-        <button role="menuitem" onClick={pick(onSettings)}><span className="menu-icon"><Settings2 size={16} /></span>{t("settings")}</button>
+        <button role="menuitem" aria-keyshortcuts={settingsKeys} onClick={pick(onSettings)}><span className="menu-icon"><Settings2 size={16} /></span>{t("settings")}<MenuShortcut command="settings" /></button>
       </div>}
     </div>
   </nav>;

@@ -8,7 +8,7 @@ import { acceleratorFrom, isAccelerator, keyLabel } from "@/lib/voiceInput";
  * each command does with `useShortcut`.
  */
 
-export type CommandId = "mute" | "camera" | "deafen" | "screen" | "search";
+export type CommandId = "mute" | "camera" | "deafen" | "screen" | "search" | "settings" | "servers" | "friends";
 export type CommandGroup = "call" | "general";
 
 export const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -29,7 +29,11 @@ export const COMMANDS: Command[] = [
   { id: "camera", group: "call", defaults: () => [`${mod()}+KeyE`] },
   { id: "deafen", group: "call", defaults: () => [`${mod()}+KeyM`] },
   { id: "screen", group: "call", defaults: () => [`${mod()}+Shift+KeyS`] },
+  // Going somewhere: the combinations type nothing, so they also work in a text field.
   { id: "search", group: "general", defaults: () => [`${mod()}+KeyK`], whileTyping: true },
+  { id: "settings", group: "general", defaults: () => [`${mod()}+Semicolon`], whileTyping: true },
+  { id: "servers", group: "general", defaults: () => [`${mod()}+Shift+KeyP`], whileTyping: true },
+  { id: "friends", group: "general", defaults: () => [`${mod()}+Shift+KeyF`], whileTyping: true },
 ];
 
 export type Bindings = Record<CommandId, string[]>;
