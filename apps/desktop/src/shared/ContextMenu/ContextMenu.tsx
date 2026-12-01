@@ -74,7 +74,7 @@ function SliderRow({ item }: { item: MenuSlider }) {
     onPointerEnter={() => row.current?.querySelector<HTMLElement>("[role='slider']")?.focus()}>
     <span><span>{item.label}</span><output>{text}</output></span>
     <ElasticSlider value={value} startingValue={item.min} maxValue={item.max} isStepped stepSize={item.step ?? 1}
-      ariaLabel={item.label} formatValue={item.format} valuePosition="none" tabIndex={-1} containerKeys
+      ariaLabel={item.label} formatValue={item.format} valuePosition="none" tabIndex={-1} containerKeys wheel
       thickness={6} activeThickness={10} maxStretch={20} restOpacity={1}
       rangeColor="var(--brand)" iconColor="var(--ink-muted)" trackColor="var(--fill)"
       leftIcon={<Volume1 size={16} strokeWidth={1.75} />} rightIcon={<Volume2 size={16} strokeWidth={1.75} />}

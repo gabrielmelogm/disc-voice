@@ -66,6 +66,26 @@ describe("ElasticSlider", () => {
     await waitFor(() => expect(range.style.clipPath).not.toBe(before));
   });
 
+  it("moves with the scroll wheel over the slider, icons included", () => {
+    const change = vi.fn();
+    const { container } = render(<ElasticSlider defaultValue={50} isStepped stepSize={5} maxValue={55} wheel ariaLabel="Volume" onChange={change} />);
+    const slider = screen.getByRole("slider", { name: "Volume" });
+    fireEvent.wheel(slider, { deltaY: -100 });
+    expect(change).toHaveBeenLastCalledWith(55);
+    // At the end: it stays there.
+    fireEvent.wheel(slider, { deltaY: -100 });
+    expect(change).toHaveBeenCalledTimes(1);
+    fireEvent.wheel(container.querySelector(".elastic-slider__icon")!, { deltaY: 100 });
+    expect(change).toHaveBeenLastCalledWith(50);
+  });
+
+  it("ignores the wheel unless asked", () => {
+    const change = vi.fn();
+    render(<ElasticSlider defaultValue={50} ariaLabel="Volume" onChange={change} />);
+    fireEvent.wheel(screen.getByRole("slider", { name: "Volume" }), { deltaY: -100 });
+    expect(change).not.toHaveBeenCalled();
+  });
+
   it("does nothing while disabled", () => {
     const change = vi.fn();
     render(<ElasticSlider disabled ariaLabel="Volume" onChange={change} />);

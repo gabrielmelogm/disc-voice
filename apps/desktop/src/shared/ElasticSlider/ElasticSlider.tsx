@@ -82,6 +82,7 @@ export interface ElasticSliderProps {
   maxStretch?: number;
   bounce?: number;
   jumpToClick?: boolean;
+  /** The scroll wheel over the slider moves the value (up or right raises it). */
   wheel?: boolean;
   trackColor?: string;
   rangeColor?: string;
@@ -408,7 +409,8 @@ export function ElasticSlider({
   }, [growOnHover]);
 
   useEffect(() => {
-    const hit = hitRef.current;
+    // Anywhere over the slider, icons included.
+    const hit = rootRef.current;
     if (!hit || !wheel || disabled) return undefined;
     let timer = 0;
     const onWheel = (event: WheelEvent) => {
