@@ -3,13 +3,16 @@ export default {
   groupCall: "Chamada",
   groupCallHint: "Só funcionam durante uma chamada",
   groupGeneral: "Geral",
-  groupGeneralHint: "Funciona até enquanto você digita",
+  groupGeneralHint: "Funcionam até enquanto você digita",
 
   mute: "Silenciar / ativar microfone",
   camera: "Ligar / desligar câmera",
   deafen: "Ensurdecer",
   screen: "Compartilhar tela",
   search: "Buscar",
+  settings: "Abrir configurações",
+  servers: "Gerenciar servidores",
+  friends: "Amigos",
 
   defaultIs: "Padrão: {keys}",
   noDefault: "Sem atalho padrão",
@@ -29,5 +32,5 @@ export default {
   conflict: "{keys} já é usado em {command}. Trocar para este comando?",
   cancel: "Cancelar",
   swap: "Trocar",
-  footer: "Os atalhos funcionam com o noxxie em foco, em qualquer tela, e não disparam enquanto você digita, exceto Buscar. Ficam salvos só neste computador.",
+  footer: "Os atalhos funcionam com o noxxie em foco, em qualquer tela, e os de chamada não disparam enquanto você digita. Ficam salvos só neste computador.",
 };

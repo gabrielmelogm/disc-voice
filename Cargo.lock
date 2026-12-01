@@ -3649,6 +3649,8 @@ dependencies = [
  "tauri-plugin-updater",
  "tauri-winrt-notification",
  "webkit2gtk",
+ "webview2-com",
+ "windows-core 0.62.2",
  "winreg",
 ]
 

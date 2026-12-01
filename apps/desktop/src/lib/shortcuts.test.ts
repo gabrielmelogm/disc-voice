@@ -17,10 +17,12 @@ beforeEach(() => {
 afterEach(() => { document.body.innerHTML = ""; });
 
 describe("shortcuts", () => {
-  it("starts with the five default shortcuts", () => {
+  it("starts with the default shortcuts", () => {
     expect(getBindings()).toEqual({
       mute: ["Control+KeyD"], camera: ["Control+KeyE"], deafen: ["Control+KeyM"], screen: ["Control+Shift+KeyS"], search: ["Control+KeyK"],
+      settings: ["Control+Semicolon"], servers: ["Control+Shift+KeyP"], friends: ["Control+Shift+KeyF"],
     });
+    expect(shortcutText("Control+Semicolon")).toBe("Ctrl + ;");
     expect(shortcutText("Control+Shift+KeyS")).toBe("Ctrl + Shift + S");
     expect(ariaShortcuts(["Control+KeyD", "F8"])).toBe("Control+D F8");
   });
@@ -85,6 +87,8 @@ describe("shortcuts", () => {
     expect(mute).toHaveBeenCalledOnce();
     press({ key: "k", code: "KeyK", ctrlKey: true }, input);
     expect(search).toHaveBeenCalledOnce();
+    // Going somewhere works while typing too.
+    expect(commandFor(Object.assign(new KeyboardEvent("keydown", { key: "F", code: "KeyF", ctrlKey: true, shiftKey: true }), {}))).toBe("friends");
 
     // Held down, a key repeats: the command runs once.
     press({ key: "d", code: "KeyD", ctrlKey: true, repeat: true });

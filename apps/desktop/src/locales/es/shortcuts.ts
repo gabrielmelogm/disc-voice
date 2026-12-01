@@ -6,13 +6,16 @@ export default {
   groupCall: "Llamada",
   groupCallHint: "Solo funcionan durante una llamada",
   groupGeneral: "General",
-  groupGeneralHint: "Funciona incluso mientras escribes",
+  groupGeneralHint: "Funcionan incluso mientras escribes",
 
   mute: "Silenciar / activar micrófono",
   camera: "Encender / apagar cámara",
   deafen: "Ensordecer",
   screen: "Compartir pantalla",
   search: "Buscar",
+  settings: "Abrir configuración",
+  servers: "Administrar servidores",
+  friends: "Amigos",
 
   defaultIs: "Predeterminado: {keys}",
   noDefault: "Sin atajo predeterminado",
@@ -32,5 +35,5 @@ export default {
   conflict: "{keys} ya se usa en {command}. ¿Pasarlo a este comando?",
   cancel: "Cancelar",
   swap: "Cambiar",
-  footer: "Los atajos funcionan con noxxie en primer plano, en cualquier pantalla, y no se activan mientras escribes, salvo Buscar. Se guardan solo en este equipo.",
+  footer: "Los atajos funcionan con noxxie en primer plano, en cualquier pantalla, y los de llamada no se activan mientras escribes. Se guardan solo en este equipo.",
 } satisfies Translation<typeof pt>;

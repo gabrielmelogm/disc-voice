@@ -26,6 +26,8 @@ mod screen;
 mod sounds;
 #[cfg(any(windows, target_os = "linux"))]
 mod tray;
+#[cfg(windows)]
+mod webview2;
 
 #[cfg(any(windows, target_os = "linux"))]
 fn main() {
