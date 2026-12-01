@@ -6136,3 +6136,112 @@ async fn managing_invites() {
         .unwrap();
     }
 }
+
+#[tokio::test]
+#[ignore = "Requires TEST_DATABASE_URL pointing to a PostgreSQL test database"]
+async fn calling_someone_into_a_voice_room() {
+    let db = Database::connect(std::env::var("TEST_DATABASE_URL").expect("Set TEST_DATABASE_URL"))
+        .await
+        .unwrap();
+    Migrator::up(&db, None).await.unwrap();
+    let app = router(
+        AppState::new(
+            db.clone(),
+            "https://noxxie.example".into(),
+            fake_google().await,
+        ),
+        vec![],
+    );
+    let (owner, owner_id) = register(&app, "Dona").await;
+    let (guest, guest_id) = register(&app, "Convidada").await;
+    let (outsider, outsider_id) = register(&app, "Estranha").await;
+    let created = call(
+        &app,
+        "POST",
+        "/servers",
+        Some(&owner),
+        Some(json!({ "name": "Chamadas" })),
+    )
+    .await
+    .1;
+    let server_id = created["server"]["id"].as_str().unwrap().to_owned();
+    let code = created["code"].as_str().unwrap();
+    call(
+        &app,
+        "POST",
+        &format!("/invites/{code}/join"),
+        Some(&guest),
+        None,
+    )
+    .await;
+    let voice = call(
+        &app,
+        "POST",
+        &format!("/servers/{server_id}/channels"),
+        Some(&owner),
+        Some(json!({ "name": "sala", "type": "voice" })),
+    )
+    .await
+    .1;
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("ws://{}/api/realtime", listener.local_addr().unwrap());
+    let live_app = app.clone();
+    let live = tokio::spawn(async move {
+        axum::serve(listener, live_app).await.unwrap();
+    });
+    let (mut owner_ws, _) = socket(&url, &owner).await;
+    let (mut guest_ws, _) = socket(&url, &guest).await;
+    let (_outsider_ws, _) = socket(&url, &outsider).await;
+    let ring = |user: &str| json!({ "type": "voice.ring", "userId": user });
+
+    // Only from inside a voice room.
+    emit(&mut owner_ws, ring(&guest_id)).await;
+    let error = event(&mut owner_ws, "error").await;
+    assert_eq!(error["operation"], "voice.ring");
+    emit(&mut owner_ws, json!({ "type": "voice.join", "channelId": voice["id"], "muted": false, "deafened": false })).await;
+    event(&mut owner_ws, "voice.joined").await;
+
+    // Someone outside the server has no access to the room.
+    emit(&mut owner_ws, ring(&outsider_id)).await;
+    let error = event(&mut owner_ws, "error").await;
+    assert_eq!(error["operation"], "voice.ring");
+    assert_eq!(error["message"], "Essa pessoa não tem acesso a esta sala.");
+
+    emit(&mut owner_ws, ring(&guest_id)).await;
+    let rang = event(&mut guest_ws, "voice.ring").await;
+    assert_eq!(rang["caller"]["id"], owner_id);
+    assert_eq!(rang["channelId"], voice["id"]);
+    assert_eq!(rang["channelName"], "sala");
+    assert_eq!(rang["serverName"], "Chamadas");
+    assert_eq!(
+        event(&mut owner_ws, "voice.ring.started").await["user"]["id"],
+        guest_id
+    );
+    // A forged decline (from the caller, for themselves) changes nothing.
+    emit(
+        &mut owner_ws,
+        json!({ "type": "voice.ring.decline", "callerId": owner_id }),
+    )
+    .await;
+    emit(
+        &mut guest_ws,
+        json!({ "type": "voice.ring.decline", "callerId": owner_id }),
+    )
+    .await;
+    let ended = event(&mut owner_ws, "voice.ring.ended").await;
+    assert_eq!(ended["reason"], "declined");
+    assert_eq!(ended["user"]["id"], guest_id);
+    assert_eq!(
+        event(&mut guest_ws, "voice.ring.ended").await["reason"],
+        "declined"
+    );
+
+    // Calling the same person again right away is throttled.
+    emit(&mut owner_ws, ring(&guest_id)).await;
+    assert_eq!(
+        event(&mut owner_ws, "error").await["operation"],
+        "voice.ring"
+    );
+    live.abort();
+}

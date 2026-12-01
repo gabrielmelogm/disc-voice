@@ -1,7 +1,8 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { Channel } from "@noxxie/shared";
+import type { Channel, VoiceParticipant } from "@noxxie/shared";
+import { ProfileCardProvider } from "@/features/profile/ProfileCard";
 import type { VoiceState } from "@/lib/voice";
 import { ChannelSidebar } from "./ChannelSidebar";
 
@@ -35,5 +36,64 @@ describe("channel right-click menu", () => {
     sidebar();
     fireEvent.contextMenu(screen.getByRole("button", { name: "geral" }));
     expect(screen.queryByRole("menu")).toBeNull();
+  });
+});
+
+describe("voice rooms", () => {
+  const person = (id: string, name: string, extra: Partial<VoiceParticipant> = {}): VoiceParticipant =>
+    ({ peerId: `peer-${id}`, user: { id, name } as VoiceParticipant["user"], muted: false, deafened: false, screen: false, ...extra });
+  const rooms: Channel[] = [
+    { id: "voice-1", serverId: server.id, name: "sala", type: "voice" },
+    { id: "voice-2", serverId: server.id, name: "papo", type: "voice" },
+  ];
+  const people = {
+    "voice-1": [person("user-1", "Levi"), person("user-2", "Diego", { screen: true })],
+    "voice-2": ["Gabi", "Hugo", "Isa", "Bruno", "Elisa"].map((name, i) => person(`p${i}`, name, { muted: i === 2, deafened: i === 2 })),
+  };
+
+  it("shows faces while closed and lists the people when opened", async () => {
+    const user = userEvent.setup();
+    sidebar({ channels: rooms, participants: people });
+    const papo = screen.getByRole("region", { name: "papo" });
+    expect(within(papo).getByText("+1")).toBeInTheDocument();
+    const toggle = within(papo).getByRole("button", { name: "Mostrar quem está em papo" });
+    expect(toggle).toHaveTextContent("5");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await user.click(toggle);
+    expect(within(papo).getByRole("button", { name: "Recolher papo" })).toHaveAttribute("aria-expanded", "true");
+    expect(within(within(papo).getByRole("list")).getAllByRole("listitem")).toHaveLength(5);
+    expect(within(papo).getByRole("button", { name: "Isa, áudio desligado. Abrir opções" })).toBeInTheDocument();
+    expect(within(papo).getByRole("button", { name: "Entrar em papo" })).toHaveTextContent("Entrar na sala");
+  });
+
+  it("keeps the live tag beside the name, or at the bottom in the user's own room", () => {
+    const here = { ...voiceState, channel: rooms[0], status: "connected", participants: people["voice-1"] } as unknown as VoiceState;
+    sidebar({ channels: rooms, participants: people });
+    const sala = () => screen.getByRole("region", { name: "sala" });
+    expect(within(sala().firstElementChild as HTMLElement).getByText("AO VIVO")).toBeInTheDocument();
+    cleanup();
+    sidebar({ channels: rooms, participants: people, voiceState: here });
+    expect(within(sala().firstElementChild as HTMLElement).queryByText("AO VIVO")).toBeNull();
+    expect(within(sala()).getByText("AO VIVO")).toBeInTheDocument();
+    expect(within(sala()).queryByRole("button", { name: "Entrar em sala" })).toBeNull();
+  });
+
+  it("opens a person's menu with a call into the user's room", async () => {
+    const user = userEvent.setup();
+    const onCall = vi.fn();
+    render(<ProfileCardProvider profiles={{}} selfId="user-1" call={{ roomName: "sala", canCall: p => p.id !== "user-1", onCall }}>
+      <ChannelSidebar server={server} channels={rooms} channelId={null} participants={people} voiceState={voiceState} selfId="user-1"
+        loading={false} error="" onSelect={() => {}} onJoin={() => {}} onReload={() => {}} />
+    </ProfileCardProvider>);
+    await user.click(screen.getByRole("button", { name: "Mostrar quem está em papo" }));
+    await user.click(screen.getByRole("button", { name: "Gabi. Abrir opções" }));
+    const menu = screen.getByRole("menu", { name: "Ações de Gabi" });
+    expect(within(menu).getByText("Em papo")).toBeInTheDocument();
+    await user.click(within(menu).getByRole("menuitem", { name: "Chamar para sala" }));
+    expect(onCall).toHaveBeenCalledWith(expect.objectContaining({ id: "p0" }));
+    // Nobody calls themselves.
+    await user.click(screen.getByRole("button", { name: "Mostrar quem está em sala" }));
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Levi (você). Abrir opções" }));
+    expect(screen.queryByRole("menuitem", { name: "Chamar para sala" })).toBeNull();
   });
 });

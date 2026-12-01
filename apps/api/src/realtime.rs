@@ -70,6 +70,47 @@ pub(crate) struct Controls {
     pub screen_audio: bool,
 }
 
+/// How long a call to join a voice room rings before it counts as unanswered.
+pub(crate) const RING_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// The same person can be called again by the same caller only after this.
+const RING_INTERVAL: std::time::Duration = std::time::Duration::from_secs(15);
+
+/// Calls a person may have ringing at once.
+const MAX_RINGS_PER_CALLER: usize = 5;
+
+/// Someone in a voice room calling another member into it (`voice.ring`).
+#[derive(Clone)]
+struct Ring {
+    caller: UserView,
+    target: UserView,
+    channel: Uuid,
+    started: Instant,
+}
+
+/// Why a call stopped ringing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RingEnd {
+    /// The person joined the room.
+    Accepted,
+    Declined,
+    /// Nobody answered in [`RING_TIMEOUT`].
+    Timeout,
+    /// The caller left the room (or it was deleted).
+    Cancelled,
+}
+
+impl RingEnd {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Accepted => "accepted",
+            Self::Declined => "declined",
+            Self::Timeout => "timeout",
+            Self::Cancelled => "cancelled",
+        }
+    }
+}
+
 pub(crate) struct Hub {
     clients: Mutex<HashMap<Uuid, Client>>,
     events: broadcast::Sender<Event>,
@@ -79,6 +120,10 @@ pub(crate) struct Hub {
     typing: Mutex<HashMap<(Uuid, Uuid), Instant>>,
     /// Status each user chose (idle, do not disturb); online when absent.
     statuses: Mutex<HashMap<Uuid, Status>>,
+    /// Calls ringing now, by (caller, called person). Locked after `clients`.
+    rings: Mutex<HashMap<(Uuid, Uuid), Ring>>,
+    /// When each caller last called each person, to throttle repeated calls.
+    rung: Mutex<HashMap<(Uuid, Uuid), Instant>>,
 }
 
 impl Hub {
@@ -88,6 +133,8 @@ impl Hub {
             activities: Mutex::new(HashMap::new()),
             statuses: Mutex::new(HashMap::new()),
             typing: Mutex::new(HashMap::new()),
+            rings: Mutex::new(HashMap::new()),
+            rung: Mutex::new(HashMap::new()),
             events: broadcast::channel(512).0,
             capacity: std::env::var("VOICE_CHANNEL_CAPACITY")
                 .ok()
@@ -137,6 +184,197 @@ impl Hub {
             }),
             false,
         );
+        self.settle_rings(clients, voice.channel);
+    }
+
+    /// Every live connection of these accounts.
+    fn connections_of(clients: &HashMap<Uuid, Client>, users: &[Uuid]) -> Vec<Uuid> {
+        clients
+            .iter()
+            .filter(|(_, c)| users.contains(&c.user.id))
+            .map(|(id, _)| *id)
+            .collect()
+    }
+
+    fn in_room(clients: &HashMap<Uuid, Client>, user: Uuid, channel: Uuid) -> bool {
+        clients
+            .values()
+            .any(|c| c.user.id == user && c.voice.as_ref().is_some_and(|v| v.channel == channel))
+    }
+
+    /// Tells the caller and the called person that a call stopped ringing.
+    fn ring_ended(&self, clients: &HashMap<Uuid, Client>, ring: &Ring, reason: RingEnd) {
+        self.emit(
+            Self::connections_of(clients, &[ring.caller.id, ring.target.id]),
+            json!({
+                "type": "voice.ring.ended", "caller": ring.caller, "user": ring.target,
+                "channelId": ring.channel, "reason": reason.as_str()
+            }),
+            false,
+        );
+    }
+
+    /// After a room changed: calls whose person arrived were answered, and
+    /// calls whose caller is gone stop ringing.
+    fn settle_rings(&self, clients: &HashMap<Uuid, Client>, channel: Uuid) {
+        let mut rings = self.rings.lock().unwrap();
+        let mut ended = Vec::new();
+        rings.retain(|_, ring| {
+            if ring.channel != channel {
+                return true;
+            }
+            let reason = if Self::in_room(clients, ring.target.id, channel) {
+                RingEnd::Accepted
+            } else if !Self::in_room(clients, ring.caller.id, channel) {
+                RingEnd::Cancelled
+            } else {
+                return true;
+            };
+            ended.push((ring.clone(), reason));
+            false
+        });
+        drop(rings);
+        for (ring, reason) in ended {
+            self.ring_ended(clients, &ring, reason);
+        }
+    }
+
+    /// The voice room this connection is talking in, as (server, channel).
+    fn room_of(&self, id: Uuid) -> Option<(Uuid, Uuid)> {
+        let clients = self.clients.lock().unwrap();
+        let voice = clients.get(&id)?.voice.as_ref()?;
+        Some((voice.server, voice.channel))
+    }
+
+    /// Checks what needs no database before calling someone: the throttle
+    /// and how many calls are ringing.
+    fn may_ring(&self, caller: Uuid, target: Uuid) -> ApiResult<()> {
+        if caller == target {
+            return Err(ApiError::bad("Você não pode chamar a si mesmo."));
+        }
+        let now = Instant::now();
+        if self
+            .rung
+            .lock()
+            .unwrap()
+            .get(&(caller, target))
+            .is_some_and(|last| now.duration_since(*last) < RING_INTERVAL)
+        {
+            return Err(ApiError(
+                StatusCode::TOO_MANY_REQUESTS,
+                "Você chamou essa pessoa agora há pouco. Aguarde um pouco para chamar de novo."
+                    .into(),
+            ));
+        }
+        let ringing = self
+            .rings
+            .lock()
+            .unwrap()
+            .keys()
+            .filter(|(from, _)| *from == caller)
+            .count();
+        if ringing >= MAX_RINGS_PER_CALLER {
+            return Err(ApiError(
+                StatusCode::TOO_MANY_REQUESTS,
+                "Você já está chamando muitas pessoas. Aguarde alguém responder.".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Rings `target` into the room connection `id` is in (already checked
+    /// to be `channel`, and the person a member who can join it). Returns
+    /// when it started, which identifies the call for its timeout.
+    fn ring(
+        &self,
+        id: Uuid,
+        target: UserView,
+        channel: (Uuid, &str),
+        server: (Uuid, &str),
+    ) -> ApiResult<Instant> {
+        let clients = self.clients.lock().unwrap();
+        let caller = clients.get(&id).ok_or_else(ApiError::unauthorized)?;
+        if caller.voice.as_ref().is_none_or(|v| v.channel != channel.0) {
+            return Err(ApiError::bad("Entre numa sala de voz para chamar alguém."));
+        }
+        let caller = caller.user.clone();
+        self.may_ring(caller.id, target.id)?;
+        if Self::in_room(&clients, target.id, channel.0) {
+            return Err(ApiError::bad("Essa pessoa já está na sala."));
+        }
+        let recipients = Self::connections_of(&clients, &[target.id]);
+        if recipients.is_empty() {
+            return Err(ApiError::bad("Essa pessoa está offline agora."));
+        }
+        let started = Instant::now();
+        {
+            let mut rung = self.rung.lock().unwrap();
+            if rung.len() > 1024 {
+                rung.retain(|_, last| started.duration_since(*last) < RING_INTERVAL);
+            }
+            rung.insert((caller.id, target.id), started);
+        }
+        let ring = Ring {
+            caller: caller.clone(),
+            target: target.clone(),
+            channel: channel.0,
+            started,
+        };
+        // A newer call from the same caller replaces one to another room.
+        if let Some(old) = self
+            .rings
+            .lock()
+            .unwrap()
+            .insert((caller.id, target.id), ring)
+        {
+            if old.channel != channel.0 {
+                self.ring_ended(&clients, &old, RingEnd::Cancelled);
+            }
+        }
+        self.emit(
+            recipients,
+            json!({
+                "type": "voice.ring", "caller": caller, "serverId": server.0, "serverName": server.1,
+                "channelId": channel.0, "channelName": channel.1,
+                "expiresInMs": RING_TIMEOUT.as_millis() as u64
+            }),
+            false,
+        );
+        self.emit(
+            Self::connections_of(&clients, &[caller.id]),
+            json!({ "type": "voice.ring.started", "user": target, "channelId": channel.0 }),
+            false,
+        );
+        Ok(started)
+    }
+
+    /// Ends a call that is still ringing; `started` picks one call (for its
+    /// timeout), so a later call between the same people is left alone.
+    pub(crate) fn end_ring(
+        &self,
+        caller: Uuid,
+        target: Uuid,
+        started: Option<Instant>,
+        reason: RingEnd,
+    ) {
+        let clients = self.clients.lock().unwrap();
+        let mut rings = self.rings.lock().unwrap();
+        let ring = match rings.get(&(caller, target)) {
+            Some(ring) if started.is_none_or(|s| s == ring.started) => {
+                rings.remove(&(caller, target)).unwrap()
+            }
+            _ => return,
+        };
+        drop(rings);
+        self.ring_ended(&clients, &ring, reason);
+    }
+
+    /// The person on connection `id` declined a call from `caller`.
+    fn decline(&self, id: Uuid, caller: Uuid) {
+        let Some(target) = self.clients.lock().unwrap().get(&id).map(|c| c.user.id) else {
+            return;
+        };
+        self.end_ring(caller, target, None, RingEnd::Declined);
     }
 
     pub(crate) fn publish_server(&self, server: Uuid, payload: Value) {
@@ -579,6 +817,59 @@ enum Command {
     /// The user chose a status: online, idle or dnd.
     #[serde(rename = "presence.set")]
     Presence { status: Status },
+    /// Calls a member of the server into the voice room the user is in.
+    #[serde(rename = "voice.ring", rename_all = "camelCase")]
+    Ring { user_id: Uuid },
+    /// Declines a call from `caller_id`.
+    #[serde(rename = "voice.ring.decline", rename_all = "camelCase")]
+    DeclineRing { caller_id: Uuid },
+}
+
+/// Calls `target` into the room connection `id` is in, if they are a member
+/// of its server, and stops the ringing after [`RING_TIMEOUT`].
+async fn ring(state: &AppState, id: Uuid, caller: &UserView, target: Uuid) -> ApiResult<()> {
+    let (server_id, channel_id) = state
+        .realtime
+        .room_of(id)
+        .ok_or_else(|| ApiError::bad("Entre numa sala de voz para chamar alguém."))?;
+    // Cheap checks first: the database is only asked for calls that may ring.
+    state.realtime.may_ring(caller.id, target)?;
+    if member::Entity::find_by_id((server_id, target))
+        .one(&state.db)
+        .await?
+        .is_none()
+    {
+        return Err(ApiError(
+            StatusCode::FORBIDDEN,
+            "Essa pessoa não tem acesso a esta sala.".into(),
+        ));
+    }
+    let person: UserView = user::Entity::find_by_id(target)
+        .one(&state.db)
+        .await?
+        .ok_or_else(|| ApiError(StatusCode::NOT_FOUND, "Pessoa não encontrada.".into()))?
+        .into();
+    let channel = channel::Entity::find_by_id(channel_id)
+        .one(&state.db)
+        .await?
+        .ok_or_else(|| ApiError(StatusCode::NOT_FOUND, "Canal não encontrado.".into()))?;
+    let server = server::Entity::find_by_id(server_id)
+        .one(&state.db)
+        .await?
+        .ok_or_else(|| ApiError(StatusCode::NOT_FOUND, "Servidor não encontrado.".into()))?;
+    let started = state.realtime.ring(
+        id,
+        person,
+        (channel.id, &channel.name),
+        (server.id, &server.name),
+    )?;
+    let hub = state.realtime.clone();
+    let caller = caller.id;
+    tokio::spawn(async move {
+        tokio::time::sleep(RING_TIMEOUT).await;
+        hub.end_ring(caller, target, Some(started), RingEnd::Timeout);
+    });
+    Ok(())
 }
 
 /// Tells every online member of the server, whatever they have open, that someone
@@ -678,6 +969,8 @@ async fn command(state: &AppState, id: Uuid, user: &UserView, command: Command) 
                 announce(state, user.id).await;
             }
         }
+        Command::Ring { user_id } => ring(state, id, user, user_id).await?,
+        Command::DeclineRing { caller_id } => state.realtime.decline(id, caller_id),
     }
     Ok(())
 }
@@ -1103,6 +1396,153 @@ mod tests {
         assert_eq!(
             Hub::participants(&hub.clients.lock().unwrap(), room_a.id).len(),
             1
+        );
+    }
+
+    /// Events of one type in what was emitted so far, with their recipients.
+    fn emitted(events: &mut broadcast::Receiver<Event>, kind: &str) -> Vec<(Vec<Uuid>, Value)> {
+        let mut found = Vec::new();
+        while let Ok(event) = events.try_recv() {
+            if event.payload["type"] == kind {
+                let mut recipients = event.recipients;
+                recipients.sort();
+                found.push((recipients, event.payload));
+            }
+        }
+        found
+    }
+
+    fn sorted(mut ids: Vec<Uuid>) -> Vec<Uuid> {
+        ids.sort();
+        ids
+    }
+
+    fn person(id: Uuid) -> UserView {
+        UserView {
+            id,
+            name: "Pessoa".into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn rings_reach_the_person_and_end_when_they_join() {
+        let hub = Hub::new();
+        let server = Uuid::new_v4();
+        let call = room(server);
+        let (ana, bia) = (Uuid::new_v4(), Uuid::new_v4());
+        let caller = client(&hub, ana);
+        let (phone, desktop) = (client(&hub, bia), client(&hub, bia));
+        let place = (call.id, "voz");
+        let home = (server, "Servidor");
+
+        // Only from inside the room.
+        assert!(hub.ring(caller, person(bia), place, home).is_err());
+        hub.join(caller, call.clone(), false, false).unwrap();
+        let mut events = hub.events.subscribe();
+        hub.ring(caller, person(bia), place, home).unwrap();
+        let rang = emitted(&mut events, "voice.ring");
+        assert_eq!(rang.len(), 1);
+        assert_eq!(rang[0].0, sorted(vec![phone, desktop]));
+        assert_eq!(rang[0].1["caller"]["id"], ana.to_string());
+        assert_eq!(rang[0].1["channelId"], call.id.to_string());
+
+        // Calling again right away is throttled.
+        assert_eq!(
+            hub.ring(caller, person(bia), place, home).unwrap_err().0,
+            StatusCode::TOO_MANY_REQUESTS
+        );
+        assert!(hub.ring(caller, person(ana), place, home).is_err());
+
+        // Joining from one device answers the call on all of them.
+        hub.join(desktop, call, false, false).unwrap();
+        let ended = emitted(&mut events, "voice.ring.ended");
+        assert_eq!(ended.len(), 1);
+        assert_eq!(ended[0].0, sorted(vec![caller, phone, desktop]));
+        assert_eq!(ended[0].1["reason"], "accepted");
+        assert!(hub.rings.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn rings_stop_when_declined_ignored_or_the_caller_leaves() {
+        let hub = Hub::new();
+        let server = Uuid::new_v4();
+        let call = room(server);
+        let (ana, bia, caio, duda) = (
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+        );
+        let caller = client(&hub, ana);
+        let bia_ws = client(&hub, bia);
+        client(&hub, caio);
+        client(&hub, duda);
+        let place = (call.id, "voz");
+        let home = (server, "Servidor");
+        hub.join(caller, call.clone(), false, false).unwrap();
+        // Nobody to ring without a connection.
+        assert!(hub
+            .ring(caller, person(Uuid::new_v4()), place, home)
+            .is_err());
+        hub.ring(caller, person(bia), place, home).unwrap();
+        let caio_started = hub.ring(caller, person(caio), place, home).unwrap();
+        hub.ring(caller, person(duda), place, home).unwrap();
+        let mut events = hub.events.subscribe();
+
+        // Only the called person can decline, and only their own call.
+        hub.decline(caller, ana);
+        hub.decline(bia_ws, Uuid::new_v4());
+        assert!(emitted(&mut events, "voice.ring.ended").is_empty());
+        hub.decline(bia_ws, ana);
+        assert_eq!(
+            emitted(&mut events, "voice.ring.ended")[0].1["reason"],
+            "declined"
+        );
+
+        // A stale timeout leaves a newer call alone.
+        hub.end_ring(
+            ana,
+            caio,
+            Some(caio_started + std::time::Duration::from_millis(1)),
+            RingEnd::Timeout,
+        );
+        assert!(emitted(&mut events, "voice.ring.ended").is_empty());
+        hub.end_ring(ana, caio, Some(caio_started), RingEnd::Timeout);
+        assert_eq!(
+            emitted(&mut events, "voice.ring.ended")[0].1["reason"],
+            "timeout"
+        );
+
+        // The caller hanging up stops the rest.
+        hub.leave(caller);
+        let ended = emitted(&mut events, "voice.ring.ended");
+        assert_eq!(ended.len(), 1);
+        assert_eq!(ended[0].1["user"]["id"], duda.to_string());
+        assert_eq!(ended[0].1["reason"], "cancelled");
+        assert!(hub.rings.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_caller_rings_a_few_people_at_once() {
+        let hub = Hub::new();
+        let server = Uuid::new_v4();
+        let call = room(server);
+        let caller = client(&hub, Uuid::new_v4());
+        hub.join(caller, call.clone(), false, false).unwrap();
+        for _ in 0..MAX_RINGS_PER_CALLER {
+            let other = Uuid::new_v4();
+            client(&hub, other);
+            hub.ring(caller, person(other), (call.id, "voz"), (server, "S"))
+                .unwrap();
+        }
+        let other = Uuid::new_v4();
+        client(&hub, other);
+        assert_eq!(
+            hub.ring(caller, person(other), (call.id, "voz"), (server, "S"))
+                .unwrap_err()
+                .0,
+            StatusCode::TOO_MANY_REQUESTS
         );
     }
 }
