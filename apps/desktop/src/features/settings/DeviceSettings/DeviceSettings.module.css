@@ -14,3 +14,13 @@
 .settings-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
 .settings-footer > span { display: inline-flex; align-items: center; gap: 8px; flex: 1; color: var(--ink-muted); font-size: 13px; }
 .privacy-note { display: flex; align-items: center; gap: 6px; margin-top: -24px; color: var(--ink-subtle); font-size: 12px; }
+.level-meter { position: relative; height: 10px; margin: 2px 0 6px; border-radius: 999px; background: var(--fill); overflow: hidden; }
+.level-fill { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--ink-subtle); transition: width 60ms linear; }
+.level-fill.level-open { background: var(--online); }
+.level-threshold { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--ink); }
+.range-caption { display: flex; justify-content: space-between; gap: 12px; }
+.shortcut-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.shortcut { min-width: 180px; justify-content: flex-start; }
+.shortcut kbd { font-family: var(--font-mono); font-size: 13px; }
+.talking { display: inline-flex; align-items: center; gap: 6px; color: var(--online); font-size: 13px; font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .level-fill { transition: none; } }

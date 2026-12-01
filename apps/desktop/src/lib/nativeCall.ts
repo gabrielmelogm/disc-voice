@@ -1,4 +1,5 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
+import type { GateSettings } from "./micGate";
 
 /** Which of a participant's videos. */
 export type VideoSource = "screen" | "camera";
@@ -21,6 +22,8 @@ export type CallEvent =
   | { type: "speaking"; peerIds: string[] }
   | { type: "video"; peerId: string; source: VideoSource; active: boolean }
   | { type: "videoEnded"; source: VideoSource; message: string }
+  /** The microphone's loudest moment (dBFS, after its volume), while the meter is on. */
+  | { type: "inputLevel"; db: number }
   | { type: "error"; message: string };
 
 export interface CallDevice {
@@ -36,6 +39,9 @@ export interface CallConfig {
   outputId: string;
   muted: boolean;
   deafened: boolean;
+  input: GateSettings;
+  /** From 0 to 1. */
+  outputVolume: number;
 }
 
 /**
@@ -71,6 +77,16 @@ export const nativeCall = {
   stopScreenAudio: () => invoke<void>("call_screen_audio_stop"),
   /** Our local volume (0 to 1) for the audio of a peer's screen. */
   setScreenVolume: (peerId: string, volume: number) => invoke<void>("call_screen_volume", { peerId, volume }),
+  /** Microphone volume, voice activity threshold and push-to-talk mode. */
+  setInputSettings: (settings: GateSettings) => invoke<void>("call_input_settings", { settings }),
+  /** The push-to-talk shortcut is held. */
+  pushToTalk: (held: boolean) => invoke<void>("call_push_to_talk", { held }),
+  /** Volume (0 to 1) of everything the call plays. */
+  setOutputVolume: (volume: number) => invoke<void>("call_output_volume", { volume }),
+  /** Our local volume (0 to 1) for a peer's voice. */
+  setVoiceVolume: (peerId: string, volume: number) => invoke<void>("call_voice_volume", { peerId, volume }),
+  /** `inputLevel` events while on, for the settings meter. */
+  meter: (on: boolean) => invoke<void>("call_meter", { on }),
   /** Sends what the camera engine captures (after `startForCall`) to the call. */
   startCamera: (frameRate: number, bitrate: number) => invoke<void>("call_camera_start", { frameRate, bitrate }),
   stopCamera: () => invoke<void>("call_camera_stop"),

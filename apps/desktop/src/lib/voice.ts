@@ -2,13 +2,16 @@ import type { Channel, RealtimeEvent, ScreenInfo, ScreenRequest, SignalPayload, 
 import { api, message } from "./api";
 import { nativeAudio } from "./audio";
 import { cameraError, stopStream } from "./camera";
+import { micChain, type MicChain } from "./micChain";
 import { nativeCamera, type CameraClaim } from "./nativeCamera";
 import { deviceInfos, nativeCall, type CallEvent, type VideoSource } from "./nativeCall";
 import { nativeScreen, type ScreenClaim } from "./nativeScreen";
 import { playLeaveSound, playMicSound, playScreenSound, playVoiceConnectSound } from "./notifications";
+import { nativePtt } from "./ptt";
 import type { Realtime } from "./realtime";
 import { opusStereo, screenAudio, type ScreenAudio } from "./screenAudio";
 import { screenTrack, type ScreenTrack } from "./screenTrack";
+import { acceleratorFrom, acceleratorKey, decibels, gateSettings, inputSettings, sanitizeInput, saveInputSettings, type InputSettings } from "./voiceInput";
 
 export type ScreenQuality = "360p" | "720p" | "1080p";
 export type ScreenFrameRate = 30 | 60;
@@ -128,6 +131,16 @@ export interface VoiceState {
   screenAudio: boolean;
   /** Our volume for each person's screen audio, by user ID (saved). */
   screenVolumes: Record<string, ScreenVolume>;
+  /** Our volume for each person's voice, by user ID (saved). */
+  voiceVolumes: Record<string, ScreenVolume>;
+  /** Input mode, sensitivity and volumes (saved). */
+  input: InputSettings;
+  /** The push-to-talk shortcut is held. */
+  talking: boolean;
+  /** On Wayland, what the system says to press for push-to-talk. */
+  pttTrigger: string | null;
+  /** Why the push-to-talk shortcut could not be bound globally. */
+  pttError: string;
   /** Whether this app can send a webcam in calls. */
   cameraSupported: boolean;
   camera: "idle" | "starting" | "live";
@@ -194,9 +207,9 @@ function savedScreenFrameRate(): ScreenFrameRate {
   return preference("screenFrameRate") === "60" ? 60 : 30;
 }
 
-function savedScreenVolumes(): Record<string, ScreenVolume> {
+function savedVolumes(key: "screenVolumes" | "voiceVolumes"): Record<string, ScreenVolume> {
   try {
-    const saved = JSON.parse(preference("screenVolumes") || "{}") as Record<string, Partial<ScreenVolume>>;
+    const saved = JSON.parse(preference(key) || "{}") as Record<string, Partial<ScreenVolume>>;
     const volumes: Record<string, ScreenVolume> = {};
     for (const [userId, value] of Object.entries(saved)) {
       if (!value || typeof value !== "object") continue;
@@ -286,7 +299,8 @@ export class Voice {
     status: "idle", channel: null, since: null, participants: [], muted: false, deafened: false, error: "",
     speaking: [], devices: [], inputId: preference("input"), outputId: preference("output"), playbackBlocked: false, deviceBusy: false,
     peerId: "", screenSupported: false, native: false, screen: "idle", screenInfo: null, localScreen: null, remoteScreens: {}, focusedScreen: null,
-    shareAudio: preference("screenAudio") !== "off", screenAudio: false, screenVolumes: savedScreenVolumes(),
+    shareAudio: preference("screenAudio") !== "off", screenAudio: false, screenVolumes: savedVolumes("screenVolumes"),
+    voiceVolumes: savedVolumes("voiceVolumes"), input: inputSettings(), talking: false, pttTrigger: null, pttError: "",
     screenQuality: savedScreenQuality(), screenFrameRate: savedScreenFrameRate(), screenShare: null,
     cameraSupported: typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia,
     camera: "idle", cameraId: preference("camera"), cameraQuality: savedQuality(), cameras: [], localCamera: null, remoteCameras: {},
@@ -294,7 +308,17 @@ export class Voice {
     latency: {}, serverLatency: null,
   };
   private changes = new Set<() => void>();
+  /** What we send: the microphone through its volume and gate (`mic`). */
   private stream?: MediaStream;
+  private mic?: MicChain;
+  /** Who listens to the microphone level (the settings meter), in dBFS. */
+  private levelListeners = new Set<(db: number) => void>();
+  /** The shortcut bound for push-to-talk (empty: none). */
+  private pttShortcut = "";
+  /** Increments on every bind, so a late answer or press is ignored. */
+  private pttAttempt = 0;
+  /** Held through the global shortcut, and through the window's own keys. */
+  private pttHeld = { global: false, window: false };
   private peers = new Map<string, Peer>();
   private generation = 0;
   private peerId = "";
@@ -374,6 +398,9 @@ export class Voice {
     this.offLatency = this.realtime.onLatency(serverLatency => this.update({ serverLatency }));
     navigator.mediaDevices?.addEventListener("devicechange", this.deviceChange);
     window.addEventListener("pagehide", this.leave);
+    window.addEventListener("keydown", this.pttKeyDown);
+    window.addEventListener("keyup", this.pttKeyUp);
+    window.addEventListener("blur", this.pttBlur);
     void this.refreshDevices();
     void nativeScreen.supported().then(screenSupported => this.update({ screenSupported }), () => {});
     void this.isNative().then(native => {
@@ -391,6 +418,9 @@ export class Voice {
     this.offLatency?.();
     navigator.mediaDevices?.removeEventListener("devicechange", this.deviceChange);
     window.removeEventListener("pagehide", this.leave);
+    window.removeEventListener("keydown", this.pttKeyDown);
+    window.removeEventListener("keyup", this.pttKeyUp);
+    window.removeEventListener("blur", this.pttBlur);
     this.leave();
   }
 
@@ -449,15 +479,17 @@ export class Voice {
         const id = await nativeCall.join({
           iceServers: config.iceServers, inputId: this.state.inputId, outputId: this.state.outputId,
           muted: this.state.muted || this.state.deafened, deafened: this.state.deafened,
+          input: gateSettings(this.state.input), outputVolume: this.state.input.outputVolume,
         }, event => { if (generation === this.generation) this.nativeEvent(event); });
         if (generation !== this.generation) { void nativeCall.leave(id).catch(() => {}); return; }
         this.nativeId = id;
+        if (this.levelListeners.size) void nativeCall.meter(true).catch(() => {});
       } else {
-        const stream = await this.capture(this.state.inputId);
-        if (generation !== this.generation) { stream.getTracks().forEach(track => track.stop()); return; }
-        this.stream = stream;
-        this.prepareTracks(stream);
+        const mic = await this.openMic(this.state.inputId, generation);
+        if (!mic) return;
+        this.useMic(mic);
       }
+      this.syncPtt();
       this.iceServers = config.iceServers;
       void this.refreshDevices();
       this.send({ type: "voice.join", channelId: channel.id, muted: this.state.muted || this.state.deafened, deafened: this.state.deafened });
@@ -486,13 +518,29 @@ export class Voice {
     this.update({ status: "error", channel, error });
   }
 
-  private prepareTracks(stream: MediaStream) {
-    stream.getAudioTracks().forEach(track => {
-      track.enabled = !this.state.muted && !this.state.deafened;
+  /** Opens the microphone and its gate; `undefined` when the call was left meanwhile. */
+  private async openMic(inputId: string, generation: number) {
+    const raw = await this.capture(inputId);
+    if (generation !== this.generation) { raw.getTracks().forEach(track => track.stop()); return; }
+    const gate = gateSettings(this.state.input);
+    // Without the worklet the microphone still works, at its own level.
+    const mic = await micChain(this.context, raw, gate).catch(() => micChain(undefined, raw, gate));
+    if (generation !== this.generation) { mic.stop(); return; }
+    return mic;
+  }
+
+  /** Sends `mic` from now on (the caller replaces the peers' tracks). */
+  private useMic(mic: MicChain) {
+    this.mic = mic;
+    this.stream = mic.stream;
+    mic.stream.getAudioTracks().forEach(track => { track.enabled = !this.state.muted && !this.state.deafened; });
+    mic.raw.getAudioTracks().forEach(track => {
       track.onended = () => {
-        if (this.stream === stream) this.fail("O microfone foi desconectado. Selecione outro dispositivo e entre novamente.");
+        if (this.mic === mic) this.fail("O microfone foi desconectado. Selecione outro dispositivo e entre novamente.");
       };
     });
+    mic.hold(this.state.talking);
+    if (this.levelListeners.size) mic.onLevel(peak => this.emitLevel(decibels(peak)));
   }
 
   toggleMute = () => {
@@ -722,8 +770,138 @@ export class Voice {
     }
     const element = this.peers.get(peerId)?.screenAudio;
     if (!element) return;
-    element.volume = volume;
-    element.muted = this.state.deafened || volume === 0;
+    // The engine applies the call's volume itself; here it multiplies.
+    const played = volume * this.state.input.outputVolume;
+    element.volume = played;
+    element.muted = this.state.deafened || played === 0;
+  }
+
+  /** Our volume (0 to 1) for someone's voice, for us only; their screen audio keeps its own. */
+  setVoiceVolume = (userId: string, volume: number) => {
+    const clamped = Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 1;
+    const previous = this.state.voiceVolumes[userId] ?? DEFAULT_SCREEN_VOLUME;
+    this.saveVoiceVolume(userId, { volume: clamped, muted: clamped === 0 ? previous.muted : false });
+  };
+
+  toggleVoiceMute = (userId: string) => {
+    const previous = this.state.voiceVolumes[userId] ?? DEFAULT_SCREEN_VOLUME;
+    this.saveVoiceVolume(userId, { ...previous, muted: !previous.muted });
+  };
+
+  private saveVoiceVolume(userId: string, setting: ScreenVolume) {
+    const voiceVolumes = { ...this.state.voiceVolumes, [userId]: setting };
+    savePreference("voiceVolumes", JSON.stringify(voiceVolumes));
+    this.update({ voiceVolumes });
+    for (const participant of this.state.participants) {
+      if (participant.user.id === userId && participant.peerId !== this.peerId) this.applyVoiceVolume(participant.peerId);
+    }
+  }
+
+  /** Applies our volume for a peer's voice to what plays it now. */
+  private applyVoiceVolume(peerId: string) {
+    const userId = this.state.participants.find(p => p.peerId === peerId)?.user.id;
+    const volume = effectiveVolume(userId ? this.state.voiceVolumes[userId] : undefined);
+    if (this.nativeId !== undefined) {
+      if (this.nativeStates.has(peerId)) void nativeCall.setVoiceVolume(peerId, volume).catch(() => {});
+      return;
+    }
+    const audio = this.peers.get(peerId)?.audio;
+    if (audio) audio.volume = volume * this.state.input.outputVolume;
+  }
+
+  /**
+   * Changes the input mode, sensitivity or volumes: saved, and applied to
+   * the ongoing call right away.
+   */
+  setInputSettings = (change: Partial<InputSettings>) => {
+    const input = sanitizeInput({ ...this.state.input, ...change });
+    saveInputSettings(input);
+    this.update({ input });
+    const gate = gateSettings(input);
+    this.mic?.settings(gate);
+    if (this.nativeId !== undefined) {
+      void nativeCall.setInputSettings(gate).catch(() => {});
+      void nativeCall.setOutputVolume(input.outputVolume).catch(() => {});
+    }
+    for (const id of this.nativeId !== undefined ? [] : this.peers.keys()) {
+      this.applyVoiceVolume(id);
+      this.applyScreenVolume(id);
+    }
+    this.syncPtt();
+  };
+
+  /**
+   * The microphone level in dBFS (after its volume, before the gate), about
+   * every 50 ms while in a call, for the settings meter. Returns the
+   * unsubscribe.
+   */
+  onInputLevel = (listener: (db: number) => void) => {
+    this.levelListeners.add(listener);
+    if (this.levelListeners.size === 1) {
+      this.mic?.onLevel(peak => this.emitLevel(decibels(peak)));
+      if (this.nativeId !== undefined) void nativeCall.meter(true).catch(() => {});
+    }
+    return () => {
+      this.levelListeners.delete(listener);
+      if (this.levelListeners.size) return;
+      this.mic?.onLevel(null);
+      if (this.nativeId !== undefined) void nativeCall.meter(false).catch(() => {});
+    };
+  };
+
+  private emitLevel(db: number) {
+    this.levelListeners.forEach(listener => listener(db));
+  }
+
+  /** Binds the push-to-talk shortcut while in a call in that mode, and releases it otherwise. */
+  private syncPtt() {
+    const shortcut = this.state.channel && this.mediaReady && this.state.input.mode === "ptt" ? this.state.input.shortcut : "";
+    if (shortcut === this.pttShortcut) return;
+    const previous = this.pttShortcut;
+    this.pttShortcut = shortcut;
+    const attempt = ++this.pttAttempt;
+    this.pttHeld = { global: false, window: false };
+    this.syncTalking();
+    if (this.state.pttTrigger !== null || this.state.pttError) this.update({ pttTrigger: null, pttError: "" });
+    if (!nativePtt.available()) return;
+    if (!shortcut) {
+      if (previous) void nativePtt.unbind().catch(() => {});
+      return;
+    }
+    void nativePtt.bind(shortcut, pressed => {
+      if (attempt !== this.pttAttempt) return;
+      this.pttHeld.global = pressed;
+      this.syncTalking();
+    }).then(
+      binding => { if (attempt === this.pttAttempt) this.update({ pttTrigger: binding.trigger }); },
+      error => { if (attempt === this.pttAttempt) this.update({ pttError: voiceError(error) }); },
+    );
+  }
+
+  /** The window's own keys: push-to-talk while it has the focus, wherever the global one fails. */
+  private pttKeyDown = (event: KeyboardEvent) => {
+    if (!this.pttShortcut || event.repeat || acceleratorFrom(event) !== this.pttShortcut) return;
+    this.pttHeld.window = true;
+    this.syncTalking();
+  };
+  private pttKeyUp = (event: KeyboardEvent) => {
+    if (!this.pttShortcut || event.code !== acceleratorKey(this.pttShortcut)) return;
+    this.pttHeld.window = false;
+    this.syncTalking();
+  };
+  /** The window loses the focus: its keyup would never come. */
+  private pttBlur = () => {
+    if (!this.pttHeld.window) return;
+    this.pttHeld.window = false;
+    this.syncTalking();
+  };
+
+  private syncTalking() {
+    const talking = this.pttHeld.global || this.pttHeld.window;
+    if (talking === this.state.talking) return;
+    this.update({ talking });
+    this.mic?.hold(talking);
+    if (this.nativeId !== undefined) void nativeCall.pushToTalk(talking).catch(() => {});
   }
 
   private sendCamera(peer: Peer) {
@@ -996,6 +1174,9 @@ export class Voice {
       case "speaking":
         if (event.peerIds.join() !== this.state.speaking.join()) this.update({ speaking: event.peerIds });
         return;
+      case "inputLevel":
+        this.emitLevel(event.db);
+        return;
       case "video": {
         const { peerId: id, source } = event;
         const live = event.active && this.nativeStates.has(id);
@@ -1049,18 +1230,17 @@ export class Voice {
       if (this.nativeId !== undefined) {
         await nativeCall.setInput(inputId);
         if (generation !== this.generation) return;
-      } else if (this.stream) {
-        const next = await this.capture(inputId);
-        if (generation !== this.generation) { next.getTracks().forEach(t => t.stop()); return; }
-        const previous = this.stream;
-        this.stream = next;
-        this.prepareTracks(next);
+      } else if (this.mic) {
+        const next = await this.openMic(inputId, generation);
+        if (!next) return;
+        const previous = this.mic;
+        this.useMic(next);
         try {
           await Promise.all([...this.peers.values()].map(peer =>
-            peer.pc.getSenders().find(sender => sender.track?.kind === "audio")?.replaceTrack(next.getAudioTracks()[0])));
-        } finally { previous.getTracks().forEach(track => track.stop()); }
+            peer.pc.getSenders().find(sender => sender.track?.kind === "audio")?.replaceTrack(next.stream.getAudioTracks()[0])));
+        } finally { previous.stop(); }
         if (generation !== this.generation) return;
-        this.analyse(this.peerId, next);
+        this.analyse(this.peerId, next.stream);
       }
       try { localStorage.setItem("noxxie.voice.input", inputId); } catch { /* Optional preference. */ }
       this.update({ inputId, error: "" });
@@ -1141,12 +1321,14 @@ export class Voice {
     const ids = new Set(participants.filter(p => p.peerId !== this.peerId).map(p => p.peerId));
     if (this.nativeId !== undefined) {
       this.nativePeers(ids);
-      ids.forEach(id => this.applyScreenVolume(id));
+      ids.forEach(id => { this.applyScreenVolume(id); this.applyVoiceVolume(id); });
       this.connectionState();
       return;
     }
     for (const id of this.peers.keys()) if (!ids.has(id)) this.removePeer(id);
     for (const id of ids) if (!this.peers.has(id)) this.addPeer(id);
+    // Someone's volume follows them: their peer ID changes when they rejoin.
+    ids.forEach(id => this.applyVoiceVolume(id));
     this.connectionState();
   }
 
@@ -1191,6 +1373,7 @@ export class Voice {
       }
       const stream = event.streams[0] || new MediaStream([event.track]);
       audio.srcObject = stream;
+      this.applyVoiceVolume(id);
       this.analyse(id, stream);
       void this.sink(audio, this.state.outputId).catch(() => {
         this.update({ error: "Saída selecionada indisponível; usando a saída padrão.", outputId: "" });
@@ -1354,8 +1537,10 @@ export class Voice {
     if (Object.keys(this.state.remoteScreens).length) this.update({ remoteScreens: {} });
     if (Object.keys(this.state.remoteCameras).length) this.update({ remoteCameras: {} });
     if (Object.keys(this.state.latency).length) this.update({ latency: {} });
-    this.stream?.getTracks().forEach(track => { track.onended = null; track.stop(); });
+    this.mic?.stop();
+    this.mic = undefined;
     this.stream = undefined;
+    this.syncPtt();
     void this.context?.close().catch(() => {});
     this.context = undefined;
   }

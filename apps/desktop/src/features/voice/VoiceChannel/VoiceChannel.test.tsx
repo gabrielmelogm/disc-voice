@@ -1,3 +1,4 @@
+import { DEFAULT_INPUT } from "@/lib/voiceInput";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -23,6 +24,7 @@ function state(overrides: Partial<VoiceState> = {}): VoiceState {
     shareAudio: true, screenAudio: false, screenVolumes: {}, screenQuality: "1080p", screenFrameRate: 30, screenShare: null,
     cameraSupported: true, camera: "idle", cameraId: "", cameraQuality: "360p", cameras: [], localCamera: null, remoteCameras: {},
     cameraError: "", cameraPresence: "unknown", cameraLabel: "",
+    voiceVolumes: {}, input: { ...DEFAULT_INPUT }, talking: false, pttTrigger: null, pttError: "",
     latency: {}, serverLatency: null, ...overrides,
   };
 }
@@ -213,6 +215,19 @@ describe("VoiceChannel screen sharing", () => {
     expect(screen.getByRole("button", { name: "Parar compartilhamento de tela (720p · 60 fps, com áudio)" })).toBeVisible();
   });
 
+  it("sets each person's voice volume on their tile, never on ours", async () => {
+    const controls = { ...voice(), setVoiceVolume: vi.fn(), toggleVoiceMute: vi.fn() };
+    render(<VoiceChannel {...chat()} channel={channel} voice={controls as unknown as Voice}
+      state={state({ voiceVolumes: { "user-2": { volume: 0.6, muted: false } } })} participants={[self, friend]} online />);
+    const slider = screen.getByRole("slider", { name: "Volume de Bia" });
+    expect(slider).toHaveValue("60");
+    fireEvent.change(slider, { target: { value: "20" } });
+    expect(controls.setVoiceVolume).toHaveBeenCalledWith("user-2", 0.2);
+    await userEvent.click(screen.getByRole("button", { name: "Silenciar Bia para você" }));
+    expect(controls.toggleVoiceMute).toHaveBeenCalledWith("user-2");
+    expect(screen.queryByRole("slider", { name: "Volume de Amigo" })).not.toBeInTheDocument();
+  });
+
   it("marks screens with audio and sets each one's volume locally", async () => {
     const controls = { ...voice(), setScreenVolume: vi.fn(), toggleScreenMute: vi.fn() };
     const withAudio = { ...friend, screenAudio: true };
@@ -231,7 +246,7 @@ describe("VoiceChannel screen sharing", () => {
     view.rerender(<VoiceChannel {...chat()} channel={channel} voice={controls as unknown as Voice}
       state={state({ localScreen: stream, screen: "live", screenAudio: true, remoteScreens: { friend: stream } })}
       participants={[self, friend]} online />);
-    expect(screen.queryByRole("slider")).toBeNull();
+    expect(screen.queryByRole("slider", { name: /Volume da tela/ })).toBeNull();
     expect(screen.getByRole("img", { name: "Com áudio do computador" })).toBeVisible();
   });
 });

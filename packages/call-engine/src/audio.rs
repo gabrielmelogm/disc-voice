@@ -8,6 +8,7 @@
 use crate::{
     engine::{CallEvent, Shared},
     hub::{EncodedFrame, Kind},
+    input::Gate,
 };
 use bytes::Bytes;
 use libpulse_binding::{
@@ -156,6 +157,7 @@ impl Capture {
             let mut pending: Vec<f32> = Vec::with_capacity(PACKET);
             let mut packet = vec![0_u8; 1500];
             let silence = [0.0_f32; PACKET];
+            let mut gate = Gate::new(RATE);
             while !stop.load(Ordering::Relaxed) {
                 if let Err(error) = simple.read(&mut bytes) {
                     if !stop.load(Ordering::Relaxed) {
@@ -178,6 +180,11 @@ impl Capture {
                 if pending.len() < PACKET {
                     continue;
                 }
+                // Volume, then the voice gate or push-to-talk: what stays
+                // under the threshold (or while released) goes out silent.
+                let settings = shared.input.settings();
+                let peak = gate.process(&mut pending, &settings, shared.input.held());
+                shared.input.record_level(peak);
                 // Muted still sends (silence, a few bytes per packet) so
                 // the stream and its timestamps stay continuous.
                 let samples = if shared.muted.load(Ordering::Relaxed) {
@@ -226,6 +233,11 @@ impl Playback {
                 shared.screen_mixer.mix(&mut chunk);
                 if shared.deafened.load(Ordering::Relaxed) {
                     chunk.fill(0.0);
+                } else {
+                    let volume = shared.output_volume();
+                    if volume < 1.0 {
+                        chunk.iter_mut().for_each(|sample| *sample *= volume);
+                    }
                 }
                 bytes.clear();
                 for sample in chunk {

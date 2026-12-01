@@ -65,3 +65,10 @@
 
 .call-left h2 { margin: 0; font-size: 22px; line-height: 28px; }
 .call-left :global(.button-row) { justify-content: center; gap: 8px; padding-top: 4px; }
+/* Our volume for a participant's voice: on hover or focus, and always while silenced. */
+.tile-volume { position: absolute; right: 8px; bottom: 8px; z-index: 2; display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px 2px 2px; border-radius: var(--radius-sm); background: var(--video-scrim); opacity: 0; transition: opacity .15s; }
+.tile-volume input[type="range"] { width: 84px; accent-color: var(--on-video); cursor: pointer; }
+.call-tile:hover .tile-volume, .call-tile:focus-within .tile-volume, .tile-volume.is-silent { opacity: 1; }
+.tile-volume.is-silent input[type="range"] { display: none; }
+.call-tile:hover .tile-volume.is-silent input[type="range"], .call-tile:focus-within .tile-volume.is-silent input[type="range"] { display: inline-block; }
+@media (prefers-reduced-motion: reduce) { .tile-volume { transition: none; } }

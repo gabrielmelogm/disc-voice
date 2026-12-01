@@ -8,9 +8,10 @@ import { useCamera } from "@/hooks/useCamera";
 import { useScreenShare } from "@/hooks/useScreenShare";
 import { NativeCameraPreview } from "@/features/voice/NativeCameraPreview";
 import { ScreenShareTest } from "@/features/voice/ScreenShareTest";
-import { Avatar, RadioCards, SoonTag, Switch } from "@/shared/ui";
+import { Avatar, Switch } from "@/shared/ui";
 import { usePipEnabled } from "@/lib/pip";
-import { audioProcessing, saveAudioProcessing, type AudioProcessing } from "@/lib/voice";
+import { audioProcessing, saveAudioProcessing, type AudioProcessing, type Voice, type VoiceState } from "@/lib/voice";
+import { InputModeSettings } from "./InputModeSettings";
 import styles from "./DeviceSettings.module.css";
 
 const SEGMENTS = 30;
@@ -59,7 +60,11 @@ function CameraPreview({ stream, onError, mirrored }: {
   return <video ref={ref} className={mirrored ? "mirrored" : ""} muted autoPlay playsInline aria-label="Prévia ao vivo da webcam" />;
 }
 
-export function DeviceSettings({ inCall = false, callDevices, userName = "Você" }: { inCall?: boolean; callDevices?: ReactNode; userName?: string } = {}) {
+export function DeviceSettings({ inCall = false, callDevices, userName = "Você", voice, voiceState }: {
+  inCall?: boolean; callDevices?: ReactNode; userName?: string;
+  /** The call, so input mode and volumes apply to it right away. */
+  voice?: Voice; voiceState?: VoiceState;
+} = {}) {
   const audio = useAudio();
   const camera = useCamera();
   const screen = useScreenShare();
@@ -124,15 +129,7 @@ export function DeviceSettings({ inCall = false, callDevices, userName = "Você"
       </div>
     </section>
 
-    {/* Push-to-talk, sensitivity and call volumes are designed but not implemented yet. */}
-    <section aria-labelledby="input-mode-title">
-      <h2 id="input-mode-title" className="settings-section-title">Modo de entrada <SoonTag /></h2>
-      <RadioCards name="input-mode" value="voice" disabled options={[{ value: "voice", label: "Detecção de voz" }, { value: "ptt", label: "Pressionar para falar" }]} />
-      <div className="field-grid">
-        <div className="field"><label htmlFor="sensitivity">Sensibilidade</label><input id="sensitivity" type="range" disabled defaultValue={40} /><small>Abaixo desse nível, o microfone fica em silêncio.</small></div>
-        <div className="field"><label htmlFor="call-volume">Volume de saída da chamada</label><input id="call-volume" type="range" disabled defaultValue={80} /></div>
-      </div>
-    </section>
+    <InputModeSettings voice={voice} state={voiceState} testPeak={inputActive ? audio.status.peak : null} />
 
     <section aria-labelledby="video-title">
       <h2 id="video-title" className="settings-section-title">Vídeo</h2>

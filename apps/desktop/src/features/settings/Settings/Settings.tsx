@@ -9,6 +9,7 @@ import { CHANGELOG, releaseDate } from "@/lib/changelog";
 import { maskEmail } from "@/lib/display";
 import { openExternal } from "@/lib/external";
 import type { Realtime } from "@/lib/realtime";
+import type { Voice, VoiceState } from "@/lib/voice";
 import { requestDesktopPermission, useNotificationPrefs } from "@/lib/notifications";
 import { useTraySupported, useWindowPrefs } from "@/lib/tray";
 import { useShowCallOnDiscord } from "@/lib/discordPresence";
@@ -42,7 +43,7 @@ const appearanceOptions: { value: Appearance; label: string }[] = [
 const normalize = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("pt-BR");
 
 /** User settings, in a floating dialog over the app. */
-export function Settings({ user, page, onPage, onClose, onLogout, leaving, error, inCall, callDevices, onUserChange, realtime }: {
+export function Settings({ user, page, onPage, onClose, onLogout, leaving, error, inCall, callDevices, onUserChange, realtime, voice, voiceState }: {
   user: User;
   page: SettingsPage;
   onPage: (page: SettingsPage) => void;
@@ -55,6 +56,9 @@ export function Settings({ user, page, onPage, onClose, onLogout, leaving, error
   onUserChange: (user: User) => void;
   /** Live updates, e.g. when a Discord account finishes linking. */
   realtime?: Realtime;
+  /** The call: input mode and volumes apply to it right away. */
+  voice?: Voice;
+  voiceState?: VoiceState;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const main = useRef<HTMLElement>(null);
@@ -105,7 +109,7 @@ export function Settings({ user, page, onPage, onClose, onLogout, leaving, error
             {page === "whatsnew" && <p className="lede">O que você pode fazer de novo no noxxie a cada versão.</p>}
           </header>
           {page === "overview" && <Overview user={user} onEditProfile={() => onPage("profile")} onThemes={() => onPage("themes")} />}
-          {page === "voice" && <DeviceSettings inCall={inCall} callDevices={callDevices} userName={user.name} />}
+          {page === "voice" && <DeviceSettings inCall={inCall} callDevices={callDevices} userName={user.name} voice={voice} voiceState={voiceState} />}
           {page === "profile" && <Profile key={user.id} user={user} onUserChange={onUserChange} />}
           {page === "connections" && <Connections realtime={realtime} />}
           {page === "themes" && <Themes />}

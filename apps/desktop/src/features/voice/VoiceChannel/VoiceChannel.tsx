@@ -84,19 +84,34 @@ export function CameraVideo({ feed, label, mirrored }: { feed: VideoFeed; label:
  * Our own volume for the audio of someone's screen: it changes nothing for
  * the others, nor that person's voice.
  */
-function ScreenVolumeControl({ name, setting, onVolume, onMute }: {
-  name: string; setting: ScreenVolume; onVolume: (volume: number) => void; onMute: () => void;
+const VOLUME_TEXT = {
+  screen: {
+    unmute: (name: string) => `Ativar o áudio da tela de ${name}`, mute: (name: string) => `Silenciar o áudio da tela de ${name}`,
+    unmuteTitle: "Ativar o áudio da tela", muteTitle: "Silenciar o áudio da tela", range: (name: string) => `Volume da tela de ${name}`,
+  },
+  voice: {
+    unmute: (name: string) => `Voltar a ouvir ${name}`, mute: (name: string) => `Silenciar ${name} para você`,
+    unmuteTitle: "Voltar a ouvir", muteTitle: "Silenciar para você", range: (name: string) => `Volume de ${name}`,
+  },
+};
+
+/** Our local volume for someone's screen audio or voice; nobody else hears the change. */
+function VolumeControl({ kind, name, setting, onVolume, onMute, className = styles.screenVolume }: {
+  kind: keyof typeof VOLUME_TEXT; name: string; setting: ScreenVolume; onVolume: (volume: number) => void; onMute: () => void; className?: string;
 }) {
+  const text = VOLUME_TEXT[kind];
   const silent = effectiveVolume(setting) === 0;
   const percent = Math.round(setting.volume * 100);
-  return <span className={styles.screenVolume}>
+  // Inside a draggable tile, dragging the slider must not move the tile.
+  const keep = (event: { stopPropagation: () => void; preventDefault: () => void }) => { event.preventDefault(); event.stopPropagation(); };
+  return <span className={`${className} ${silent ? styles.isSilent : ""}`} onDragStart={keep} draggable={false}>
     <button className="icon-button on-dark small" aria-pressed={setting.muted}
-      aria-label={setting.muted ? `Ativar o áudio da tela de ${name}` : `Silenciar o áudio da tela de ${name}`}
-      title={setting.muted ? "Ativar o áudio da tela" : "Silenciar o áudio da tela"} onClick={onMute}>
+      aria-label={setting.muted ? text.unmute(name) : text.mute(name)}
+      title={setting.muted ? text.unmuteTitle : text.muteTitle} onClick={onMute}>
       {silent ? <VolumeX size={15} /> : <Volume2 size={15} />}
     </button>
-    <input type="range" min={0} max={100} step={1} value={setting.muted ? 0 : percent}
-      aria-label={`Volume da tela de ${name}`} aria-valuetext={setting.muted ? "Silenciado" : `${percent}%`}
+    <input type="range" min={0} max={100} step={1} value={setting.muted ? 0 : percent} draggable={false}
+      aria-label={text.range(name)} aria-valuetext={setting.muted ? "Silenciado" : `${percent}%`}
       title={setting.muted ? "Silenciado" : `${percent}%`}
       onChange={event => onVolume(Number(event.currentTarget.value) / 100)} />
   </span>;
@@ -148,7 +163,7 @@ function CallScreens({ voice, state, participants, paused }: { voice: Voice; sta
     {local && <ScreenVideo feed={local} label="Sua tela" detail={state.screenShare ? screenLabel(state.screenShare) : undefined} audio={state.screenAudio} expanded={expanded === state.peerId} onToggle={() => toggle(state.peerId)} />}
     {remote.map(p => {
       const feed = state.remoteScreens[p.peerId];
-      const volume = <ScreenVolumeControl name={p.user.name} setting={state.screenVolumes[p.user.id] ?? DEFAULT_SCREEN_VOLUME}
+      const volume = <VolumeControl kind="screen" name={p.user.name} setting={state.screenVolumes[p.user.id] ?? DEFAULT_SCREEN_VOLUME}
         onVolume={value => voice.setScreenVolume(p.user.id, value)} onMute={() => voice.toggleScreenMute(p.user.id)} />;
       return feed
         ? <ScreenVideo key={p.peerId} feed={feed} label={`Tela de ${p.user.name}`} audio={!!p.screenAudio} volume={volume} paused={paused} expanded={expanded === p.peerId} onToggle={() => toggle(p.peerId)} />
@@ -209,8 +224,10 @@ interface Reorder {
   onMove: (step: number) => void;
 }
 
-function Tile({ participant, speaking, self, camera, feed, ping, reorder }: {
+function Tile({ participant, speaking, self, camera, feed, ping, volume, reorder }: {
   participant: VoiceParticipant; speaking: boolean; self: boolean;
+  /** Our volume for their voice (others, while in the call). */
+  volume?: ReactNode;
   /** The camera is on (for us: sending). */
   camera: boolean;
   feed: VideoFeed | null | undefined;
@@ -248,6 +265,7 @@ function Tile({ participant, speaking, self, camera, feed, ping, reorder }: {
       {participant.deafened && <VolumeX size={14} aria-label="Áudio desativado" />}
       <span><ProfileButton user={participant.user} />{self ? " (você)" : ""}</span>
     </span>
+    {volume}
     {speaking && <span className="sr-only">Falando</span>}
     {menu.element}
   </li>;
@@ -325,7 +343,11 @@ export function VoiceChannel({ channel, voice, state, participants, online, real
           const feed = self ? state.localCamera : state.remoteCameras[p.peerId];
           const ping = !active ? undefined : self ? state.serverLatency : state.latency[p.peerId] ?? null;
           const id = p.user.id;
-          return <Tile key={p.peerId} participant={p} speaking={state.speaking.includes(p.peerId)} self={self} camera={camera} feed={feed} ping={ping}
+          const volume = active && !self
+            ? <VolumeControl kind="voice" name={p.user.name} className={styles.tileVolume} setting={state.voiceVolumes[id] ?? DEFAULT_SCREEN_VOLUME}
+              onVolume={value => voice.setVoiceVolume(id, value)} onMute={() => voice.toggleVoiceMute(id)} />
+            : undefined;
+          return <Tile key={p.peerId} participant={p} speaking={state.speaking.includes(p.peerId)} self={self} camera={camera} feed={feed} ping={ping} volume={volume}
             reorder={{
               dragging: dragging === id,
               target: !!dragging && dragging !== id && target === id,

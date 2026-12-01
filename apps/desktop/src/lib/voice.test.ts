@@ -4,6 +4,7 @@ import { api } from "./api";
 import { nativeCall, type CallEvent } from "./nativeCall";
 import { nativeCamera } from "./nativeCamera";
 import { nativeScreen } from "./nativeScreen";
+import { nativePtt } from "./ptt";
 import { CAMERA_QUALITIES, Voice, roundTripMs, videoSource } from "./voice";
 import type { Realtime } from "./realtime";
 
@@ -523,6 +524,64 @@ describe("screen sharing in a call", () => {
     expect(setup().voice.getSnapshot().screenVolumes["user-2"]).toEqual({ volume: 0.5, muted: false });
   });
 
+  it("plays each voice at our volume for that person, times the call's volume, and remembers it", async () => {
+    const elements: HTMLAudioElement[] = [];
+    const RealAudio = window.Audio;
+    vi.stubGlobal("Audio", class extends RealAudio { constructor() { super(); elements.push(this); } });
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    const { voice, event } = await inCall();
+    const remote = { ...participant, peerId: "remote", user: { ...participant.user, id: "user-2", name: "Bia" } };
+    event({ type: "voice.participants", serverId: "server-1", channelId: channel.id, participants: [participant, remote] });
+    const [voiceElement] = elements;
+    ScreenPeer.all.at(-1)!.ontrack!({ track: { kind: "audio" }, streams: [{ id: "{mic}" } as MediaStream] });
+    expect(voiceElement.volume).toBe(1);
+
+    voice.setVoiceVolume("user-2", 0.5);
+    expect(voiceElement.volume).toBe(0.5);
+    voice.setInputSettings({ outputVolume: 0.5 });
+    expect(voiceElement.volume).toBe(0.25);
+    voice.toggleVoiceMute("user-2");
+    expect(voiceElement.volume).toBe(0);
+    expect(voice.getSnapshot().voiceVolumes["user-2"]).toEqual({ volume: 0.5, muted: true });
+    voice.dispose();
+
+    const next = setup().voice.getSnapshot();
+    expect(next.voiceVolumes["user-2"]).toEqual({ volume: 0.5, muted: true });
+    expect(next.input.outputVolume).toBe(0.5);
+  });
+
+  it("binds push-to-talk in a call and transmits while the shortcut is held, globally or in the window", async () => {
+    vi.spyOn(nativePtt, "available").mockReturnValue(true);
+    let press: (pressed: boolean) => void = () => {};
+    const bind = vi.spyOn(nativePtt, "bind").mockImplementation(async (_shortcut, onPress) => { press = onPress; return { trigger: "Ctrl+Shift+V", system: true }; });
+    const unbind = vi.spyOn(nativePtt, "unbind").mockResolvedValue(undefined);
+    const { voice } = await inCall();
+    expect(bind).not.toHaveBeenCalled();
+
+    voice.setInputSettings({ mode: "ptt", shortcut: "Control+Shift+KeyV" });
+    expect(bind).toHaveBeenCalledWith("Control+Shift+KeyV", expect.any(Function));
+    await vi.waitFor(() => expect(voice.getSnapshot().pttTrigger).toBe("Ctrl+Shift+V"));
+    press(true);
+    expect(voice.getSnapshot().talking).toBe(true);
+    press(false);
+    expect(voice.getSnapshot().talking).toBe(false);
+
+    // Focused, the window's own keys work too; losing the focus releases.
+    window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyV", ctrlKey: true, shiftKey: true }));
+    expect(voice.getSnapshot().talking).toBe(true);
+    window.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyV" }));
+    expect(voice.getSnapshot().talking).toBe(false);
+    window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyV", ctrlKey: true, shiftKey: true }));
+    window.dispatchEvent(new Event("blur"));
+    expect(voice.getSnapshot().talking).toBe(false);
+
+    voice.leave();
+    expect(unbind).toHaveBeenCalledOnce();
+    press(true);
+    expect(voice.getSnapshot().talking).toBe(false);
+    voice.dispose();
+  });
+
   it("asks peers for stereo Opus in what they describe", async () => {
     const { event } = await inCall();
     const peer = ScreenPeer.all[0] as unknown as ScreenPeer & { setRemoteDescription: ReturnType<typeof vi.fn> };
@@ -733,6 +792,11 @@ describe("native calls (Linux: WebKitGTK has no WebRTC)", () => {
       startScreenAudio: vi.spyOn(nativeCall, "startScreenAudio").mockResolvedValue(undefined),
       stopScreenAudio: vi.spyOn(nativeCall, "stopScreenAudio").mockResolvedValue(undefined),
       setScreenVolume: vi.spyOn(nativeCall, "setScreenVolume").mockResolvedValue(undefined),
+      setVoiceVolume: vi.spyOn(nativeCall, "setVoiceVolume").mockResolvedValue(undefined),
+      setInputSettings: vi.spyOn(nativeCall, "setInputSettings").mockResolvedValue(undefined),
+      setOutputVolume: vi.spyOn(nativeCall, "setOutputVolume").mockResolvedValue(undefined),
+      pushToTalk: vi.spyOn(nativeCall, "pushToTalk").mockResolvedValue(undefined),
+      meter: vi.spyOn(nativeCall, "meter").mockResolvedValue(undefined),
       frame: vi.spyOn(nativeCall, "frame").mockResolvedValue(new ArrayBuffer(0)),
       startCamera: vi.spyOn(nativeCall, "startCamera").mockResolvedValue(undefined),
       stopCamera: vi.spyOn(nativeCall, "stopCamera").mockResolvedValue(undefined),
@@ -898,6 +962,43 @@ describe("native calls (Linux: WebKitGTK has no WebRTC)", () => {
     await voice.startScreen();
     await vi.waitFor(() => expect(voice.getSnapshot().error).toMatch(/sem servidor/));
     expect(voice.getSnapshot()).toMatchObject({ screen: "live", screenAudio: false });
+    voice.dispose();
+  });
+
+  it("gives the engine the input settings and volumes, at join and as they change", async () => {
+    localStorage.setItem("noxxie.voice.inputSettings", JSON.stringify({ threshold: -35, inputVolume: 1.5, outputVolume: 0.8 }));
+    const { voice, event, engine } = await inNativeCall();
+    expect(engine.join).toHaveBeenCalledWith(expect.objectContaining({
+      input: { gain: 1.5, pushToTalk: false, threshold: -35 }, outputVolume: 0.8,
+    }), expect.any(Function));
+    const bia = { ...participant, peerId: "remote", user: { ...participant.user, id: "user-2", name: "Bia" } };
+    event({ type: "voice.participants", serverId: "server-1", channelId: channel.id, participants: [participant, bia] });
+    expect(engine.setVoiceVolume).toHaveBeenLastCalledWith("remote", 1);
+    voice.setVoiceVolume("user-2", 0.4);
+    expect(engine.setVoiceVolume).toHaveBeenLastCalledWith("remote", 0.4);
+
+    voice.setInputSettings({ mode: "ptt", threshold: -20 });
+    expect(engine.setInputSettings).toHaveBeenLastCalledWith({ gain: 1.5, pushToTalk: true, threshold: -20 });
+    voice.setInputSettings({ outputVolume: 0.3 });
+    expect(engine.setOutputVolume).toHaveBeenLastCalledWith(0.3);
+    window.dispatchEvent(new KeyboardEvent("keydown", { code: "F8" }));
+    expect(engine.pushToTalk).toHaveBeenLastCalledWith(true);
+    window.dispatchEvent(new KeyboardEvent("keyup", { code: "F8" }));
+    expect(engine.pushToTalk).toHaveBeenLastCalledWith(false);
+    voice.dispose();
+  });
+
+  it("reports the engine's microphone level only while someone watches the meter", async () => {
+    const { voice, engine } = await inNativeCall();
+    const levels: number[] = [];
+    const stop = voice.onInputLevel(db => levels.push(db));
+    expect(engine.meter).toHaveBeenLastCalledWith(true);
+    engine.emit({ type: "inputLevel", db: -24 });
+    expect(levels).toEqual([-24]);
+    stop();
+    expect(engine.meter).toHaveBeenLastCalledWith(false);
+    engine.emit({ type: "inputLevel", db: -12 });
+    expect(levels).toEqual([-24]);
     voice.dispose();
   });
 

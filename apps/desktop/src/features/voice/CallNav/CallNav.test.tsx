@@ -1,3 +1,4 @@
+import { DEFAULT_INPUT } from "@/lib/voiceInput";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -26,6 +27,7 @@ function state(overrides: Partial<VoiceState> = {}): VoiceState {
     shareAudio: true, screenAudio: false, screenVolumes: {}, screenQuality: "1080p", screenFrameRate: 30, screenShare: null,
     cameraSupported: true, camera: "idle", cameraId: "", cameraQuality: "360p", cameras: [], localCamera: null, remoteCameras: {},
     cameraError: "", cameraPresence: "unknown", cameraLabel: "",
+    voiceVolumes: {}, input: { ...DEFAULT_INPUT }, talking: false, pttTrigger: null, pttError: "",
     latency: {}, serverLatency: null, ...overrides,
   };
 }
