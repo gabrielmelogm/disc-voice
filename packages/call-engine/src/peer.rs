@@ -962,6 +962,54 @@ mod tests {
                 assert!(jpeg.starts_with(&[0xFF, 0xD8]));
             }
 
+            // a stops sending its screen for longer than IDLE: b lets the
+            // decoder go without turning the video off, and a fresh one
+            // decodes (after a PLI) once a sends again.
+            let slot = frames::slot("a", VideoSource::Screen);
+            tokio::time::sleep(crate::video::IDLE * 3).await;
+            let _ = b.frames.next(&slot, Duration::ZERO);
+            let mut screen = crate::video::VideoEncoder::new(
+                VideoSource::Screen,
+                30,
+                crate::video::SCREEN_BITRATE,
+                (320, 180),
+            )
+            .unwrap();
+            let _missed_keyframe = screen
+                .encoder
+                .encode(&crate::video::planes(&crate::video::tests::raw(320, 180, 0)))
+                .unwrap();
+            a.keyframe(VideoSource::Screen).store(false, Ordering::Relaxed);
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+            let mut ticker = tokio::time::interval(Duration::from_millis(33));
+            let mut shift = 0;
+            loop {
+                tokio::select! {
+                    Some((from, event)) = events.recv() => {
+                        if let ("b", CallEvent::Video { active: false, .. }) = (from, event) {
+                            panic!("b turned a's paused screen off");
+                        }
+                    },
+                    _ = ticker.tick() => {
+                        if b.frames.next(&slot, Duration::ZERO).is_some() {
+                            break;
+                        }
+                        shift += 2;
+                        if a.keyframe(VideoSource::Screen).swap(false, Ordering::Relaxed) {
+                            screen.encoder.force_intra_frame();
+                        }
+                        let frame = crate::video::tests::raw(320, 180, shift);
+                        let bits = screen.encoder.encode(&crate::video::planes(&frame)).unwrap().to_vec();
+                        let _ = frames_a.send(EncodedFrame {
+                            kind: VideoSource::Screen.kind(),
+                            data: Bytes::from(bits),
+                            duration: Duration::from_millis(33),
+                        });
+                    }
+                    _ = tokio::time::sleep_until(deadline) => panic!("b never decoded a's screen again after it went idle"),
+                }
+            }
+
             // a's screen audio reaches b's screen mixer, not its voice mixer,
             // and plays at the volume b chose for a's screen.
             let mut stereo =
