@@ -70,7 +70,7 @@ export function DirectMessagesSidebar({ conversations, selectedId, selfId, unrea
 }
 
 /** The open conversation, or an invitation to start one. */
-export function DirectMessages({ conversation, realtime, revision, self, readState, onRead, onNew }: {
+export function DirectMessages({ conversation, realtime, revision, self, readState, onRead, onNew, profileOpen, onProfile }: {
   conversation: DirectConversation | undefined;
   realtime: Realtime;
   revision: number;
@@ -79,6 +79,9 @@ export function DirectMessages({ conversation, realtime, revision, self, readSta
   readState?: ReadState | null;
   onRead: (channelId: string, messageId: string, remaining: number) => void;
   onNew: () => void;
+  /** The profile panel beside the conversation, and the button that shows or hides it. */
+  profileOpen?: boolean;
+  onProfile?: () => void;
 }) {
   if (!conversation) {
     return <main className="dm-main">
@@ -95,6 +98,8 @@ export function DirectMessages({ conversation, realtime, revision, self, readSta
     <header className="channel-header">
       <Avatar name={user.name} src={user.avatar} still={user.avatarStill} size="sm" />
       <div><h1>{user.name}</h1><p>Mensagem direta</p></div>
+      {onProfile && <button className={`icon-button ${profileOpen ? "active" : ""}`} aria-pressed={profileOpen}
+        aria-label={profileOpen ? "Esconder perfil" : "Mostrar perfil"} title={profileOpen ? "Esconder perfil" : "Mostrar perfil"} onClick={onProfile}><Users size={20} /></button>}
     </header>
     <TextChannel key={channel.id} channel={channel} peer={user} realtime={realtime} revision={revision} self={self}
       readState={readState} onRead={(messageId, remaining) => onRead(channel.id, messageId, remaining)} />
@@ -109,12 +114,13 @@ const ACTIONS: Record<Friendship, string> = {
 };
 
 /** The other person's profile, beside a direct conversation. */
-export function DirectProfilePanel({ user, friendship, status, onAddFriend }: {
+export function DirectProfilePanel({ user, friendship, status, onAddFriend, onClose }: {
   user: User;
   /** From the live friends list, so the panel follows changes at once. */
   friendship: Friendship;
   status?: PresenceStatus;
   onAddFriend: () => Promise<void>;
+  onClose?: () => void;
 }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [error, setError] = useState("");
@@ -138,9 +144,11 @@ export function DirectProfilePanel({ user, friendship, status, onAddFriend }: {
   }
 
   const person = profile?.user.id === user.id ? { ...profile.user, ...user } : user;
-  return <aside className={`details-panel ${styles.dmProfile}`} aria-label={`Perfil de ${user.name}`}>
+  return <aside className={styles.dmProfile} aria-label={`Perfil de ${user.name}`}>
     <div className="profile-preview">
-      <div className="profile-banner" style={{ background: bannerColor(person.banner) }} />
+      <div className="profile-banner" style={{ background: bannerColor(person.banner) }}>
+        {onClose && <button type="button" className={styles.profileClose} aria-label="Fechar perfil" title="Fechar perfil" onClick={onClose}><X size={18} /></button>}
+      </div>
       <Avatar name={person.name} src={person.avatar} still={person.avatarStill} size="xl" status={status} className="profile-avatar" />
       <strong>{person.name}</strong>
       {person.pronouns && <span>{person.pronouns}</span>}

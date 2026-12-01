@@ -163,7 +163,7 @@ function CallMark({ children, on }: { children: ReactNode; on: boolean }) {
  * In a call it shows the full controls on the call screen (`call`) and
  * shrinks them into a green chip anywhere else (`away`).
  */
-export function AppBar({ user, status = "online", chosenStatus = status, onStatus = () => {}, servers, server, view, voice, voiceState, viewingCall = false, onOpenCall, canJoinVoice, dmUnread = 0, onSelectServer, onCreateServer, onJoinServer, onManageServers, onDms, onVoice, onSettings, onVoiceSettings, onSearch, onFiles }: {
+export function AppBar({ user, status = "online", chosenStatus = status, onStatus = () => {}, servers, server, view, voice, voiceState, viewingCall = false, onOpenCall, dmUnread = 0, onSelectServer, onCreateServer, onJoinServer, onManageServers, onDms, onVoice, onSettings, onVoiceSettings, onSearch, onFiles }: {
   user: User;
   /** The status others see (an idle "online" shows as idle). */
   status?: ChosenStatus;
@@ -181,7 +181,6 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
   viewingCall?: boolean;
   /** Back to the call's room, from anywhere. */
   onOpenCall?: () => void;
-  canJoinVoice: boolean;
   onSelectServer: (server: Server) => void;
   onCreateServer: () => void;
   onJoinServer: () => void;
@@ -262,7 +261,6 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
       aria-label={dmUnread > 0 ? `Mensagens diretas, ${unreadLabel(dmUnread)}` : "Mensagens diretas"} title="Mensagens diretas" onClick={onDms}>
       <MessageCircle size={20} />{dmUnread > 0 && <span className={styles.barBadge}><Badge count={dmUnread} /></span>}
     </button>
-    {!inCall && <button className="bar-button" disabled={!canJoinVoice} aria-label="Ir para a sala de voz" title="Sala de voz" onClick={onVoice}><Headphones size={20} /></button>}
     <UpdateButton inCall={inCall} onLeaveCall={voice.hangUp} />
     <span className={styles.barDivider} />
     <div className="menu-anchor">

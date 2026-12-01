@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
   Headphones, LoaderCircle, Maximize, MessageSquareText, MicOff, Minimize, MonitorUp, Signal, SignalHigh, SignalLow, SignalMedium,
-  SignalZero, Video, Volume2, VolumeX, X, ZoomIn, ZoomOut, type LucideIcon,
+  SignalZero, Video, Volume2, VolumeX, ZoomIn, ZoomOut, type LucideIcon,
 } from "lucide-react";
 import type { Channel, User, VoiceParticipant } from "@noxxie/shared";
 import type { Realtime } from "@/lib/realtime";
@@ -10,6 +10,7 @@ import { NativeFramePreview } from "@/features/voice/NativeFramePreview";
 import { ProfileButton, useUserMenu } from "@/features/profile/ProfileCard";
 import { TextChannel } from "@/features/chat/TextChannel";
 import { Avatar, LiveTag } from "@/shared/ui";
+import { FloatingPanel, usePanelWidth } from "@/shared/FloatingPanel";
 import styles from "./VoiceChannel.module.css";
 
 export const voiceLabels: Record<VoiceState["status"], string> = {
@@ -253,16 +254,40 @@ function Tile({ participant, speaking, self, camera, feed, ping, reorder }: {
 }
 
 /** `realtime`, `revision`, `self` and `members` feed the room chat, as in a text channel. */
-export function VoiceChannel({ channel, voice, state, participants, online, realtime, revision, self, members, pip = false, onBack }: {
+const CHAT_MIN = 300;
+const CHAT_MAX = 640;
+const TEXT_SIZES = [{ zoom: 1, text: "Aa", label: "normal" }, { zoom: 1.15, text: "Aa+", label: "grande" }, { zoom: 1.3, text: "Aa++", label: "maior" }];
+
+/** Text size of the room chat, remembered across sessions. */
+function useChatTextSize() {
+  const [size, setSize] = useState(() => {
+    try { return Math.min(TEXT_SIZES.length - 1, Math.max(0, Number(localStorage.getItem("noxxie.roomChatTextSize")) || 0)); } catch { return 0; }
+  });
+  const next = () => {
+    const value = (size + 1) % TEXT_SIZES.length;
+    setSize(value);
+    try { localStorage.setItem("noxxie.roomChatTextSize", String(value)); } catch { /* Kept for this session only. */ }
+  };
+  return [TEXT_SIZES[size], next] as const;
+}
+
+export function VoiceChannel({ channel, voice, state, participants, online, realtime, revision, self, members, pip = false, onBack, onPanel }: {
   channel: Channel; voice: Voice; state: VoiceState; participants: VoiceParticipant[]; online: boolean;
   realtime: Realtime; revision: number; self?: User; members?: User[];
   /** The window floats one screen in picture-in-picture meanwhile. */
   pip?: boolean;
   /** "Voltar para geral" after leaving: the server's first text channel. */
   onBack?: () => void;
+  /** Width of the open chat panel, or null when closed, so the screen around leaves room for it. */
+  onPanel?: (width: number | null) => void;
 }) {
   const active = state.channel?.id === channel.id && state.status !== "error";
   const [chatOpen, setChatOpen] = useState(true);
+  const [chatWidth, setChatWidth] = usePanelWidth("noxxie.roomChatWidth", 360, CHAT_MIN, CHAT_MAX);
+  const [textSize, nextTextSize] = useChatTextSize();
+  const panelWidth = chatOpen ? chatWidth : null;
+  useEffect(() => { onPanel?.(panelWidth); }, [onPanel, panelWidth]);
+  useEffect(() => () => onPanel?.(null), [onPanel]);
   const since = active && state.since !== null ? new Date(state.since) : null;
   // Left the call from this screen: say so (with a way back in) instead of the lobby.
   const [left, setLeft] = useState(false);
@@ -295,7 +320,7 @@ export function VoiceChannel({ channel, voice, state, participants, online, real
         <span>{participants.length === 1 ? "1 pessoa" : `${participants.length} pessoas`}</span>
         <span className={styles.callHeaderEnd}>
           {active && since && <span>Desde {since.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>}
-          {!chatOpen && <button className="icon-button on-dark" aria-label="Abrir chat da sala" onClick={() => setChatOpen(true)}><MessageSquareText size={18} /></button>}
+          {!chatOpen && <button className={`button small ${styles.openChat}`} aria-label="Abrir chat da sala" onClick={() => setChatOpen(true)}><MessageSquareText size={16} />Abrir chat</button>}
         </span>
       </header>
 
@@ -338,10 +363,14 @@ export function VoiceChannel({ channel, voice, state, participants, online, real
     </section>
 
     {/* Only the panel closes: the call goes on. */}
-    {chatOpen && <aside className={styles.roomChat} aria-label="Chat da chamada">
-      <header><h2>Chat da sala</h2><button className="icon-button" aria-label="Fechar chat da sala" onClick={() => setChatOpen(false)}><X size={18} /></button></header>
-      <TextChannel key={channel.id} channel={channel} realtime={realtime} revision={revision} self={self} members={members} room />
-    </aside>}
+    {chatOpen && <FloatingPanel title="Chat da sala" label="Chat da chamada" closeLabel="Fechar chat da sala" width={chatWidth} min={CHAT_MIN} max={CHAT_MAX}
+      onResize={setChatWidth} onClose={() => setChatOpen(false)}
+      actions={<button type="button" className={styles.textSize} onClick={nextTextSize}
+        aria-label={`Tamanho do texto: ${textSize.label}. Clique para mudar`} title={`Tamanho do texto: ${textSize.label}`}>{textSize.text}</button>}>
+      <div className={styles.roomChat} style={{ zoom: textSize.zoom }}>
+        <TextChannel key={channel.id} channel={channel} realtime={realtime} revision={revision} self={self} members={members} room />
+      </div>
+    </FloatingPanel>}
   </div>;
 }
 

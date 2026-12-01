@@ -142,7 +142,7 @@ describe("opening the grid and its actions", () => {
     const onManageServers = vi.fn();
     const me: User = { id: "u1", email: "levi@example.com", name: "Levi" };
     const idle = { status: "idle", channel: null, participants: [], muted: false, deafened: false, devices: [], cameras: [], screen: "idle", camera: "idle" } as unknown as VoiceState;
-    render(<AppBar user={me} servers={servers} server={servers[0]} view="server" voice={{} as Voice} voiceState={idle} canJoinVoice
+    render(<AppBar user={me} servers={servers} server={servers[0]} view="server" voice={{} as Voice} voiceState={idle}
       onSelectServer={() => {}} onCreateServer={() => {}} onJoinServer={() => {}} onManageServers={onManageServers} onDms={() => {}} onVoice={() => {}}
       onSettings={() => {}} onVoiceSettings={() => {}} onSearch={() => {}} />);
     await user.click(screen.getByRole("button", { name: /^Trocar de servidor/ }));

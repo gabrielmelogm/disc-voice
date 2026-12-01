@@ -2,8 +2,14 @@
 :global(.dm-main) :global(.empty-state) { flex: 1; }
 .dm-item { min-height: 44px; }
 .person-list { display: flex; flex-direction: column; gap: 2px; max-height: 320px; overflow-y: auto; }
-.dm-profile { padding: 0; }
-.dm-profile :global(.profile-preview) { min-height: 100%; border-radius: 0; box-shadow: none; }
+/* Card floating beside the conversation; it covers the chat when the window is narrow. */
+.dm-profile { flex: none; width: 300px; margin: 12px 12px 12px 0; overflow-y: auto; border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: var(--shadow-md), 0 0 0 1px var(--line); --avatar-cutout: var(--surface-raised); }
+.dm-profile :global(.profile-preview) { min-height: 100%; border-radius: 0; background: none; box-shadow: none; }
+.profile-close { position: absolute; top: 10px; right: 10px; z-index: 1; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--radius-full); background: var(--surface-raised); color: var(--ink); }
+.profile-close:hover { background: var(--fill-hover); }
+@media (max-width: 1100px) {
+  .dm-profile { position: absolute; top: 12px; right: 0; bottom: 0; z-index: 2; width: min(300px, calc(100% - 24px)); }
+}
 .dm-profile :global(.detail-card) p { font-size: 14px; }
 .mutual-servers { display: flex; flex-direction: column; gap: 8px; font-size: 14px; font-weight: 600; }
 .mutual-servers li { display: flex; align-items: center; gap: 8px; }

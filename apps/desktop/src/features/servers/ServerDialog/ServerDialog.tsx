@@ -168,12 +168,12 @@ export function ServerDialog({ mode, onClose, onServer, onChannel, onOpenServer,
       <div className={styles.createChoices}>
         <button type="button" className={styles.createChoice} onClick={() => setStep("name")}>
           <span className={styles.createChoiceIcon}><PenLine size={20} /></span>
-          <span><strong>Criar do zero</strong><small>Você só precisa de um nome.</small></span>
+          <span className={styles.createChoiceText}><strong>Criar do zero</strong><small>Você só precisa de um nome.</small></span>
           <ChevronRight size={18} />
         </button>
         {discord?.enabled !== false && <button type="button" className={styles.createChoice} onClick={() => setStep("discord")}>
           <span className={`${styles.createChoiceIcon} discord`}><DiscordMark size={20} /></span>
-          <span><strong>Importar do Discord</strong><small>Nome, ícone e canais de um servidor que você gerencia.</small></span>
+          <span className={styles.createChoiceText}><strong>Importar do Discord</strong><small>Nome, ícone e canais de um servidor que você gerencia.</small></span>
           <ChevronRight size={18} />
         </button>}
       </div>
