@@ -5,6 +5,8 @@
 .popover-menu button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 8px; border: 0; border-radius: var(--radius-md); background: none; color: var(--ink); font-weight: 600; text-align: left; }
 .popover-menu button span:not(.avatar):not(.menu-icon):not(.call-mark-host):not(.call-mark):not(.call-tag):not(.call-tag-dot) { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .popover-menu button:hover { background: var(--fill); }
+.popover-menu button.danger, .popover-menu button.danger svg { color: var(--danger-text); }
+.popover-menu button.danger:hover { background: var(--danger-soft); }
 .popover-menu button > svg:last-child:not(:first-child) { color: var(--brand-text); }
 .menu-label { padding: 6px 8px 4px; color: var(--ink-muted); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .menu-empty { padding: 6px 8px; color: var(--ink-muted); font-size: 13px; }

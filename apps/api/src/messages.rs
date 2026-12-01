@@ -144,6 +144,23 @@ pub(crate) struct MessageView {
     /// When the message was pinned to its channel.
     #[serde(skip_serializing_if = "Option::is_none")]
     pinned_at: Option<chrono::DateTime<Utc>>,
+    /// A system notice (`member_left`) instead of something someone wrote.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    kind: Option<String>,
+}
+
+/// Messages of this kind are written by people; others are system notices.
+pub(crate) const TEXT: &str = "text";
+/// Notice posted in the server's first text channel when someone leaves.
+pub(crate) const MEMBER_LEFT: &str = "member_left";
+
+fn reject_system(message: &message::Model) -> ApiResult<()> {
+    if message.kind != TEXT {
+        return Err(ApiError::bad(
+            "Mensagens do sistema não podem ser alteradas.",
+        ));
+    }
+    Ok(())
 }
 
 /// The message a reply answers, shown above it.
@@ -322,12 +339,13 @@ impl Views {
             reactions,
             reply_to,
             pinned_at: m.pinned_at,
+            kind: (m.kind != TEXT).then_some(m.kind),
         })
     }
 }
 
 /// One message as everyone sees it.
-async fn view_one(db: &DatabaseConnection, m: message::Model) -> ApiResult<MessageView> {
+pub(crate) async fn view_one(db: &DatabaseConnection, m: message::Model) -> ApiResult<MessageView> {
     let rows = [m];
     let mut views = Views::load(db, &rows).await?;
     let [m] = rows;
@@ -564,15 +582,16 @@ pub(crate) async fn send(
 async fn answered(db: &DatabaseConnection, channel: Uuid, original: &str) -> ApiResult<i64> {
     let gone = || ApiError::bad("A mensagem que você está respondendo não existe mais.");
     let id: i64 = original.parse().map_err(|_| gone())?;
-    message::Entity::find_by_id(id)
+    let original = message::Entity::find_by_id(id)
         .filter(message::Column::ChannelId.eq(channel))
         .one(db)
         .await?
-        .map(|m| m.id)
-        .ok_or_else(gone)
+        .ok_or_else(gone)?;
+    reject_system(&original)?;
+    Ok(original.id)
 }
 
-async fn publish_to_members(
+pub(crate) async fn publish_to_members(
     state: &AppState,
     server: Uuid,
     channel: &channel::Model,
@@ -710,6 +729,7 @@ pub(crate) async fn edit(
     Json(input): Json<EditMessage>,
 ) -> ApiResult<Json<MessageView>> {
     let (channel, message) = own_message(&state, &user, channel, id).await?;
+    reject_system(&message)?;
     let content = input.content.trim();
     let attachments = message
         .attachments
@@ -798,6 +818,7 @@ pub(crate) async fn react(
     }
     let (channel, message) = find_message(&state, &user, channel, id).await?;
     if method == axum::http::Method::PUT {
+        reject_system(&message)?;
         let current = reactions_of(&state.db, vec![message.id])
             .await?
             .remove(&message.id)
@@ -870,6 +891,9 @@ pub(crate) async fn pin(
         }
     }
     let pinning = method == axum::http::Method::PUT;
+    if pinning {
+        reject_system(&message)?;
+    }
     if pinning == message.pinned_at.is_some() {
         return Ok(Json(view_one(&state.db, message).await?));
     }

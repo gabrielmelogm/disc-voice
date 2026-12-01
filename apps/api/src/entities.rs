@@ -241,6 +241,9 @@ pub mod message {
         /// When the message was pinned to its channel.
         pub pinned_at: Option<DateTimeUtc>,
         pub pinned_by: Option<Uuid>,
+        /// `text` for what people write; `member_left` for the notice posted
+        /// when the author leaves the server.
+        pub kind: String,
     }
     #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
     pub enum Relation {}

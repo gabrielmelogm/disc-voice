@@ -281,6 +281,154 @@ pub(crate) async fn unban(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct LeaveInput {
+    /// Who becomes the owner; required when the owner leaves.
+    new_owner_id: Option<Uuid>,
+    /// Leave without the notice in the first text channel.
+    #[serde(default)]
+    silent: bool,
+}
+
+/// The user leaves the server. The owner hands it to another member first.
+/// Unless `silent`, a notice goes to the server's first text channel.
+pub(crate) async fn leave(
+    State(state): State<AppState>,
+    Extension(user): Extension<UserView>,
+    Path(id): Path<Uuid>,
+    input: Option<Json<LeaveInput>>,
+) -> ApiResult<StatusCode> {
+    use sea_orm::{PaginatorTrait, QuerySelect};
+    let input = input.map(|Json(i)| i).unwrap_or_default();
+    require_member(&state.db, id, user.id).await?;
+    let tx = state.db.begin().await?;
+    // Locked so the owner can't change between the check and the leave.
+    let server = server::Entity::find_by_id(id)
+        .lock_exclusive()
+        .one(&tx)
+        .await?
+        .ok_or_else(|| ApiError(StatusCode::NOT_FOUND, "Servidor não encontrado.".into()))?;
+    let owner = server.owner_id == user.id;
+    let new_owner = match (owner, input.new_owner_id) {
+        (false, None) => None,
+        (false, Some(_)) => {
+            return Err(ApiError(
+                StatusCode::FORBIDDEN,
+                "Somente o dono pode passar a posse do servidor.".into(),
+            ));
+        }
+        (true, None) => {
+            let others = member::Entity::find()
+                .filter(member::Column::ServerId.eq(id))
+                .filter(member::Column::UserId.ne(user.id))
+                .count(&tx)
+                .await?;
+            return Err(ApiError::bad(if others == 0 {
+                "Você é a única pessoa do servidor. Para sair, exclua o servidor."
+            } else {
+                "Escolha quem vai ser o novo dono."
+            }));
+        }
+        (true, Some(next)) if next == user.id => {
+            return Err(ApiError::bad("Escolha outra pessoa para ser o novo dono."));
+        }
+        (true, Some(next)) => {
+            let member = member::Entity::find_by_id((id, next))
+                .one(&tx)
+                .await?
+                .ok_or_else(|| ApiError::bad("Essa pessoa não faz parte do servidor."))?;
+            Some(member)
+        }
+    };
+    let mut server = server;
+    if let Some(next) = &new_owner {
+        let mut active: server::ActiveModel = server.into();
+        active.owner_id = Set(next.user_id);
+        server = active.update(&tx).await?;
+    }
+    member::Entity::delete_by_id((id, user.id))
+        .exec(&tx)
+        .await?;
+    let general = if input.silent {
+        None
+    } else {
+        general_channel(&state, &tx, id).await?
+    };
+    let notice = match general {
+        Some(channel) => {
+            crate::messages::lock_channel(&tx, channel.id).await?;
+            let row = crate::entities::message::ActiveModel {
+                channel_id: Set(channel.id),
+                author_id: Set(Some(user.id)),
+                client_id: Set(Uuid::new_v4()),
+                content: Set("saiu do servidor.".into()),
+                created_at: Set(Utc::now()),
+                attachments: Set(serde_json::json!([])),
+                kind: Set(crate::messages::MEMBER_LEFT.into()),
+                ..Default::default()
+            }
+            .insert(&tx)
+            .await?;
+            Some((channel, row))
+        }
+        None => None,
+    };
+    tx.commit().await?;
+
+    state.realtime.publish_server(
+        id,
+        serde_json::json!({ "type": "member.left", "serverId": id, "userId": user.id }),
+    );
+    if let Some(next) = new_owner {
+        let person = user::Entity::find_by_id(next.user_id)
+            .one(&state.db)
+            .await?;
+        state.realtime.publish_users(
+            &member_ids(&state.db, id).await?,
+            serde_json::json!({ "type": "server.updated", "server": ServerView::from(server.clone()) }),
+        );
+        if let Some(person) = person {
+            let roles = roles::roles_of(&state.db, id, next.user_id).await?;
+            let view = crate::members::view(&state, &server, &next, person.into(), roles);
+            state.realtime.publish_server(
+                id,
+                serde_json::json!({ "type": "member.updated", "serverId": id, "member": view }),
+            );
+        }
+    }
+    // The user's other windows drop the server too.
+    state.realtime.publish_users(
+        &HashSet::from([user.id]),
+        serde_json::json!({ "type": "server.left", "serverId": id, "serverName": server.name }),
+    );
+    state.realtime.remove_from_server(id, Some(user.id));
+    if let Some((channel, row)) = notice {
+        let view = crate::messages::view_one(&state.db, row).await?;
+        crate::messages::publish_to_members(&state, id, &channel, &view).await?;
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The server's first text channel, where notices go, as clients show it.
+/// Channels still being imported from Discord are skipped.
+async fn general_channel(
+    state: &AppState,
+    tx: &sea_orm::DatabaseTransaction,
+    server: Uuid,
+) -> ApiResult<Option<channel::Model>> {
+    let importing = crate::discord::importing(&state.db, server).await?;
+    Ok(channel::Entity::find()
+        .filter(channel::Column::ServerId.eq(server))
+        .filter(channel::Column::Kind.eq("text"))
+        .order_by_asc(channel::Column::CreatedAt)
+        .order_by_asc(channel::Column::Id)
+        .all(tx)
+        .await?
+        .into_iter()
+        .find(|c| !importing.contains(&c.id)))
+}
+
 /// Whether this person is banned from the server.
 pub(crate) async fn banned(db: &DatabaseConnection, server: Uuid, user: Uuid) -> ApiResult<bool> {
     Ok(ban::Entity::find_by_id((server, user))

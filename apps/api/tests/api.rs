@@ -6136,3 +6136,242 @@ async fn managing_invites() {
         .unwrap();
     }
 }
+
+#[tokio::test]
+#[ignore = "Requires TEST_DATABASE_URL pointing to a PostgreSQL test database"]
+async fn leaving_a_server() {
+    let db = Database::connect(std::env::var("TEST_DATABASE_URL").expect("Set TEST_DATABASE_URL"))
+        .await
+        .unwrap();
+    Migrator::up(&db, None).await.unwrap();
+    let app = router(
+        AppState::new(
+            db.clone(),
+            "https://noxxie.example".into(),
+            fake_google().await,
+        )
+        .with_uploads(std::env::temp_dir().join(format!("noxxie-test-{}", Uuid::new_v4()))),
+        vec![],
+    );
+    let (ana, ana_id) = register(&app, "Ana").await;
+    let (bia, bia_id) = register(&app, "Bia").await;
+    let (caio, caio_id) = register(&app, "Caio").await;
+    let (dani, dani_id) = register(&app, "Dani").await;
+    let (outsider, outsider_id) = register(&app, "Edu").await;
+    let created = call(
+        &app,
+        "POST",
+        "/servers",
+        Some(&ana),
+        Some(json!({ "name": "Clube" })),
+    )
+    .await
+    .1;
+    let server_id = created["server"]["id"].as_str().unwrap().to_owned();
+    let code = created["code"].as_str().unwrap().to_owned();
+    let server_path = format!("/servers/{server_id}");
+    let leave_path = format!("{server_path}/leave");
+    let members_path = format!("{server_path}/members");
+    let leave = |token: String, body: Option<Value>| {
+        let app = app.clone();
+        let path = leave_path.clone();
+        async move { call(&app, "POST", &path, Some(&token), body).await }
+    };
+
+    // The owner alone can't leave: the server would have no one.
+    let alone = leave(ana.clone(), Some(json!({}))).await;
+    assert_eq!(alone.0, StatusCode::BAD_REQUEST);
+    assert!(alone.1["error"].as_str().unwrap().contains("exclua"));
+
+    for token in [&bia, &caio, &dani] {
+        let joined = call(
+            &app,
+            "POST",
+            &format!("/invites/{code}/join"),
+            Some(token),
+            None,
+        )
+        .await;
+        assert_eq!(joined.0, StatusCode::OK, "{}", joined.1);
+    }
+    // The first text channel gets the notices; a later one doesn't.
+    let general = call(
+        &app,
+        "POST",
+        &format!("{server_path}/channels"),
+        Some(&ana),
+        Some(json!({ "name": "geral" })),
+    )
+    .await
+    .1;
+    call(
+        &app,
+        "POST",
+        &format!("{server_path}/channels"),
+        Some(&ana),
+        Some(json!({ "name": "random" })),
+    )
+    .await;
+    let voice = call(
+        &app,
+        "POST",
+        &format!("{server_path}/channels"),
+        Some(&ana),
+        Some(json!({ "name": "sala", "type": "voice" })),
+    )
+    .await
+    .1;
+    let general_messages = format!("/channels/{}/messages", general["id"].as_str().unwrap());
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("ws://{}/api/realtime", listener.local_addr().unwrap());
+    let live_app = app.clone();
+    let live = tokio::spawn(async move {
+        axum::serve(listener, live_app).await.unwrap();
+    });
+    let (mut ana_ws, _) = socket(&url, &ana).await;
+    emit(
+        &mut ana_ws,
+        json!({ "type": "server.watch", "serverId": server_id }),
+    )
+    .await;
+    event(&mut ana_ws, "server.snapshot").await;
+    let (mut dani_ws, _) = socket(&url, &dani).await;
+
+    // Only the owner hands the server over; outsiders can't leave it.
+    assert_eq!(
+        leave(bia.clone(), Some(json!({ "newOwnerId": caio_id })))
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(leave(outsider.clone(), None).await.0, StatusCode::FORBIDDEN);
+    // A field that doesn't exist is rejected, not ignored.
+    assert!(leave(bia.clone(), Some(json!({ "silently": true })))
+        .await
+        .0
+        .is_client_error());
+
+    // Dani is in a call when she leaves: it ends, and a notice is posted.
+    emit(
+        &mut dani_ws,
+        json!({ "type": "voice.join", "channelId": voice["id"], "muted": false, "deafened": false }),
+    )
+    .await;
+    event(&mut dani_ws, "voice.joined").await;
+    let (status, body) = leave(dani.clone(), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert_eq!(
+        event(&mut dani_ws, "server.left").await["serverId"],
+        server_id
+    );
+    assert_eq!(event(&mut dani_ws, "voice.left").await["reason"], "removed");
+    assert_eq!(event(&mut ana_ws, "member.left").await["userId"], dani_id);
+    let notice = event(&mut ana_ws, "message.created").await;
+    assert_eq!(notice["message"]["kind"], "member_left");
+    assert_eq!(notice["message"]["author"]["id"], dani_id);
+    assert_eq!(notice["message"]["channelId"], general["id"]);
+    assert_eq!(
+        call(&app, "GET", &members_path, Some(&dani), None).await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(leave(dani.clone(), None).await.0, StatusCode::FORBIDDEN);
+    let page = call(&app, "GET", &general_messages, Some(&ana), None)
+        .await
+        .1;
+    let notices: Vec<&Value> = page["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|m| m["kind"] == "member_left")
+        .collect();
+    assert_eq!(notices.len(), 1);
+    let notice_id = notices[0]["id"].as_str().unwrap().to_owned();
+    // Nobody changes, pins, reacts to or answers a notice.
+    let notice_path = format!("{general_messages}/{notice_id}");
+    for (method, path, body) in [
+        ("PUT", format!("{notice_path}/pin"), None),
+        ("PUT", format!("{notice_path}/reactions/%F0%9F%91%8B"), None),
+        (
+            "POST",
+            general_messages.clone(),
+            Some(json!({ "clientId": Uuid::new_v4(), "content": "tchau", "replyTo": notice_id })),
+        ),
+    ] {
+        let response = call(&app, method, &path, Some(&ana), body).await;
+        assert_eq!(
+            response.0,
+            StatusCode::BAD_REQUEST,
+            "{method} {path}: {}",
+            response.1
+        );
+    }
+    // Moderators can still delete it.
+    assert_eq!(
+        call(&app, "DELETE", &notice_path, Some(&ana), None).await.0,
+        StatusCode::NO_CONTENT
+    );
+
+    // Caio leaves without a notice.
+    assert_eq!(
+        leave(caio.clone(), Some(json!({ "silent": true }))).await.0,
+        StatusCode::NO_CONTENT
+    );
+    event(&mut ana_ws, "member.left").await;
+    let page = call(&app, "GET", &general_messages, Some(&ana), None)
+        .await
+        .1;
+    assert!(!page["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|m| m["kind"] == "member_left"));
+
+    // The owner must pick a member as the new owner.
+    let no_owner = leave(ana.clone(), None).await;
+    assert_eq!(no_owner.0, StatusCode::BAD_REQUEST);
+    assert!(no_owner.1["error"].as_str().unwrap().contains("novo dono"));
+    for next in [&ana_id, &caio_id, &outsider_id] {
+        assert_eq!(
+            leave(ana.clone(), Some(json!({ "newOwnerId": next })))
+                .await
+                .0,
+            StatusCode::BAD_REQUEST,
+            "{next}"
+        );
+    }
+    let (mut bia_ws, _) = socket(&url, &bia).await;
+    let (status, body) = leave(ana.clone(), Some(json!({ "newOwnerId": bia_id }))).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let updated = event(&mut bia_ws, "server.updated").await;
+    assert_eq!(updated["server"]["ownerId"], bia_id);
+    let members = call(&app, "GET", &members_path, Some(&bia), None).await.1;
+    let members = members.as_array().unwrap();
+    assert_eq!(members.len(), 1);
+    assert_eq!(members[0]["owner"], true);
+    // Ana is gone; Bia owns the server now and can delete it.
+    assert_eq!(
+        call(&app, "GET", &members_path, Some(&ana), None).await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        call(&app, "DELETE", &server_path, Some(&bia), None).await.0,
+        StatusCode::NO_CONTENT
+    );
+
+    live.abort();
+    for id in [ana_id, bia_id, caio_id, dani_id, outsider_id] {
+        for sql in [
+            "DELETE FROM channels WHERE created_by = $1",
+            "DELETE FROM users WHERE id = $1",
+        ] {
+            db.execute(Statement::from_sql_and_values(
+                DbBackend::Postgres,
+                sql,
+                [Uuid::parse_str(&id).unwrap().into()],
+            ))
+            .await
+            .unwrap();
+        }
+    }
+}

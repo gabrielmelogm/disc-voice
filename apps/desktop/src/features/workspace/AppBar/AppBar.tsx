@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  Check, ChevronUp, Cloud, HeadphoneOff, Headphones, Home, LayoutGrid, LoaderCircle, LogIn, MessageCircle, Mic, MicOff, MonitorOff, MonitorUp,
+  Check, ChevronUp, Cloud, DoorOpen, HeadphoneOff, Headphones, Home, LayoutGrid, LoaderCircle, LogIn, MessageCircle, Mic, MicOff, MonitorOff, MonitorUp,
   PhoneOff, Plus, Search, Settings2, Video, VideoOff,
 } from "lucide-react";
 import type { ChosenStatus, Server, User } from "@noxxie/shared";
@@ -163,7 +163,7 @@ function CallMark({ children, on }: { children: ReactNode; on: boolean }) {
  * In a call it shows the full controls on the call screen (`call`) and
  * shrinks them into a green chip anywhere else (`away`).
  */
-export function AppBar({ user, status = "online", chosenStatus = status, onStatus = () => {}, servers, server, view, voice, voiceState, viewingCall = false, onOpenCall, dmUnread = 0, onSelectServer, onCreateServer, onJoinServer, onManageServers, onDms, onVoice, onSettings, onVoiceSettings, onSearch, onFiles }: {
+export function AppBar({ user, status = "online", chosenStatus = status, onStatus = () => {}, servers, server, view, voice, voiceState, viewingCall = false, onOpenCall, dmUnread = 0, onSelectServer, onCreateServer, onJoinServer, onManageServers, onLeaveServer, onDms, onVoice, onSettings, onVoiceSettings, onSearch, onFiles }: {
   user: User;
   /** The status others see (an idle "online" shows as idle). */
   status?: ChosenStatus;
@@ -186,6 +186,8 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
   onJoinServer: () => void;
   /** Opens the grid with every server ("Gerenciar servidores"). */
   onManageServers?: () => void;
+  /** Asks to leave the server open now. */
+  onLeaveServer?: () => void;
   onDms: () => void;
   onVoice: () => void;
   onSettings: () => void;
@@ -235,6 +237,10 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
         {onManageServers && <button role="menuitem" onClick={pick(onManageServers)}><span className="menu-icon"><LayoutGrid size={16} /></span>Gerenciar servidores</button>}
         <button role="menuitem" onClick={pick(onCreateServer)}><span className="menu-icon"><Plus size={16} /></span>Criar servidor</button>
         <button role="menuitem" onClick={pick(onJoinServer)}><span className="menu-icon"><LogIn size={16} /></span>Entrar com convite</button>
+        {server && onLeaveServer && <>
+          <hr />
+          <button role="menuitem" className="danger" onClick={pick(onLeaveServer)}><span className="menu-icon"><DoorOpen size={16} /></span><span>{`Sair de ${server.name}`}</span></button>
+        </>}
       </div>}
     </div>
 

@@ -26,7 +26,43 @@ impl MigratorTrait for Migrator {
             Box::new(Pins),
             Box::new(EveryoneWithoutManageChannels),
             Box::new(InviteManagement),
+            Box::new(MessageKind),
         ]
+    }
+}
+
+struct MessageKind;
+
+impl MigrationName for MessageKind {
+    fn name(&self) -> &str {
+        "m20261208_000021_message_kind"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for MessageKind {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        // System notices in a channel, like "Fulano saiu do servidor.". The
+        // author is who the notice is about.
+        manager
+            .get_connection()
+            .execute_unprepared(
+                "ALTER TABLE messages ADD COLUMN kind varchar(16) NOT NULL DEFAULT 'text' \
+                 CHECK (kind IN ('text', 'member_left'));",
+            )
+            .await?;
+        Ok(())
+    }
+
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .get_connection()
+            .execute_unprepared(
+                "DELETE FROM messages WHERE kind <> 'text'; \
+                 ALTER TABLE messages DROP COLUMN kind;",
+            )
+            .await?;
+        Ok(())
     }
 }
 

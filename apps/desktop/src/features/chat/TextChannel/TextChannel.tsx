@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
 import type { Channel, ChatMessage, CloudFile, GifChoice, MessagePage, Reaction, ReadState, Server, User } from "@noxxie/shared";
-import { FileText, History, ImagePlay, MessageSquareText, Pencil, Pin, PinOff, Plus, Reply, SendHorizontal, Smile, SmilePlus, Trash2, Upload, X } from "lucide-react";
+import { FileText, History, ImagePlay, LogOut, MessageSquareText, Pencil, Pin, PinOff, Plus, Reply, SendHorizontal, Smile, SmilePlus, Trash2, Upload, X } from "lucide-react";
 import { TYPING_INTERVAL, typingLabel, useTyping } from "@/hooks/useTyping";
 import { api, message } from "@/lib/api";
 import { dayLabel, messageTime } from "@/lib/display";
@@ -832,16 +832,30 @@ export function TextChannel({ channel, realtime, revision, self, focusId, readSt
       {messages.map((item, index) => {
         const previous = messages[index - 1];
         const newDay = !previous || new Date(previous.createdAt).toDateString() !== new Date(item.createdAt).toDateString();
+        const dividers = <>
+          {newDay && <div className={styles.dayDivider} role="separator"><span>{dayLabel(item.createdAt)}</span></div>}
+          {item.id === dividerId && <div className={styles.newDivider} role="separator" aria-label="Novas mensagens" data-new-divider=""><span>Novas mensagens</span></div>}
+        </>;
+        // A system notice is one quiet line, with no actions.
+        if (item.kind === "member_left") {
+          return <Fragment key={item.id}>
+            {dividers}
+            <p data-message-id={item.id} className={`${styles.systemMessage} ${item.id === focusId || item.id === flash ? styles.isFocused : ""}`}>
+              <LogOut size={16} aria-hidden="true" />
+              <span><strong><ProfileButton user={item.author} /></strong> saiu do servidor.</span>
+              <time dateTime={item.createdAt} title={new Date(item.createdAt).toLocaleString("pt-BR")}>{messageTime(item.createdAt)}</time>
+            </p>
+          </Fragment>;
+        }
         // A reply always shows who wrote it, under what it answers.
-        const grouped = !!previous && !newDay && !item.replyTo && previous.author.id === item.author.id
+        const grouped = !!previous && !newDay && !item.replyTo && !previous.kind && previous.author.id === item.author.id
           && new Date(item.createdAt).getTime() - new Date(previous.createdAt).getTime() < GROUP_WINDOW;
         const mentionsMe = !!self && (!!item.mentions?.some(person => person.id === self.id)
           || (item.author.id !== self.id && (mentionsEveryone(item.content) || item.replyTo?.author?.id === self.id)));
         const own = !!self && item.author.id === self.id && !item.discordId;
         const isEditing = editing?.id === item.id;
         return <Fragment key={item.id}>
-          {newDay && <div className={styles.dayDivider} role="separator"><span>{dayLabel(item.createdAt)}</span></div>}
-          {item.id === dividerId && <div className={styles.newDivider} role="separator" aria-label="Novas mensagens" data-new-divider=""><span>Novas mensagens</span></div>}
+          {dividers}
           <article data-message-id={item.id} className={`${styles.chatMessage} ${grouped ? styles.grouped : ""} ${item.id === focusId || item.id === flash ? styles.isFocused : ""} ${mentionsMe ? styles.mentionsMe : ""} ${isEditing ? styles.isEditing : ""} ${item.replyTo ? styles.hasReply : ""} ${replying?.id === item.id ? styles.isReplied : ""}`}
             onContextMenu={isEditing ? undefined : event => openMessageMenu(event, item, own)}>
             {item.replyTo && <ReplyQuote reply={item.replyTo} onJump={messages.some(m => m.id === item.replyTo!.id) ? () => jumpTo(item.replyTo!.id) : undefined} />}

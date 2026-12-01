@@ -73,6 +73,21 @@ describe("text chat", () => {
     expect(screen.queryByText("Amigo")).not.toBeInTheDocument();
   });
 
+  it("shows who left the server as a quiet line without actions", async () => {
+    const left: ChatMessage = { ...chat("1", "saiu do servidor."), kind: "member_left" };
+    vi.spyOn(api, "messages").mockResolvedValue({ messages: [left, { ...chat("2", "Voltei"), createdAt: "2026-11-17T10:01:00Z" }], hasMore: false });
+    render(<TextChannel channel={channel} realtime={realtime().client} revision={1} self={{ id: "me", email: "eu@example.com", name: "Eu" }} />);
+    await screen.findByText("Voltei");
+    const notice = screen.getByText("saiu do servidor.", { exact: false }).closest("p")!;
+    expect(notice).toHaveClass("system-message");
+    expect(notice).toHaveTextContent("Amigo saiu do servidor.");
+    expect(notice.closest("article")).toBeNull();
+    // Only the name opens the profile: no reactions, replies or menu.
+    expect(within(notice).getAllByRole("button").map(b => b.textContent)).toEqual(["Amigo"]);
+    // The next message from the same person starts a new group.
+    expect(screen.getByText("Voltei").closest("article")).not.toHaveClass("grouped");
+  });
+
   it("opens at a focused message and catches up to the latest ones", async () => {
     const history = vi.spyOn(api, "messages")
       .mockResolvedValueOnce({ messages: [chat("4", "Antes"), chat("5", "Procurada")], hasMore: true })

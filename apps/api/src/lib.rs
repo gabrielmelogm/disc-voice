@@ -168,6 +168,7 @@ pub fn router(state: AppState, origins: Vec<HeaderValue>) -> Router {
             axum::routing::patch(servers::update).delete(servers::remove),
         )
         .route("/servers/{id}/members", get(members::list))
+        .route("/servers/{id}/leave", axum::routing::post(servers::leave))
         .route(
             "/servers/{id}/members/{user}/roles/{role}",
             axum::routing::put(roles::assign).delete(roles::assign),

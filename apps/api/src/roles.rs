@@ -81,7 +81,11 @@ pub(crate) async fn find_server(db: &DatabaseConnection, id: Uuid) -> ApiResult<
 }
 
 /// Ids of a member's roles (without @everyone).
-async fn roles_of(db: &DatabaseConnection, server: Uuid, user: Uuid) -> ApiResult<Vec<Uuid>> {
+pub(crate) async fn roles_of(
+    db: &DatabaseConnection,
+    server: Uuid,
+    user: Uuid,
+) -> ApiResult<Vec<Uuid>> {
     Ok(member_role::Entity::find()
         .filter(member_role::Column::ServerId.eq(server))
         .filter(member_role::Column::UserId.eq(user))
