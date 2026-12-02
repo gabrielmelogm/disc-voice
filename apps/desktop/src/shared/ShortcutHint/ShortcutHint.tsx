@@ -1,5 +1,6 @@
 import { cloneElement, useId, type ReactElement } from "react";
 import { ariaShortcuts, shortcutKeys, useBindings, type CommandId } from "@/lib/shortcuts";
+import { WarmTooltip } from "@/shared/WarmTooltip";
 import styles from "./ShortcutHint.module.css";
 
 /** A shortcut as keys: Ctrl  Shift  S. */
@@ -18,8 +19,10 @@ type Hintable = ReactElement<{ "aria-describedby"?: string; "aria-keyshortcuts"?
 
 /**
  * Shows what a button does and its shortcut (the first one, when there are
- * variants) on hover and keyboard focus, in place of the native `title`. The
- * button gets `aria-keyshortcuts` with every shortcut of the command.
+ * variants) on hover and keyboard focus, in place of the native `title`, in a
+ * WarmTooltip (shared by the buttons of a WarmTooltipGroup). The button gets
+ * `aria-keyshortcuts` with every shortcut of the command, and the text as its
+ * description.
  */
 export function ShortcutHint({ command, label, anchorClassName, children }: {
   command: CommandId;
@@ -30,11 +33,10 @@ export function ShortcutHint({ command, label, anchorClassName, children }: {
 }) {
   const id = useId();
   const list = useBindings()[command];
-  return <span className={`${styles.anchor} ${anchorClassName ?? ""}`}>
+  const text = <><span>{label}</span>{list[0] && <Keys accelerator={list[0]} />}</>;
+  return <WarmTooltip content={text} className={anchorClassName}>
     {cloneElement(children, { "aria-describedby": id, "aria-keyshortcuts": ariaShortcuts(list), title: undefined })}
-    <span id={id} role="tooltip" className={styles.hint}>
-      <span>{label}</span>
-      {list[0] && <Keys accelerator={list[0]} />}
-    </span>
-  </span>;
+    {/* What screen readers read; the label on screen is the group's. */}
+    <span id={id} role="tooltip" hidden>{text}</span>
+  </WarmTooltip>;
 }

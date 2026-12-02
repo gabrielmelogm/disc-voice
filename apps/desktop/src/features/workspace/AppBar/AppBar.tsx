@@ -13,6 +13,7 @@ import { UpdateButton } from "@/features/settings/UpdateDialog";
 import { Avatar, Badge, unreadLabel } from "@/shared/ui";
 import { GlideMenu } from "@/shared/GlideMenu";
 import { ShortcutHint, useAriaShortcuts } from "@/shared/ShortcutHint";
+import { WarmTooltip, WarmTooltipGroup } from "@/shared/WarmTooltip";
 import { useT } from "@/i18n";
 import { workspace } from "@/locales/workspace";
 import styles from "./AppBar.module.css";
@@ -107,8 +108,10 @@ export function CameraButton({ voice, state, menuOpen, onMenu, onPicked }: {
       </span>
       : <ShortcutHint command="camera" label={label} anchorClassName={styles.barTipAnchor}>{button}</ShortcutHint>}
     <div className="menu-anchor">
-      <button className={`bar-button narrow ${off ? "off" : ""}`} aria-haspopup="menu" aria-expanded={menuOpen} aria-label={t("chooseCamera")} title={t("cameraAndQuality")}
-        onClick={() => { if (!menuOpen) void voice.refreshCameras(); onMenu(); }}><ChevronUp size={16} /></button>
+      <WarmTooltip content={t("cameraAndQuality")} disabled={menuOpen}>
+        <button className={`bar-button narrow ${off ? "off" : ""}`} aria-haspopup="menu" aria-expanded={menuOpen} aria-label={t("chooseCamera")}
+          onClick={() => { if (!menuOpen) void voice.refreshCameras(); onMenu(); }}><ChevronUp size={16} /></button>
+      </WarmTooltip>
       {menuOpen && <GlideMenu className="popover-menu" role="menu" aria-label={t("cameraAndQuality")}>
         <span className="menu-label">{t("camera")}</span>
         <button role="menuitemradio" aria-checked={!state.cameraId} onClick={pick(() => voice.setCamera(""))}><span>{t("defaultCamera")}</span>{!state.cameraId && <Check size={16} />}</button>
@@ -155,8 +158,10 @@ export function MicButton({ voice, state, menuOpen, onMenu, onPicked, onVoiceSet
       </button>
     </ShortcutHint>
     <div className="menu-anchor">
-      <button className={`bar-button narrow ${silent ? "off" : ""}`} aria-haspopup="menu" aria-expanded={menuOpen} aria-label={t("chooseMic")} title={t("micAndOutput")}
-        onClick={() => { if (!menuOpen) void voice.refreshDevices(); onMenu(); }}><ChevronUp size={16} /></button>
+      <WarmTooltip content={t("micAndOutput")} disabled={menuOpen}>
+        <button className={`bar-button narrow ${silent ? "off" : ""}`} aria-haspopup="menu" aria-expanded={menuOpen} aria-label={t("chooseMic")}
+          onClick={() => { if (!menuOpen) void voice.refreshDevices(); onMenu(); }}><ChevronUp size={16} /></button>
+      </WarmTooltip>
       {menuOpen && <GlideMenu className="popover-menu" role="menu" aria-label={t("micAndOutput")}>
         <span className="menu-label">{t("input")}</span>
         <button role="menuitemradio" aria-checked={!state.inputId} disabled={inputLocked} onClick={pick(() => void voice.setInput(""))}><span>{t("systemDefault")}</span>{!state.inputId && <Check size={16} />}</button>
@@ -255,7 +260,8 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
 
   const pick = (action: () => void) => () => { setMenu(null); action(); };
 
-  return <nav ref={ref} className={styles.appBar} aria-label={t("appBar")}>
+  // The buttons share one label, which glides from one to the next.
+  return <WarmTooltipGroup><nav ref={ref} className={styles.appBar} aria-label={t("appBar")}>
     <div className="menu-anchor">
       <button className={styles.serverSwitch} aria-haspopup="menu" aria-expanded={menu === "servers"} aria-label={t("switchServerCurrent", { server: server?.name || t("noServer") }) + (callServerName ? t("switchServerInCall", { server: callServerName }) : "")} title={t("switchServer")} onClick={() => setMenu(menu === "servers" ? null : "servers")}>
         {server ? <CallMark on={!!server && server.id === callServerId}><Avatar name={server.name} src={server.icon} size="sm" /></CallMark> :<span className="avatar avatar-sm"><Home size={15} /></span>}
@@ -304,7 +310,9 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
         <DeafenButton voice={voice} state={voiceState} />
         <CameraButton voice={voice} state={voiceState} menuOpen={menu === "camera"} onMenu={() => setMenu(menu === "camera" ? null : "camera")} onPicked={() => setMenu(null)} />
         <ScreenButton voice={voice} state={voiceState} onAsk={onAskScreen} />
-        <button className={`bar-button danger ${styles.wide}`} aria-label={t("leaveCall")} title={t("leaveCall")} onClick={voice.hangUp}><PhoneOff size={20} /></button>
+        <WarmTooltip content={t("leaveCall")}>
+          <button className={`bar-button danger ${styles.wide}`} aria-label={t("leaveCall")} onClick={voice.hangUp}><PhoneOff size={20} /></button>
+        </WarmTooltip>
       </div>
     </>}
 
@@ -333,5 +341,5 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
         <button role="menuitem" aria-keyshortcuts={settingsKeys} onClick={pick(onSettings)}><span className="menu-icon"><Settings2 size={16} /></span>{t("settings")}</button>
       </GlideMenu>}
     </div>
-  </nav>;
+  </nav></WarmTooltipGroup>;
 }

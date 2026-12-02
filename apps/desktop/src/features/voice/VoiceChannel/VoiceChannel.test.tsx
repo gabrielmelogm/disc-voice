@@ -117,7 +117,7 @@ describe("VoiceChannel audio controls in the app bar", () => {
       <DeafenButton voice={controls} state={state()} />
       <ScreenButton voice={controls} state={state()} />
     </>);
-    expect(screen.getAllByRole("tooltip").map(hint => hint.textContent)).toEqual([
+    expect(screen.getAllByRole("tooltip", { hidden: true }).map(hint => hint.textContent)).toEqual([
       "Silenciar microfoneCtrlD", "Desativar áudio recebidoCtrlM", "Compartilhar telaCtrlShiftS",
     ]);
     expect(screen.getByRole("button", { name: "Silenciar microfone" })).toHaveAttribute("aria-keyshortcuts", "Control+D");
@@ -502,7 +502,7 @@ describe("VoiceChannel webcam", () => {
     const view = render(<CameraButton {...props} state={state()} />);
     expect(screen.getByRole("button", { name: "Ligar câmera" })).toHaveClass("off");
     // No notice: just the hint with the action and its shortcut.
-    expect(screen.getByRole("tooltip")).toHaveTextContent("Ligar câmeraCtrlE");
+    expect(screen.getByRole("tooltip", { hidden: true })).toHaveTextContent("Ligar câmeraCtrlE");
 
     view.rerender(<CameraButton {...props} state={state({ cameraId: "cam-9", cameraLabel: "Logitech C920", cameraPresence: "missing" })} />);
     const button = screen.getByRole("button", { name: "Câmera indisponível" });
@@ -643,7 +643,7 @@ describe("VoiceChannel tile order", () => {
 
   it("doesn't drag the tile under its menu's volume slider", () => {
     const room = { ...channel, id: "voice-slider" };
-    render(<VoiceChannel {...chat()} channel={room} voice={voice() as unknown as Voice} state={state({ channel: room })} participants={[self, friend, bob]} online />);
+    render(<VoiceChannel {...chat()} channel={room} voice={{ ...voice(), setVoiceVolume: vi.fn() } as unknown as Voice} state={state({ channel: room })} participants={[self, friend, bob]} online />);
     const layout = rowLayout();
     const bobTile = screen.getAllByRole("listitem")[2];
     fireEvent.contextMenu(bobTile);
