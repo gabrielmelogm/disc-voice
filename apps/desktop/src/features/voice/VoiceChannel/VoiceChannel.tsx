@@ -423,7 +423,7 @@ function useScreenTools(voice: Voice, state: VoiceState, participants: VoicePart
     onUndo={() => store.undo(screen)} onClear={() => main.mine ? store.clearAll(screen) : store.clearMine(screen)} onDone={stop} />;
   const panelElement = <>
     {annotations.error && <div className="floating-notice" role="alert">{annotations.error}</div>}
-    {panel && main.mine && <DrawPermissions policy={policy} people={others} selfName={self?.user.name ?? t("you")} selfAvatar={self?.user.avatar}
+    {panel && main.mine && <DrawPermissions policy={policy} people={others} selfName={self?.user.name ?? t("you")} selfAvatar={self?.user.avatar} selfAvatarStill={self?.user.avatarStill}
       requests={annotations.asks} onPolicy={(mode, allowed) => store.setPolicy(mode, allowed)}
       onAllow={userId => store.allow(policy, userId)} onDeny={userId => store.dismiss(userId)}
       onClearMine={() => store.clearMine(main.peerId)} onClearAll={() => store.clearAll(main.peerId)} onClose={() => setPanel(false)} />}

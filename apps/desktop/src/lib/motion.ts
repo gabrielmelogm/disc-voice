@@ -49,9 +49,8 @@ export function motionReduced() {
   return !animations || !!query()?.matches;
 }
 
-/** Less motion (the app's setting or the system's): animated images then start paused. */
-export function useReducedMotion() {
-  const on = useSyncExternalStore(subscribe, () => animations);
+/** The system asks for less motion (Windows' "Animation effects" off, for example). */
+export function useSystemReducedMotion() {
   const [system, setSystem] = useState(() => !!query()?.matches);
   useEffect(() => {
     const media = query();
@@ -61,6 +60,13 @@ export function useReducedMotion() {
     media.addEventListener?.("change", update);
     return () => media.removeEventListener?.("change", update);
   }, []);
+  return system;
+}
+
+/** Less motion (the app's setting or the system's): animated images then start paused. */
+export function useReducedMotion() {
+  const on = useSyncExternalStore(subscribe, () => animations);
+  const system = useSystemReducedMotion();
   return !on || system;
 }
 

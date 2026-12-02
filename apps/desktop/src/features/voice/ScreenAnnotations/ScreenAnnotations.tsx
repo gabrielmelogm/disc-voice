@@ -288,12 +288,13 @@ export function DrawToolbar({ pen, color, mine, onPen, onColor, onUndo, onClear,
  * Who may draw on the screen we share: everyone, the people picked (the
  * others may ask) or only us; the requests; and erasing the drawings.
  */
-export function DrawPermissions({ policy, people, selfName, selfAvatar, requests, onPolicy, onAllow, onDeny, onClearMine, onClearAll, onClose }: {
+export function DrawPermissions({ policy, people, selfName, selfAvatar, selfAvatarStill, requests, onPolicy, onAllow, onDeny, onClearMine, onClearAll, onClose }: {
   policy: DrawPolicy;
   /** Everyone else in the room, one entry per account. */
   people: VoiceParticipant[];
   selfName: string;
   selfAvatar?: string | null;
+  selfAvatarStill?: string | null;
   requests: User[];
   onPolicy: (mode: DrawMode, allowed: string[]) => void;
   onAllow: (userId: string) => void;
@@ -338,7 +339,7 @@ export function DrawPermissions({ policy, people, selfName, selfAvatar, requests
       <section aria-labelledby="draw-people-title" className={styles.section}>
         <h3 id="draw-people-title">{t("inRoom")}</h3>
         <div className={styles.person}>
-          <Avatar name={selfName} src={selfAvatar} size="sm" />
+          <Avatar name={selfName} src={selfAvatar} still={selfAvatarStill} size="sm" />
           <p>{t("you")}</p>
           <small>{t("always")}</small>
         </div>
