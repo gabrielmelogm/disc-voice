@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CircleUserRound, LoaderCircle, MessageSquareText, Search, SquareSlash, Volume2 } from "lucide-react";
 import type { Channel, ChannelHit, MessageHit, SearchResults, Server, User } from "@noxxie/shared";
 import { api, message } from "@/lib/api";
 import { messageTime } from "@/lib/display";
 import { mentionText } from "@/lib/mentions";
 import { Avatar } from "@/shared/ui";
+import { glidePill } from "@/shared/GlideMenu";
 import { lower, useT } from "@/i18n";
 import { common } from "@/locales/common";
 import { workspace } from "@/locales/workspace";
@@ -226,6 +227,18 @@ export function SearchDialog({ onClose, onPick, servers = [], serverId = null, c
   }
 
   const optionId = (index: number) => `search-result-${index}`;
+
+  // The highlight glides from result to result (keys or pointer); when only
+  // the layout moves (results arriving, a notice above), it just follows.
+  const resultsRef = useRef<HTMLDivElement>(null);
+  const pill = useRef<HTMLSpanElement>(null);
+  const glided = useRef(active);
+  useLayoutEffect(() => {
+    if (!pill.current) return;
+    const item = options.length ? resultsRef.current?.querySelector<HTMLElement>(`#${optionId(active)}`) ?? null : null;
+    glidePill(pill.current, item, glided.current === active);
+    glided.current = active;
+  });
   const option = (index: number, content: ReactNode, label: string, extra?: ReactNode, disabled?: boolean) =>
     <div key={optionId(index)} id={optionId(index)} role="option" aria-selected={index === active} aria-disabled={disabled || undefined} aria-label={label}
       onMouseMove={() => setActive(index)} onClick={() => choose(options[index])}>{content}{extra}</div>;
@@ -281,7 +294,8 @@ export function SearchDialog({ onClose, onPick, servers = [], serverId = null, c
         }} />
       <kbd>Esc</kbd>
     </div>
-    <div id="search-results" className={styles.searchResults} role="listbox" aria-label={t("results")} aria-busy={loading || running}>
+    <div ref={resultsRef} id="search-results" className={styles.searchResults} role="listbox" aria-label={t("results")} aria-busy={loading || running}>
+      <span ref={pill} className="glide-menu__pill" aria-hidden="true" />
       {error && <p className={`inline-error ${styles.searchStatus}`} role="alert">{error}</p>}
       {notice && <p className={styles.searchStatus} role="status">{notice}</p>}
       {empty}

@@ -1,1 +1,1 @@
-export { GlideMenu } from "./GlideMenu";
+export { GlideMenu, glidePill } from "./GlideMenu";

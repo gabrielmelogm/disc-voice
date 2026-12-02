@@ -11,24 +11,31 @@ function itemAt(target: EventTarget | null, menu: HTMLElement | null) {
   return item && menu?.contains(item) && !item.matches(":disabled") ? item : null;
 }
 
+/**
+ * Slides `pill` (a `.glide-menu__pill` in the same positioned box as `item`)
+ * over `item`, or hides it when there is none. It jumps instead when asked,
+ * and when it was hidden.
+ */
+export function glidePill(pill: HTMLElement, item: HTMLElement | null, jump = false) {
+  if (!item) { pill.style.opacity = "0"; return; }
+  pill.style.transitionDuration = jump || pill.style.opacity !== "1" ? "0ms, 0ms, 0ms, 150ms" : "";
+  pill.style.transform = `translate(${item.offsetLeft}px, ${item.offsetTop}px)`;
+  pill.style.width = `${item.offsetWidth}px`;
+  pill.style.height = `${item.offsetHeight}px`;
+  if (item.classList.contains("danger")) pill.dataset.danger = "";
+  else delete pill.dataset.danger;
+  pill.style.opacity = "1";
+}
+
 /** A `.popover-menu` with the glide; takes the same props as the div it replaces. */
 export function GlideMenu({ className = "", children, onPointerOver, onFocus, ...rest }: HTMLAttributes<HTMLDivElement>) {
   const ref = useRef<HTMLDivElement>(null);
   const pill = useRef<HTMLSpanElement>(null);
 
-  /** Slides the pill to `item` (or jumps, the first time and when it was hidden). */
   const move = (item: HTMLElement, jump: boolean) => {
-    const p = pill.current;
-    const menu = ref.current;
-    if (!p || !menu) return;
-    p.style.transitionDuration = jump || p.style.opacity !== "1" ? "0ms, 0ms, 0ms, 150ms" : "";
-    p.style.transform = `translate(${item.offsetLeft}px, ${item.offsetTop}px)`;
-    p.style.width = `${item.offsetWidth}px`;
-    p.style.height = `${item.offsetHeight}px`;
-    if (item.classList.contains("danger")) p.dataset.danger = "";
-    else delete p.dataset.danger;
-    p.style.opacity = "1";
-    menu.dataset.live = "";
+    if (!pill.current || !ref.current) return;
+    glidePill(pill.current, item, jump);
+    ref.current.dataset.live = "";
   };
 
   // Opens with the pill on the chosen item, so the first move glides from there.

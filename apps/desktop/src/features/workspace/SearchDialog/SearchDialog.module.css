@@ -4,11 +4,12 @@
 .search-dialog :global(.search-field) { padding: 16px; border-bottom: 1px solid var(--line); }
 .search-dialog :global(.search-field) svg { left: 30px; }
 .search-dialog kbd { position: absolute; right: 30px; padding: 2px 6px; border-radius: var(--radius-sm); background: var(--surface-sunken); color: var(--ink-subtle); font-family: var(--font-mono); font-size: 11px; }
-.search-results { display: flex; flex-direction: column; gap: 4px; padding: 8px; overflow-y: auto; }
+.search-results { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 8px; overflow-y: auto; }
 .search-results h3 { padding: 10px 8px 4px; }
 .search-results [role="option"] { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 8px; border: 0; border-radius: var(--radius-md); background: none; color: var(--ink); text-align: left; }
 .search-results [role="option"] { cursor: pointer; }
-.search-results [role="option"][aria-selected="true"] { background: var(--fill); }
+/* The chosen result sits on the gliding pill (SearchDialog.tsx), above it. */
+.search-results [role="option"] { position: relative; z-index: 1; }
 .search-results [role="option"][aria-disabled="true"] { opacity: .6; }
 .search-results [role="option"] > div { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .search-results [role="option"] strong { font-weight: 600; }

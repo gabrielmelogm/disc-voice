@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Channel, Server, User } from "@noxxie/shared";
@@ -95,6 +95,32 @@ describe("destinations", () => {
     // Bia has a conversation: she comes before Caio even though the API listed him first.
     expect(optionNames()).toEqual(["Conversar com Bia", "Conversar com Caio", "Servidor Noxxie Dev", "Servidor Clube do Livro", "Canal resenhas em Clube do Livro"]);
     expect(screen.getByRole("option", { name: "Conversar com Bia" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("glides the highlight to the chosen result, by keys or pointer", async () => {
+    vi.mocked(api.search).mockResolvedValue({ channels: [], people: [caio, bia], messages: [], nextCursor: null });
+    // jsdom lays nothing out: each result 50 px below the last.
+    vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute("role") === "option" ? Number(this.id.replace("search-result-", "")) * 50 : 0;
+    });
+    const { input, user } = open();
+    await user.type(input, "i");
+    await screen.findByRole("option", { name: "Conversar com Caio" });
+    const pill = document.querySelector<HTMLElement>(".glide-menu__pill")!;
+    // On the first result at once, without gliding from nowhere.
+    expect(pill.style.transform).toBe("translate(0px, 0px)");
+    expect(pill.style.opacity).toBe("1");
+    expect(pill.style.transitionDuration).not.toBe("");
+    await user.keyboard("{ArrowDown}");
+    expect(pill.style.transform).toBe("translate(0px, 50px)");
+    expect(pill.style.transitionDuration).toBe("");
+    fireEvent.mouseMove(screen.getByRole("option", { name: "Conversar com Bia" }));
+    expect(pill.style.transform).toBe("translate(0px, 0px)");
+    // No results, no highlight.
+    vi.mocked(api.search).mockResolvedValue({ channels: [], people: [], messages: [], nextCursor: null });
+    await user.type(input, "zzz");
+    await screen.findByText(/Nada encontrado/);
+    expect(pill.style.opacity).toBe("0");
   });
 
   it("opens the conversation with Enter and the profile with Shift+Enter", async () => {
