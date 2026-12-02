@@ -1,8 +1,8 @@
 fn main() {
-    // The native app ships for Windows and Linux; other targets only compile a stub.
+    // The native app ships for Windows, Linux and macOS; other targets only compile a stub.
     if matches!(
         std::env::var("CARGO_CFG_TARGET_OS").as_deref(),
-        Ok("windows" | "linux")
+        Ok("windows" | "linux" | "macos")
     ) {
         tauri_build::build();
     }

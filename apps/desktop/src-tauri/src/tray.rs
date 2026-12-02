@@ -53,7 +53,8 @@ struct Shown {
     labels: TrayLabels,
 }
 
-#[cfg(windows)]
+/// The Windows notification area and the macOS menu bar always show the icon.
+#[cfg(any(windows, target_os = "macos"))]
 mod platform {
     pub fn can_build() -> bool {
         true

@@ -9,7 +9,8 @@ import { BUCKET, RELEASES_PAGE, s3 } from "./releases";
 //
 //   { version, notes, pub_date,
 //     platforms: { "windows-x86_64": { key, signature }, "linux-x86_64": { key, signature },
-//                  "linux-x86_64-flatpak": { key } } }
+//                  "linux-x86_64-flatpak": { key }, "darwin-aarch64": { key, signature },
+//                  "darwin-x86_64": { key, signature } } }
 //
 // /api/update/latest only tells the app that a version exists (no link). The
 // app calls /api/update/{target}/{arch}/{version} when the user clicks to

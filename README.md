@@ -10,12 +10,13 @@
 <p align="center">
   <strong>Seu espaço para amigos e comunidades.</strong><br />
   Crie servidores, converse por canais de texto e cuide do seu áudio e vídeo —<br />
-  tudo em português e direto no seu Windows ou Linux.
+  tudo em português e direto no seu Windows, Linux ou Mac.
 </p>
 
 <p align="center">
   <a href="https://github.com/gabrielmelogm/noxxie/releases"><img src="https://img.shields.io/badge/Baixar%20para%20Windows-0.1.0--beta.5-D4F542?style=for-the-badge&amp;logo=windows11&amp;logoColor=1B1B1B" alt="Baixar para Windows" /></a>
   <a href="https://github.com/gabrielmelogm/noxxie/releases"><img src="https://img.shields.io/badge/Baixar%20para%20Linux-AppImage-D4F542?style=for-the-badge&amp;logo=linux&amp;logoColor=1B1B1B" alt="Baixar para Linux (AppImage)" /></a>
+  <a href="https://github.com/gabrielmelogm/noxxie/releases"><img src="https://img.shields.io/badge/Baixar%20para%20macOS-.dmg-D4F542?style=for-the-badge&amp;logo=apple&amp;logoColor=1B1B1B" alt="Baixar para macOS (.dmg)" /></a>
   <a href="DOCS.md"><img src="https://img.shields.io/badge/Documenta%C3%A7%C3%A3o-DOCS.md-242424?style=for-the-badge&amp;logo=readthedocs&amp;logoColor=white" alt="Documentação" /></a>
   <a href="https://github.com/gabrielmelogm/noxxie/issues/new"><img src="https://img.shields.io/badge/Reportar%20bug-Abrir%20issue-f397aa?style=for-the-badge&amp;logo=github&amp;logoColor=1B1B1B" alt="Reportar bug" /></a>
 </p>
@@ -24,6 +25,7 @@
   <img src="https://img.shields.io/badge/vers%C3%A3o-0.1.0--beta.5-D4F542?style=flat-square" alt="Versão 0.1.0-beta.5" />
   <img src="https://img.shields.io/badge/Windows-10%2F11%20x64-0078D4?style=flat-square&amp;logo=windows11&amp;logoColor=white" alt="Windows 10/11 x64" />
   <img src="https://img.shields.io/badge/Linux-AppImage%20x86__64-FCC624?style=flat-square&amp;logo=linux&amp;logoColor=black" alt="Linux AppImage x86_64" />
+  <img src="https://img.shields.io/badge/macOS-13%2B%20Apple%20Silicon%20%7C%20Intel-000000?style=flat-square&amp;logo=apple&amp;logoColor=white" alt="macOS 13+ Apple Silicon e Intel" />
   <img src="https://img.shields.io/badge/Web-navegador-4D5E0A?style=flat-square&amp;logo=googlechrome&amp;logoColor=white" alt="Web no navegador" />
   <img src="https://img.shields.io/badge/Tauri-2-24C8DB?style=flat-square&amp;logo=tauri&amp;logoColor=white" alt="Tauri 2" />
   <img src="https://img.shields.io/badge/React-19-61DAFB?style=flat-square&amp;logo=react&amp;logoColor=black" alt="React 19" />
@@ -36,8 +38,8 @@
 
 O **noxxie** reúne contas, servidores com convites, canais de texto e ferramentas
 de voz e vídeo em um aplicativo desktop feito com **Tauri 2, React, TypeScript e Rust**.
-A interface é toda em português e o áudio nativo usa **WASAPI/CPAL** no Windows e
-**PulseAudio/PipeWire** no Linux para funcionar de verdade com seus dispositivos.
+A interface é toda em português e o áudio nativo usa **WASAPI/CPAL** no Windows,
+**PulseAudio/PipeWire** no Linux e **CoreAudio** no macOS para funcionar de verdade com seus dispositivos.
 
 | | |
 |:--|:--|
@@ -47,7 +49,7 @@ A interface é toda em português e o áudio nativo usa **WASAPI/CPAL** no Windo
 | 🎧 **Canais de voz** | Chamadas WebRTC ponto a ponto, participantes ao vivo, mute, controle de áudio recebido e reconexão. |
 | 🎙️ **Microfone** | Teste a entrada, veja o pico capturado e o nível em **dBFS** antes de entrar em uma conversa. |
 | 🔊 **Saída de áudio** | Toque um tom de 440 Hz na saída escolhida e ouça a última gravação no mesmo dispositivo. |
-| 📷 **Webcam** | Prévia com resolução, taxa de quadros e opção de espelhamento, com permissões tratadas no WebView2 (Windows) ou pelo portal de câmera (Linux). |
+| 📷 **Webcam** | Prévia com resolução, taxa de quadros e opção de espelhamento, com permissões tratadas no WebView2 (Windows), pelo portal de câmera (Linux) ou pelo macOS. |
 
 Ao criar um canal, escolha **Texto** ou **Voz**. As chamadas continuam enquanto você navega pela comunidade. Para conectar participantes em redes diferentes, consulte a [configuração de STUN/TURN](DOCS.md#stun-e-turn).
 
@@ -62,12 +64,13 @@ Ao criar um canal, escolha **Texto** ou **Voz**. As chamadas continuam enquanto 
 | **Windows 10/11 (x64)** | Instalador **`.exe` (NSIS)** | ✅ App completo |
 | **Linux (x86_64)** | **AppImage** sem instalação, `.deb`, `.rpm` ou **Flatpak** | ✅ App completo (novo) |
 | **Web** | Nenhuma — abra no navegador | ✅ Mesma conta e servidores |
-| **macOS** | Nenhuma — use a versão web | ⚠️ Sem aplicativo nativo |
+| **macOS 13+ (Apple Silicon ou Intel)** | **`.dmg`** | ✅ App completo (novo; compartilhar tela requer macOS 14) |
 
 > [!IMPORTANT]
-> O aplicativo desktop existe para **Windows 10/11 de 64 bits** e **Linux x86_64**. No Linux,
-> webcam e compartilhamento de tela passam pelos portais do sistema (PipeWire) e o áudio pelo
-> PulseAudio/PipeWire. No macOS, use a versão web.
+> O aplicativo desktop existe para **Windows 10/11 de 64 bits**, **Linux x86_64** e **macOS 13
+> ou mais recente** (Apple Silicon e Intel). No Linux, webcam e compartilhamento de tela passam
+> pelos portais do sistema (PipeWire) e o áudio pelo PulseAudio/PipeWire. No macOS, o
+> compartilhamento de tela usa o seletor do sistema (ScreenCaptureKit, macOS 14+).
 
 ### Instalar no Windows
 
@@ -94,6 +97,19 @@ Ao criar um canal, escolha **Texto** ou **Voz**. As chamadas continuam enquanto 
 uma versão nova, o app avisa e o botão de atualização baixa o novo `.flatpak`: abra o arquivo
 para atualizar, sem perder a conta nem as configurações.
 
+### Instalar no macOS
+
+1. **Baixe o `.dmg`** da sua arquitetura na página de
+   [Releases](https://github.com/gabrielmelogm/noxxie/releases) ou pelo
+   [site](https://noxxie.io): `noxxie_*_aarch64.dmg` para Macs com Apple Silicon (M1 em diante)
+   ou `noxxie_*_x64.dmg` para Macs com Intel.
+2. **Abra o `.dmg`** e arraste o noxxie para **Aplicativos**.
+3. **Primeira abertura:** o app ainda não é notarizado pela Apple. Abra-o uma vez, vá em
+   **Ajustes do Sistema → Privacidade e Segurança** e clique em **Abrir Mesmo Assim** (ou rode
+   `xattr -dr com.apple.quarantine /Applications/noxxie.app`).
+4. Na primeira chamada, o macOS pede acesso ao **microfone** e à **câmera**. Para compartilhar
+   a tela (macOS 14+), escolha o que mostrar no seletor do sistema.
+
 Os pacotes também podem ser gerados localmente. No Windows:
 
 ```powershell
@@ -110,7 +126,8 @@ npm run build:appimage
 ```
 
 O AppImage fica em `target/release/bundle/appimage/` (`npm run build:linux` gera `.deb` e
-`.rpm`). Os requisitos completos de desenvolvimento estão na
+`.rpm`). No macOS, com o Xcode Command Line Tools instalado, `npm run build:mac` gera o `.app`
+e o `.dmg` em `target/release/bundle/`. Os requisitos completos de desenvolvimento estão na
 [documentação](DOCS.md#executar-no-windows).
 
 ### Usar a versão web
@@ -143,7 +160,7 @@ Toda ajuda é bem-vinda! Antes de abrir uma issue:
 2. Use um título claro e descritivo, como `[Bug] Microfone não aparece após conectar via USB`.
 3. Descreva o que aconteceu com o máximo de detalhes: passos para reproduzir, comportamento
    esperado e comportamento atual.
-4. Informe a **versão do noxxie** (`0.1.0-beta.5`), o sistema (versão do Windows ou distro Linux e desktop), o modelo do
+4. Informe a **versão do noxxie** (`0.1.0-beta.5`), o sistema (versão do Windows, distro Linux e desktop ou versão do macOS), o modelo do
    microfone, da saída de áudio ou da webcam quando o problema for relacionado a dispositivos.
 5. Anexe prints, vídeos ou logs que ajudem a entender o problema.
 6. Clique em **Submit new issue** e acompanhe as respostas.
@@ -168,7 +185,7 @@ O que realmente aconteceu.
 
 ## Ambiente
 - Versão do noxxie: 0.1.0-beta.5
-- Sistema: Windows 10/11 (build) ou Linux (distro, versão e desktop, ex.: Ubuntu 24.04 GNOME)
+- Sistema: Windows 10/11 (build), Linux (distro, versão e desktop, ex.: Ubuntu 24.04 GNOME) ou macOS (versão e chip, ex.: 15.2 M2)
 - Microfone/saída/webcam (se aplicável):
 - Versão instalada ou versão web:
 

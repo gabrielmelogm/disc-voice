@@ -1,16 +1,19 @@
 use crate::backend::{Backend, BackendDevice, Direction, ErrorSink, InputSink, OutputSource};
+#[cfg(target_os = "macos")]
+use cpal::platform::{CoreAudioDevice as Device, CoreAudioHost as Host, CoreAudioStream as Stream};
+#[cfg(windows)]
+use cpal::platform::{WasapiDevice as Device, WasapiHost as Host, WasapiStream as Stream};
 use cpal::{
-    platform::{WasapiDevice as Device, WasapiHost as Host, WasapiStream as Stream},
     traits::{DeviceTrait, HostTrait, StreamTrait},
     FromSample, Sample, SampleFormat, SizedSample, StreamConfig,
 };
 
-/// Windows backend over CPAL's WASAPI host.
-pub struct WasapiBackend {
+/// Backend over CPAL's native host: WASAPI on Windows, CoreAudio on macOS.
+pub struct CpalBackend {
     host: Host,
 }
 
-impl WasapiBackend {
+impl CpalBackend {
     pub fn new() -> Result<Self, String> {
         Ok(Self {
             host: Host::new().map_err(|error| error.to_string())?,
@@ -18,8 +21,23 @@ impl WasapiBackend {
     }
 }
 
-impl Backend for WasapiBackend {
-    // WASAPI equality compares endpoint IDs, not names or list indexes.
+/// WASAPI equality compares endpoint IDs, not names or list indexes.
+#[cfg(windows)]
+fn is_default(default: Option<&Device>, device: &Device) -> bool {
+    default == Some(device)
+}
+
+/// CPAL's CoreAudio devices also compare a "default" flag that only the
+/// device returned by `default_*_device` carries, so the listed one never
+/// equals it. Listed devices still compare by their AudioDeviceID among
+/// themselves; only this check falls back to the device name.
+#[cfg(target_os = "macos")]
+fn is_default(default: Option<&Device>, device: &Device) -> bool {
+    let name = |device: &Device| device.name().ok();
+    default.is_some_and(|default| name(default).is_some() && name(default) == name(device))
+}
+
+impl Backend for CpalBackend {
     type Device = Device;
     type Stream = Stream;
 
@@ -46,7 +64,7 @@ impl Backend for WasapiBackend {
                 name: device
                     .name()
                     .unwrap_or_else(|_| "Dispositivo de áudio".into()),
-                is_default: default.as_ref() == Some(&device),
+                is_default: is_default(default.as_ref(), &device),
                 device,
             })
             .collect())

@@ -2,7 +2,7 @@
 export default {
   // App bar: screen sharing
   screenUnavailableLabel: "Compartilhar tela (indisponível)",
-  screenUnavailableHint: "O compartilhamento de tela está disponível somente no aplicativo para Windows e Linux.",
+  screenUnavailableHint: "O compartilhamento de tela está disponível somente no aplicativo para Windows, Linux e macOS 14 ou mais recente.",
   screenWithAudio: "{screen}, com áudio",
   stopScreenSharing: "Parar compartilhamento de tela",
   stopScreenSharingDetails: "Parar compartilhamento de tela ({details})",

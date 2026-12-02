@@ -1,8 +1,9 @@
 name: Desktop
 
-# - Pull request (or a manual run): lint + tests on Windows and Linux.
-# - Push to main: also builds the Windows installer and the Linux packages
-#   (AppImage, .deb, .rpm, .flatpak), unsigned, as workflow artifacts.
+# - Pull request (or a manual run): lint + tests on Windows, Linux and macOS.
+# - Push to main: also builds the Windows installer, the Linux packages
+#   (AppImage, .deb, .rpm, .flatpak) and the macOS disk images (.dmg for
+#   Apple Silicon and Intel), unsigned, as workflow artifacts.
 # - GitHub release published (by the /release skill or by hand in the Releases
 #   tab): builds signed installers and publishes them: they are attached to the
 #   release with one SHA256SUMS and uploaded to the private Lightsail bucket
@@ -101,6 +102,29 @@ jobs:
           sudo apt-get remove -y libunwind-14-dev || true
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends $LINUX_PACKAGES
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+          components: clippy
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-nextest
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      # tauri-build checks that the frontend dist folder exists.
+      - run: mkdir -p apps/desktop/dist
+      - run: cargo clippy --workspace --exclude disc-api --all-targets --locked -- -D warnings
+      - run: cargo nextest run --workspace --exclude disc-api --locked
+
+  # The macOS-only code (ScreenCaptureKit, CoreAudio, menu bar, Dock) is only
+  # compiled here. macos-15 is Apple Silicon; the Intel build is cross-compiled.
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           toolchain: stable
@@ -310,8 +334,110 @@ jobs:
           path: ${{ env.BUNDLE }}
           if-no-files-found: error
 
+  # One .dmg per architecture. Without the APPLE_* secrets the app is signed
+  # ad hoc (signingIdentity "-" in tauri.conf.json): it opens after the user
+  # allows it in Privacy & Security. With them, Tauri signs it with the
+  # Developer ID and notarizes it, with no change here.
+  build-macos:
+    needs: macos
+    if: github.event_name == 'release' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: macos-15
+    timeout-minutes: 60
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            arch: aarch64
+          - target: x86_64-apple-darwin
+            arch: x64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.target }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Set version from tag
+        if: github.event_name == 'release'
+        shell: pwsh
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: ./.github/scripts/set-version.ps1
+      # The update archive (.app.tar.gz) and its signature.
+      - name: Sign the app for the self-update
+        if: github.event_name == 'release'
+        shell: pwsh
+        run: ./.github/scripts/enable-updater-artifacts.ps1
+
+      - run: npm ci
+      - name: Build the app and the disk image
+        env:
+          TARGET: ${{ matrix.target }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name == 'release' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.event_name == 'release' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          # Tauri treats a set-but-empty variable as configured: only the
+          # secrets that exist are passed on.
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            [ -n "${!name}" ] || unset "$name"
+          done
+          if [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
+            echo "Signing with the Developer ID." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No APPLE_* secrets: ad hoc signature, not notarized." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          npm run build:mac -- --target "$TARGET"
+
+      # Asset names that match the other packages (noxxie_<version>_...).
+      - name: Name the disk image
+        env:
+          TARGET: ${{ matrix.target }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          shopt -s nullglob
+          version=$(jq -r .version apps/desktop/src-tauri/tauri.conf.json)
+          bundle="target/$TARGET/release/bundle"
+          dmgs=("$bundle"/dmg/*.dmg)
+          if [ ${#dmgs[@]} -eq 0 ]; then
+            echo "No .dmg found in $bundle/dmg." >&2
+            exit 1
+          fi
+          mkdir -p dist
+          cp "${dmgs[0]}" "dist/noxxie_${version}_${ARCH}.dmg"
+          if [ "$GITHUB_EVENT_NAME" = release ]; then
+            archives=("$bundle"/macos/*.app.tar.gz)
+            if [ ${#archives[@]} -eq 0 ] || [ ! -f "${archives[0]}.sig" ]; then
+              echo "No update archive (.app.tar.gz and .sig) in $bundle/macos." >&2
+              exit 1
+            fi
+            cp "${archives[0]}" "dist/noxxie_${version}_${ARCH}.app.tar.gz"
+            cp "${archives[0]}.sig" "dist/noxxie_${version}_${ARCH}.app.tar.gz.sig"
+          fi
+          ls -lh dist >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
   publish:
-    needs: [build-windows, build-linux, build-flatpak]
+    needs: [build-windows, build-linux, build-flatpak, build-macos]
     if: github.event_name == 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -340,8 +466,10 @@ jobs:
           $deb = Get-ChildItem dist/*.deb | Select-Object -First 1
           $rpm = Get-ChildItem dist/*.rpm | Select-Object -First 1
           $flatpak = Get-ChildItem dist/*.flatpak | Select-Object -First 1
-          if (-not $installer -or -not $appimage -or -not $deb -or -not $rpm -or -not $flatpak) { throw 'Missing build artifacts.' }
-          $packages = @($installer, $appimage, $deb, $rpm, $flatpak)
+          $macArm = Get-ChildItem dist/*_aarch64.dmg | Select-Object -First 1
+          $macIntel = Get-ChildItem dist/*_x64.dmg | Select-Object -First 1
+          if (-not $installer -or -not $appimage -or -not $deb -or -not $rpm -or -not $flatpak -or -not $macArm -or -not $macIntel) { throw 'Missing build artifacts.' }
+          $packages = @($installer, $appimage, $deb, $rpm, $flatpak, $macArm, $macIntel)
 
           $lines = foreach ($file in $packages) {
             "$((Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLower())  $($file.Name)"
@@ -358,11 +486,20 @@ jobs:
           "DEB=$($deb.FullName)" >> $env:GITHUB_ENV
           "RPM=$($rpm.FullName)" >> $env:GITHUB_ENV
           "FLATPAK=$($flatpak.FullName)" >> $env:GITHUB_ENV
+          "MAC_ARM=$($macArm.FullName)" >> $env:GITHUB_ENV
+          "MAC_INTEL=$($macIntel.FullName)" >> $env:GITHUB_ENV
           foreach ($file in @($installer, $appimage)) {
             if (-not (Test-Path "$($file.FullName).sig")) { throw "Missing the updater signature of $($file.Name)." }
           }
           "INSTALLER_SIG=$($installer.FullName).sig" >> $env:GITHUB_ENV
           "APPIMAGE_SIG=$($appimage.FullName).sig" >> $env:GITHUB_ENV
+          # macOS updates from an archive of the .app, not from the .dmg.
+          foreach ($mac in @(@{ Dmg = $macArm; Name = 'MAC_ARM' }, @{ Dmg = $macIntel; Name = 'MAC_INTEL' })) {
+            $archive = $mac.Dmg.FullName -replace '\.dmg$', '.app.tar.gz'
+            if (-not (Test-Path $archive) -or -not (Test-Path "$archive.sig")) { throw "Missing the update archive of $($mac.Dmg.Name)." }
+            "$($mac.Name)_ARCHIVE=$archive" >> $env:GITHUB_ENV
+            "$($mac.Name)_SIG=$archive.sig" >> $env:GITHUB_ENV
+          }
 
       # The website's download button signs releases/latest/. It gets this
       # release when it is stable, or a prerelease while no stable exists yet
@@ -407,7 +544,9 @@ jobs:
             @{ Path = $env:APPIMAGE; Name = 'noxxie_x86_64.AppImage'; Type = 'application/vnd.appimage' },
             @{ Path = $env:DEB; Name = 'noxxie_amd64.deb'; Type = 'application/vnd.debian.binary-package' },
             @{ Path = $env:RPM; Name = 'noxxie_x86_64.rpm'; Type = 'application/x-rpm' },
-            @{ Path = $env:FLATPAK; Name = 'noxxie_x86_64.flatpak'; Type = 'application/vnd.flatpak' }
+            @{ Path = $env:FLATPAK; Name = 'noxxie_x86_64.flatpak'; Type = 'application/vnd.flatpak' },
+            @{ Path = $env:MAC_ARM; Name = 'noxxie_aarch64.dmg'; Type = 'application/x-apple-diskimage' },
+            @{ Path = $env:MAC_INTEL; Name = 'noxxie_x64.dmg'; Type = 'application/x-apple-diskimage' }
           )
 
           # The objects stay private: the website signs a short-lived link.
@@ -421,9 +560,20 @@ jobs:
             }
           }
           # Kept with the versioned copy; the update manifests embed them too.
-          foreach ($sig in @(@{ Path = $env:INSTALLER_SIG; Name = 'noxxie-Setup.exe.sig' }, @{ Path = $env:APPIMAGE_SIG; Name = 'noxxie_x86_64.AppImage.sig' })) {
+          foreach ($sig in @(
+              @{ Path = $env:INSTALLER_SIG; Name = 'noxxie-Setup.exe.sig' },
+              @{ Path = $env:APPIMAGE_SIG; Name = 'noxxie_x86_64.AppImage.sig' },
+              @{ Path = $env:MAC_ARM_SIG; Name = 'noxxie_aarch64.app.tar.gz.sig' },
+              @{ Path = $env:MAC_INTEL_SIG; Name = 'noxxie_x64.app.tar.gz.sig' }
+            )) {
             aws s3 cp $sig.Path "$base/$env:TAG/$($sig.Name)" --content-type text/plain
             if ($LASTEXITCODE -ne 0) { throw "Upload of $($sig.Name) failed." }
+          }
+          # What the Mac apps download to update themselves (only the versioned copy).
+          foreach ($archive in @(@{ Path = $env:MAC_ARM_ARCHIVE; Name = 'noxxie_aarch64.app.tar.gz' }, @{ Path = $env:MAC_INTEL_ARCHIVE; Name = 'noxxie_x64.app.tar.gz' })) {
+            aws s3 cp $archive.Path "$base/$env:TAG/$($archive.Name)" --content-type application/gzip
+            if ($LASTEXITCODE -ne 0) { throw "Upload of $($archive.Name) failed." }
+            "Uploaded $base/$env:TAG/$($archive.Name)" >> $env:GITHUB_STEP_SUMMARY
           }
 
       # Installed apps learn of the update from the API (realtime), or from the
@@ -437,6 +587,7 @@ jobs:
           PUB_DATE: ${{ github.event.release.published_at }}
           API_URL: https://api.noxxie.io/api
           RELEASE_NOTIFY_TOKEN: ${{ secrets.RELEASE_NOTIFY_TOKEN }}
+          # MAC_ARM_SIG and MAC_INTEL_SIG come from the first step (GITHUB_ENV).
           AWS_ACCESS_KEY_ID: ${{ secrets.FILES_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.FILES_SECRET_ACCESS_KEY }}
           AWS_DEFAULT_REGION: ${{ env.RELEASES_REGION }}
@@ -461,8 +612,10 @@ jobs:
           $deb = Split-Path $env:DEB -Leaf
           $rpm = Split-Path $env:RPM -Leaf
           $flatpak = Split-Path $env:FLATPAK -Leaf
+          $macArm = Split-Path $env:MAC_ARM -Leaf
+          $macIntel = Split-Path $env:MAC_INTEL -Leaf
           $site = if ($env:UPDATE_LATEST -eq 'true') {
-            "O botão de download do [site]($env:SITE) já entrega esta versão para Windows e Linux."
+            "O botão de download do [site]($env:SITE) já entrega esta versão para Windows, Linux e macOS."
           } else {
             "Esta versão não substitui o download do [site]($env:SITE): baixe o instalador aqui."
           }
@@ -477,9 +630,12 @@ jobs:
             "| Ubuntu, Debian, Mint, Pop!_OS | ``$deb``: ``sudo apt install ./$deb`` |",
             "| Fedora, RHEL, openSUSE | ``$rpm``: ``sudo dnf install ./$rpm`` |",
             "| Linux com Flatpak (Bazzite, Silverblue, SteamOS...) | ``$flatpak``: ``flatpak install --user ./$flatpak`` |",
-            "| macOS | Sem app nativo: use a versão web em [$($env:SITE -replace '^https://', '')]($env:SITE) |",
+            "| macOS 13+ com Apple Silicon (M1, M2, M3, M4...) | ``$macArm``: abra e arraste o noxxie para Aplicativos |",
+            "| macOS 13+ com processador Intel | ``$macIntel``: abra e arraste o noxxie para Aplicativos |",
             '',
             "$site Atualizar pelo instalador mantém sua conta e suas configurações.",
+            '',
+            'No macOS, o app ainda não é notarizado pela Apple: na primeira vez, abra-o, vá em Ajustes do Sistema → Privacidade e Segurança e clique em "Abrir Mesmo Assim" (ou rode `xattr -dr com.apple.quarantine /Applications/noxxie.app` no Terminal). O compartilhamento de tela requer o macOS 14 ou mais recente.',
             '',
             "Para conferir o download: ``sha256sum -c --ignore-missing SHA256SUMS`` ou, no PowerShell, ``(Get-FileHash '$file').Hash`` (SHA-256: ``$env:INSTALLER_SHA256``)."
           ) -join "`n"

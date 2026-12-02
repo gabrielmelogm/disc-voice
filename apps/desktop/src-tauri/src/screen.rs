@@ -1,14 +1,18 @@
 //! Screen sharing commands, backed by the native engine: the ScreenCast
-//! portal plus PipeWire on Linux, Windows.Graphics.Capture on Windows.
-//! Other platforms report that the feature is unavailable.
+//! portal plus PipeWire on Linux, Windows.Graphics.Capture on Windows,
+//! ScreenCaptureKit on macOS 14+. Other platforms report that the feature is
+//! unavailable.
 
 /// Whether native screen capture exists on this platform.
 #[tauri::command]
 pub fn screen_native() -> bool {
+    #[cfg(target_os = "macos")]
+    return disc_video::sck::supported();
+    #[cfg(not(target_os = "macos"))]
     cfg!(any(windows, target_os = "linux"))
 }
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub mod native {
     use disc_video::{ScreenEngine, ScreenInfo, ScreenRequest};
     use std::time::Duration;
@@ -62,6 +66,7 @@ pub mod native {
 
     /// The computer's audio being shared with the screen (WebView2 calls;
     /// the Linux call engine captures its own).
+    #[cfg(any(windows, target_os = "linux"))]
     #[derive(Default)]
     pub struct ScreenAudio(pub(super) std::sync::Mutex<Option<disc_audio::SystemAudio>>);
 
@@ -71,6 +76,7 @@ pub mod native {
     /// Starts capturing the computer's audio, leaving out this app's (so
     /// the call is never sent back). Each message on `on_audio` is 20 ms of
     /// 48 kHz stereo, interleaved little-endian `f32`.
+    #[cfg(any(windows, target_os = "linux"))]
     #[tauri::command]
     pub async fn screen_audio_start(
         audio: State<'_, ScreenAudio>,
@@ -93,6 +99,7 @@ pub mod native {
         Ok(())
     }
 
+    #[cfg(any(windows, target_os = "linux"))]
     #[tauri::command]
     pub async fn screen_audio_stop(audio: State<'_, ScreenAudio>) -> Result<(), String> {
         let capture = audio.0.lock().unwrap_or_else(|e| e.into_inner()).take();
@@ -101,9 +108,33 @@ pub mod native {
             .await
             .map_err(|error| error.to_string())
     }
+
+    /// On macOS the screen's own ScreenCaptureKit stream carries the
+    /// computer's audio (without this app's); this sends it on `on_audio`,
+    /// in the same 20 ms messages as the other platforms.
+    #[cfg(target_os = "macos")]
+    #[tauri::command]
+    pub fn screen_audio_start(on_audio: Channel<InvokeResponseBody>) {
+        const MESSAGE_BYTES: usize = AUDIO_MESSAGE * 4;
+        let mut pending: Vec<u8> = Vec::with_capacity(MESSAGE_BYTES * 2);
+        disc_video::sck::set_audio_sink(Some(Box::new(move |samples: &[f32]| {
+            pending.extend(samples.iter().flat_map(|sample| sample.to_le_bytes()));
+            while pending.len() >= MESSAGE_BYTES {
+                let rest = pending.split_off(MESSAGE_BYTES);
+                let message = std::mem::replace(&mut pending, rest);
+                let _ = on_audio.send(InvokeResponseBody::Raw(message));
+            }
+        })));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[tauri::command]
+    pub fn screen_audio_stop() {
+        disc_video::sck::set_audio_sink(None);
+    }
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 pub mod native {
     const UNSUPPORTED: &str =
         "O compartilhamento de tela ainda não está disponível nesta plataforma.";
@@ -136,7 +167,7 @@ pub mod native {
 /// Registers the native engine.
 pub fn manage(app: &tauri::App) -> Result<(), String> {
     use tauri::Manager;
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     app.manage(disc_video::ScreenEngine::new()?);
     #[cfg(windows)]
     {
@@ -149,7 +180,7 @@ pub fn manage(app: &tauri::App) -> Result<(), String> {
     }
     #[cfg(any(windows, target_os = "linux"))]
     app.manage(native::ScreenAudio::default());
-    #[cfg(not(any(windows, target_os = "linux")))]
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     let _ = app;
     Ok(())
 }
@@ -164,4 +195,6 @@ pub fn shutdown(window: &tauri::Window) {
     if let Some(audio) = window.try_state::<native::ScreenAudio>() {
         audio.0.lock().unwrap_or_else(|e| e.into_inner()).take();
     }
+    #[cfg(target_os = "macos")]
+    disc_video::sck::set_audio_sink(None);
 }

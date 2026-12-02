@@ -13,7 +13,8 @@
     "tauri:build": "node scripts/native-platform.mjs win32 && tauri build --bundles nsis",
     "tauri:build:linux": "node scripts/native-platform.mjs linux && tauri build --bundles deb,rpm",
     "tauri:build:appimage": "node scripts/native-platform.mjs linux && node scripts/emoji-font.mjs && tauri build --bundles appimage",
-    "tauri:build:linux:all": "node scripts/native-platform.mjs linux && node scripts/emoji-font.mjs && tauri build --bundles appimage,deb,rpm"
+    "tauri:build:linux:all": "node scripts/native-platform.mjs linux && node scripts/emoji-font.mjs && tauri build --bundles appimage,deb,rpm",
+    "tauri:build:mac": "node scripts/native-platform.mjs darwin && tauri build --bundles app,dmg"
   },
   "dependencies": {
     "@noxxie/shared": "*",

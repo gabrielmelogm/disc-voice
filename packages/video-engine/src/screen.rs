@@ -3,7 +3,7 @@
 //!
 //! Unlike cameras there is nothing to enumerate: the system shows its own
 //! picker (the ScreenCast portal on Linux, `GraphicsCapturePicker` on
-//! Windows) when a capture starts, so a
+//! Windows, `SCContentSharingPicker` on macOS) when a capture starts, so a
 //! backend only opens captures. Frames reach the UI as JPEG images through
 //! the same [`FrameSink`] the camera uses, so both previews share one path.
 
@@ -220,6 +220,12 @@ impl ScreenEngine {
     #[cfg(target_os = "linux")]
     pub fn new() -> Result<Self, String> {
         Self::with_backend(crate::screencast::ScreenCastBackend::new)
+    }
+
+    /// Starts the worker with ScreenCaptureKit (macOS).
+    #[cfg(target_os = "macos")]
+    pub fn new() -> Result<Self, String> {
+        Self::with_backend(crate::sck::SckBackend::new)
     }
 
     /// Starts the worker with Windows.Graphics.Capture. `owner` is the HWND

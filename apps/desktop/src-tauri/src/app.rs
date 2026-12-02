@@ -213,7 +213,8 @@ mod tests {
 const RELEASE_IDENTIFIER: &str = "dev.noxxie.desktop";
 
 /// The update platform of this install (`windows-x86_64`, `linux-x86_64`,
-/// `linux-x86_64-flatpak`), as the update manifests name it, or `None` when it
+/// `linux-x86_64-flatpak`, `darwin-aarch64`, `darwin-x86_64`), as the update
+/// manifests name it, or `None` when it
 /// cannot update itself: a .deb or .rpm is updated by the package manager, and
 /// development builds never update, nor builds under another identifier (a
 /// test AppImage beside the installed app). The Flatpak cannot replace its own
@@ -233,8 +234,11 @@ fn updater_platform<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Option<Strin
         std::env::var_os("APPIMAGE")?;
         "linux"
     };
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
     let os = "windows";
+    // Tauri's updater names macOS `darwin`.
+    #[cfg(target_os = "macos")]
+    let os = "darwin";
     Some(format!("{os}-{}", std::env::consts::ARCH))
 }
 
@@ -371,6 +375,13 @@ pub fn run() {
             tray::set_tray_status,
             tray::set_tray_labels,
         ])
-        .run(tauri::generate_context!())
-        .expect("Não foi possível iniciar o noxxie");
+        .build(tauri::generate_context!())
+        .expect("Não foi possível iniciar o noxxie")
+        .run(|_app, _event| {
+            // A click on the Dock icon brings back the window hidden in the menu bar.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = _event {
+                tray::show_main(_app);
+            }
+        });
 }

@@ -109,7 +109,7 @@ export default function Home() {
             <Reveal>
               <span className="inline-flex items-center gap-2 rounded-full border border-line bg-surface/80 py-1 pl-1 pr-3.5 text-xs font-bold text-ink-muted">
                 <span className="rounded-full bg-brand px-2 py-0.5 text-[0.65rem] uppercase tracking-wider text-on-brand">Beta</span>
-                Grátis para Windows e Linux · macOS em breve
+                Grátis para Windows, Linux e macOS
               </span>
             </Reveal>
             <Reveal delay={80}>

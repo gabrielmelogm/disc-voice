@@ -1,5 +1,6 @@
 # Release builds also output the self-update signature (.exe.sig,
-# .AppImage.sig), made with the TAURI_SIGNING_PRIVATE_KEY secret. Local builds
+# .AppImage.sig, and on macOS the .app.tar.gz with its .sig), made with the
+# TAURI_SIGNING_PRIVATE_KEY secret. Local builds
 # leave it off, so they do not need the private key.
 # Usage (CI): ./.github/scripts/enable-updater-artifacts.ps1
 $path = 'apps/desktop/src-tauri/tauri.conf.json'

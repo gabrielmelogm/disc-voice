@@ -216,6 +216,27 @@ fn candidates() -> impl Iterator<Item = Box<dyn Pipe>> {
     })
 }
 
+/// Discord for Mac listens in the per-user temporary folder (`$TMPDIR`).
+#[cfg(target_os = "macos")]
+fn candidates() -> impl Iterator<Item = Box<dyn Pipe>> {
+    use std::{os::unix::net::UnixStream, path::PathBuf};
+    let mut roots: Vec<PathBuf> = ["TMPDIR", "TMP", "TEMP"]
+        .iter()
+        .filter_map(std::env::var_os)
+        .map(PathBuf::from)
+        .collect();
+    roots.push("/tmp".into());
+    let paths: Vec<PathBuf> = roots
+        .iter()
+        .flat_map(|dir| (0..10).map(move |i| dir.join(format!("discord-ipc-{i}"))))
+        .collect();
+    paths.into_iter().filter_map(|path| {
+        let stream = UnixStream::connect(path).ok()?;
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+        Some(Box::new(stream) as Box<dyn Pipe>)
+    })
+}
+
 fn encode(op: u32, payload: &Value) -> Vec<u8> {
     let body = payload.to_string();
     let mut frame = Vec::with_capacity(8 + body.len());

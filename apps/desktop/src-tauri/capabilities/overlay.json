@@ -3,6 +3,6 @@
   "identifier": "overlay",
   "description": "A janela transparente sobre a tela compartilhada recebe o que desenhar e devolve os traços de quem compartilha",
   "windows": ["overlay"],
-  "platforms": ["windows", "linux"],
+  "platforms": ["windows", "linux", "macOS"],
   "permissions": ["core:event:allow-listen", "core:event:allow-unlisten", "core:event:allow-emit", "core:event:allow-emit-to"]
 }

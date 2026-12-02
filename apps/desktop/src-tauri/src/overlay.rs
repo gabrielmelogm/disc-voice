@@ -13,6 +13,9 @@
 //! too. On Windows it is kept out of every capture (`WDA_EXCLUDEFROMCAPTURE`):
 //! who watches draws the same things over the video in the app.
 
+// The macOS stub uses none of the shared helpers below.
+#![cfg_attr(target_os = "macos", allow(dead_code))]
+
 use serde::Deserialize;
 
 pub const LABEL: &str = "overlay";
@@ -363,6 +366,23 @@ pub mod native {
             .set_ignore_cursor_events(!interactive)
             .map_err(|error| error.to_string())
     }
+}
+
+/// No overlay on macOS yet: the page never asks for it there
+/// (src/lib/desktopOverlay.ts), and these answers keep it off if it did.
+#[cfg(target_os = "macos")]
+pub mod native {
+    /// Extra IPC arguments (the target) are ignored by Tauri.
+    #[tauri::command]
+    pub fn overlay_show() -> bool {
+        false
+    }
+
+    #[tauri::command]
+    pub fn overlay_hide() {}
+
+    #[tauri::command]
+    pub fn overlay_interactive() {}
 }
 
 #[cfg(test)]

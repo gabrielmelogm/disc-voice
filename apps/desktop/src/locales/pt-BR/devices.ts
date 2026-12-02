@@ -69,7 +69,7 @@ export default {
   screenSharing: "Compartilhamento de tela",
   sharing: "Compartilhando",
   screenTestHint: "Escolha uma tela ou janela e veja como ela seria transmitida. Nada sai do seu dispositivo neste teste.",
-  screenUnavailable: "O compartilhamento de tela está disponível somente no aplicativo para Windows e Linux.",
+  screenUnavailable: "O compartilhamento de tela está disponível somente no aplicativo para Windows, Linux e macOS 14 ou mais recente.",
   screenPreview: "Prévia do compartilhamento de tela",
   pickInSystem: "Escolha uma tela ou janela na janela do sistema.",
   screenHere: "Sua tela aparece aqui",

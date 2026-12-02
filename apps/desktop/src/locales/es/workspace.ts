@@ -4,7 +4,7 @@ import type pt from "../pt-BR/workspace";
 export default {
   // App bar: screen sharing
   screenUnavailableLabel: "Compartir pantalla (no disponible)",
-  screenUnavailableHint: "Compartir pantalla solo está disponible en la aplicación para Windows y Linux.",
+  screenUnavailableHint: "Compartir pantalla solo está disponible en la aplicación para Windows, Linux y macOS 14 o posterior.",
   screenWithAudio: "{screen}, con audio",
   stopScreenSharing: "Dejar de compartir pantalla",
   stopScreenSharingDetails: "Dejar de compartir pantalla ({details})",

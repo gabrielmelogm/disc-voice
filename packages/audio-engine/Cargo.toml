@@ -7,8 +7,11 @@ rust-version = "1.85"
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 
-[target.'cfg(windows)'.dependencies]
+# Device test in the settings: WASAPI on Windows, CoreAudio on macOS.
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 cpal = "0.15.3"
+
+[target.'cfg(windows)'.dependencies]
 windows-core = "0.62"
 
 # System audio for screen sharing: WASAPI process loopback.

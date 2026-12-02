@@ -9,11 +9,8 @@ const RELEASES = "https://github.com/gabrielmelogm/noxxie/releases/latest";
 /** Redirects to a signed link for the latest installer (src/app/download/windows/route.ts). */
 const WINDOWS_INSTALLER = "/download/windows";
 
-/**
- * stable: ready to download. alpha: downloadable, marked as early version.
- * soon: no build yet; the download is shown disabled.
- */
-export type PlatformStatus = "stable" | "alpha" | "soon";
+/** stable: ready to download. alpha: downloadable, marked as early version. */
+export type PlatformStatus = "stable" | "alpha";
 
 /** Download links. Override them with NEXT_PUBLIC_DOWNLOAD_* at build time. */
 export const PLATFORMS: Record<Platform, { name: string; detail: string; href: string; status: PlatformStatus }> = {
@@ -25,9 +22,10 @@ export const PLATFORMS: Record<Platform, { name: string; detail: string; href: s
   },
   mac: {
     name: "macOS",
-    detail: "Ainda não disponível para Mac",
+    detail: "Apple Silicon ou Intel · macOS 13+ · .dmg",
+    // The Mac button opens MAC_PACKAGES instead of linking here.
     href: process.env.NEXT_PUBLIC_DOWNLOAD_MAC || RELEASES,
-    status: "soon",
+    status: "alpha",
   },
   linux: {
     name: "Linux",
@@ -49,7 +47,23 @@ export const LINUX_PACKAGES = [
   { id: "flatpak", label: "Flatpak", ext: ".flatpak", hint: "Silverblue, Bazzite, SteamOS · isolado", href: "/download/linux/flatpak" },
 ] as const;
 
-export const isAvailable = (platform: Platform) => PLATFORMS[platform].status !== "soon";
+/**
+ * The macOS builds, one per processor, each redirecting to a signed link
+ * (src/app/download/mac/[arch]/route.ts).
+ */
+export const MAC_PACKAGES = [
+  { id: "aarch64", label: "Apple Silicon", ext: ".dmg", hint: "M1, M2, M3, M4 e mais novos", href: "/download/mac/aarch64" },
+  { id: "x64", label: "Intel", ext: ".dmg", hint: "Macs com processador Intel", href: "/download/mac/x64" },
+] as const;
+
+/** A downloadable package listed in a PackageDrawer. */
+export type Package = { id: string; label: string; ext: string; hint: string; href: string };
+
+/** Platforms whose button opens a drawer of packages instead of a single link. */
+export const PACKAGES: Partial<Record<Platform, readonly Package[]>> = {
+  linux: LINUX_PACKAGES,
+  mac: MAC_PACKAGES,
+};
 
 /**
  * Runs in <head> before the first paint and stores the visitor's system in

@@ -1,6 +1,6 @@
-// Usage: node scripts/native-platform.mjs [win32|linux]
+// Usage: node scripts/native-platform.mjs [win32|linux|darwin]
 // Without an argument, accepts every platform that has a native app.
-const names = { win32: "Windows", linux: "Linux" };
+const names = { win32: "Windows", linux: "Linux", darwin: "macOS" };
 const required = process.argv[2];
 const allowed = required ? [required] : Object.keys(names);
 

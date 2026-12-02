@@ -71,9 +71,9 @@ pub struct AudioEngine {
 
 impl AudioEngine {
     /// Starts the worker with the native backend of the current platform.
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     pub fn new() -> Result<Self, String> {
-        Self::with_backend(crate::wasapi::WasapiBackend::new)
+        Self::with_backend(crate::cpal_host::CpalBackend::new)
     }
 
     /// Starts the worker with the native backend of the current platform.

@@ -8,7 +8,8 @@
 # release reaches stable, beta and alpha; a beta (or rc) beta and alpha; an
 # alpha only alpha. A channel that already offers a newer version keeps it.
 #
-# Env: TAG, PUB_DATE, RELEASES_BUCKET, INSTALLER_SIG, APPIMAGE_SIG, GH_TOKEN,
+# Env: TAG, PUB_DATE, RELEASES_BUCKET, INSTALLER_SIG, APPIMAGE_SIG,
+# MAC_ARM_SIG, MAC_INTEL_SIG (the .app.tar.gz.sig of each Mac build), GH_TOKEN,
 # GITHUB_REPOSITORY, RUNNER_TEMP, the AWS credentials, and API_URL plus
 # RELEASE_NOTIFY_TOKEN for the announcement (skipped without the token).
 $ErrorActionPreference = 'Stop'
@@ -38,6 +39,9 @@ $platforms = [ordered]@{
   # No signature: the Flatpak does not update itself. The app tells of the
   # version and the website's /api/update/download/ signs a link to this file.
   'linux-x86_64-flatpak' = [ordered]@{ key = "releases/$env:TAG/noxxie_x86_64.flatpak" }
+  # macOS updates replace the .app with the one in this archive.
+  'darwin-aarch64' = [ordered]@{ key = "releases/$env:TAG/noxxie_aarch64.app.tar.gz"; signature = (Get-Content $env:MAC_ARM_SIG -Raw).Trim() }
+  'darwin-x86_64' = [ordered]@{ key = "releases/$env:TAG/noxxie_x64.app.tar.gz"; signature = (Get-Content $env:MAC_INTEL_SIG -Raw).Trim() }
 }
 
 $published = @()

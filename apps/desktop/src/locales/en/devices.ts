@@ -71,7 +71,7 @@ export default {
   screenSharing: "Screen sharing",
   sharing: "Sharing",
   screenTestHint: "Choose a screen or window and see how it would be streamed. Nothing leaves your device in this test.",
-  screenUnavailable: "Screen sharing is only available in the Windows and Linux app.",
+  screenUnavailable: "Screen sharing is only available in the Windows, Linux and macOS 14+ app.",
   screenPreview: "Screen sharing preview",
   pickInSystem: "Choose a screen or window in the system window.",
   screenHere: "Your screen shows up here",

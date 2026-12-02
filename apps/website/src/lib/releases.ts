@@ -18,6 +18,8 @@ export const DOWNLOADS = {
   deb: "noxxie_amd64.deb",
   rpm: "noxxie_x86_64.rpm",
   flatpak: "noxxie_x86_64.flatpak",
+  "mac-aarch64": "noxxie_aarch64.dmg",
+  "mac-x64": "noxxie_x64.dmg",
 } as const;
 
 /** Names used before the rename to noxxie, served until a noxxie release is uploaded. */
@@ -27,6 +29,8 @@ const LEGACY_DOWNLOADS: Record<keyof typeof DOWNLOADS, string> = {
   deb: "DiscVoice_amd64.deb",
   rpm: "DiscVoice_x86_64.rpm",
   flatpak: "DiscVoice_x86_64.flatpak",
+  "mac-aarch64": "DiscVoice_aarch64.dmg",
+  "mac-x64": "DiscVoice_x64.dmg",
 };
 
 export type Download = keyof typeof DOWNLOADS;

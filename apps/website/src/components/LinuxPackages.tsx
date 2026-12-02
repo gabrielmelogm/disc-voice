@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { LINUX_PACKAGES } from "@/lib/platform";
+import { LINUX_PACKAGES, type Package } from "@/lib/platform";
 
 export function ChevronIcon({ open, className = "size-5" }: { open: boolean; className?: string }) {
   return (
@@ -26,12 +26,17 @@ export function useEscape(open: boolean, close: () => void) {
   }, [open, close]);
 }
 
+type DrawerProps = { id: string; open: boolean; compact?: boolean; className?: string };
+
 /**
- * A drawer that slides down with the Linux packages. Hidden from focus and
- * screen readers while closed. `compact` drops the format chip, for the
- * narrow download card.
+ * A drawer that slides down with a platform's packages (Linux formats, Mac
+ * processors). Hidden from focus and screen readers while closed. `compact`
+ * drops the format chip, for the narrow download card.
  */
-export function LinuxPackages({ id, open, compact = false, className = "" }: { id: string; open: boolean; compact?: boolean; className?: string }) {
+export function PackageDrawer({ id, open, packages, compact = false, className = "" }: DrawerProps & { packages: readonly Package[] }) {
+  // The compact view names each package by its extension, unless they all
+  // share one (the Mac .dmg for each processor): then by its label.
+  const sameExt = packages.every(pkg => pkg.ext === packages[0]?.ext);
   return (
     <div
       id={id}
@@ -40,7 +45,7 @@ export function LinuxPackages({ id, open, compact = false, className = "" }: { i
     >
       <div className="overflow-hidden">
         <ul className="mt-3 flex flex-col gap-1 rounded-2xl border border-line bg-surface-raised/95 p-1.5 text-left shadow-[0_20px_50px_-20px_rgb(0_0_0/0.6)] backdrop-blur">
-          {LINUX_PACKAGES.map(pkg => (
+          {packages.map(pkg => (
             <li key={pkg.id}>
               <a
                 href={pkg.href}
@@ -48,7 +53,11 @@ export function LinuxPackages({ id, open, compact = false, className = "" }: { i
               >
                 {compact ? (
                   <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="font-mono text-sm font-bold leading-tight text-brand-text">{pkg.ext}</span>
+                    {sameExt ? (
+                      <span className="text-sm font-bold leading-tight text-brand-text">{pkg.label}</span>
+                    ) : (
+                      <span className="font-mono text-sm font-bold leading-tight text-brand-text">{pkg.ext}</span>
+                    )}
                     <span className="text-xs leading-snug text-ink-subtle">{pkg.hint}</span>
                   </span>
                 ) : (
@@ -72,4 +81,9 @@ export function LinuxPackages({ id, open, compact = false, className = "" }: { i
       </div>
     </div>
   );
+}
+
+/** The drawer with the Linux packages. */
+export function LinuxPackages(props: DrawerProps) {
+  return <PackageDrawer {...props} packages={LINUX_PACKAGES} />;
 }
