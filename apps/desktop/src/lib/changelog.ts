@@ -24,6 +24,71 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.1.0-beta.5",
+    date: "2026-12-01",
+    added: [
+      {
+        "pt-BR": "Agora você pode apontar e desenhar na tela que alguém está compartilhando, com caneta, marca-texto e cores. Todos veem o seu cursor com o seu nome.",
+        en: "You can now point and draw on a screen someone is sharing, with a pen, a highlighter and colors. Everyone sees your cursor with your name.",
+        es: "Ahora puedes señalar y dibujar en la pantalla que alguien está compartiendo, con lápiz, resaltador y colores. Todos ven tu cursor con tu nombre.",
+      },
+      {
+        "pt-BR": "Ao compartilhar a tela, você escolhe quem pode desenhar nela e, no Windows e no Linux, pode ver os cursores e desenhos sobre o seu próprio monitor.",
+        en: "When sharing your screen, you choose who can draw on it and, on Windows and Linux, you can see the cursors and drawings on your own monitor.",
+        es: "Al compartir tu pantalla, eliges quién puede dibujar en ella y, en Windows y Linux, puedes ver los cursores y dibujos sobre tu propio monitor.",
+      },
+      {
+        "pt-BR": "Agora você pode abrir o chat da sala de voz em uma janela separada.",
+        en: "You can now open the voice room chat in a separate window.",
+        es: "Ahora puedes abrir el chat de la sala de voz en una ventana aparte.",
+      },
+      {
+        "pt-BR": "Agora você pode usar pressionar para falar, com uma tecla que funciona mesmo com o app em segundo plano, e ajustar a sensibilidade e o volume do microfone e da chamada.",
+        en: "You can now use push to talk, with a key that works even when the app is in the background, and adjust the sensitivity and the volume of your microphone and the call.",
+        es: "Ahora puedes usar pulsar para hablar, con una tecla que funciona incluso con la app en segundo plano, y ajustar la sensibilidad y el volumen del micrófono y de la llamada.",
+      },
+      {
+        "pt-BR": "Agora você pode mudar o volume de cada pessoa na chamada ou silenciá-la só para você.",
+        en: "You can now change the volume of each person in a call or mute them just for you.",
+        es: "Ahora puedes cambiar el volumen de cada persona en la llamada o silenciarla solo para ti.",
+      },
+      {
+        "pt-BR": "Quem tem permissão no servidor agora pode silenciar, mover e desconectar pessoas das salas de voz.",
+        en: "People with permission on a server can now mute, move and disconnect others from voice rooms.",
+        es: "Quienes tienen permiso en el servidor ahora pueden silenciar, mover y desconectar a otras personas de las salas de voz.",
+      },
+      {
+        "pt-BR": "Agora você pode usar o app em português, inglês ou espanhol.",
+        en: "You can now use the app in Portuguese, English or Spanish.",
+        es: "Ahora puedes usar la app en portugués, inglés o español.",
+      },
+      {
+        "pt-BR": "Agora você pode usar atalhos de teclado para silenciar, ligar a câmera, compartilhar a tela, buscar e abrir Configurações, Amigos e Gerenciar servidores. Dá para trocar as teclas em Configurações → Atalhos.",
+        en: "You can now use keyboard shortcuts to mute, turn on your camera, share your screen, search and open Settings, Friends and Manage servers. You can change the keys in Settings → Shortcuts.",
+        es: "Ahora puedes usar atajos de teclado para silenciarte, encender la cámara, compartir la pantalla, buscar y abrir Configuración, Amigos y Administrar servidores. Puedes cambiar las teclas en Configuración → Atajos.",
+      },
+    ],
+    improved: [
+      {
+        "pt-BR": "O app usa menos memória depois que alguém para de compartilhar a tela ou a câmera.",
+        en: "The app uses less memory after someone stops sharing their screen or camera.",
+        es: "La app usa menos memoria después de que alguien deja de compartir la pantalla o la cámara.",
+      },
+    ],
+    fixed: [
+      {
+        "pt-BR": "O GIF do banner no perfil não aparece mais com um canto quadrado.",
+        en: "The banner GIF on profiles no longer shows a square corner.",
+        es: "El GIF del banner en el perfil ya no aparece con una esquina cuadrada.",
+      },
+      {
+        "pt-BR": "No Windows, atalhos do navegador como imprimir e recarregar a página não disparam mais dentro do app.",
+        en: "On Windows, browser shortcuts like printing and reloading the page no longer trigger inside the app.",
+        es: "En Windows, los atajos del navegador como imprimir y recargar la página ya no se activan dentro de la app.",
+      },
+    ],
+  },
+  {
     version: "0.1.0-beta.4",
     date: "2026-12-01",
     added: [
