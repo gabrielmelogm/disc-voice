@@ -92,8 +92,8 @@ export class ScreenAnnotations {
 
   /** Our pointer: the screen, the spot not sent yet, and when one last went. */
   private pointing: { screen: string; pending: ScreenPoint | null; sent: number; timer?: ReturnType<typeof setTimeout> } | null = null;
-  /** The stroke we are drawing, with the points not sent yet. */
-  private drawing: { screen: string; stroke: ScreenStroke; pending: ScreenPoint[]; timer?: ReturnType<typeof setTimeout> } | null = null;
+  /** The stroke we are drawing, with the points not sent yet and when a piece last went (or it started). */
+  private drawing: { screen: string; stroke: ScreenStroke; pending: ScreenPoint[]; sent: number; timer?: ReturnType<typeof setTimeout> } | null = null;
 
   /** Who we chose to draw on our screen, while we share it; sent again if the call reconnects. */
   private ownPolicy: DrawPolicy = DEFAULT_POLICY;
@@ -257,7 +257,7 @@ export class ScreenAnnotations {
       return false;
     }
     const stroke: ScreenStroke = { id: Math.floor(Math.random() * 0xffff_ffff), userId, tool, color, points: [at] };
-    this.drawing = { screen, stroke, pending: [at] };
+    this.drawing = { screen, stroke, pending: [at], sent: Date.now() };
     this.update({ boards: { ...this.state.boards, [screen]: [...(this.state.boards[screen] ?? []), stroke] }, error: "" });
     this.schedule();
     return true;
@@ -294,18 +294,28 @@ export class ScreenAnnotations {
 
   private schedule() {
     const drawing = this.drawing;
-    if (!drawing || drawing.timer) return;
+    if (!drawing) return;
+    // Once it is time, a new point sends the piece itself instead of waiting
+    // for the timer: we may draw on our own screen through the overlay with
+    // this window in the tray, where a hidden page's timers run once a second.
+    if (Date.now() - drawing.sent >= DRAW_EVERY_MS) {
+      clearTimeout(drawing.timer);
+      drawing.timer = undefined;
+      this.flush(drawing);
+    }
+    if (drawing.timer || !drawing.pending.length) return;
     drawing.timer = setTimeout(() => {
       drawing.timer = undefined;
       if (this.drawing !== drawing) return;
       this.flush(drawing);
       // A long batch may leave points for the next tick.
       if (drawing.pending.length) this.schedule();
-    }, DRAW_EVERY_MS);
+    }, Math.max(0, drawing.sent + DRAW_EVERY_MS - Date.now()));
   }
 
   private flush(drawing: NonNullable<ScreenAnnotations["drawing"]>) {
     if (!drawing.pending.length) return;
+    drawing.sent = Date.now();
     const points = drawing.pending.splice(0, MAX_BATCH);
     const { id, tool, color } = drawing.stroke;
     this.send({ type: "screen.draw", screenId: drawing.screen, stroke: id, tool, color, points });
