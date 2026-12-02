@@ -238,13 +238,19 @@ fn build_pipeline(
     let pipeline = gst::Pipeline::new();
     let source = gst::ElementFactory::make("pipewiresrc")
         .property("fd", remote.as_raw_fd())
-        .property("target-object", node)
-        // The pool keeps buffer memory valid while frames are used downstream;
-        // without it pipewiresrc hands out frames that get corrupted.
-        .property("use-bufferpool", true)
         .property("do-timestamp", true)
         .build()
         .map_err(|_| NO_PROVIDER)?;
+    // PipeWire before 0.3.64 (Ubuntu 22.04's, inside the AppImage) has no
+    // `target-object`: there the node goes in `path`, which takes its name too.
+    if source.find_property("target-object").is_some() {
+        source.set_property("target-object", node);
+    } else {
+        source.set_property("path", node);
+    }
+    // The pool keeps buffer memory valid while frames are used downstream;
+    // without it pipewiresrc hands out frames that get corrupted.
+    crate::screencast::keep_buffer_pool(&source);
     let rate = gst::Fraction::new(mode.fps_numerator, mode.fps_denominator);
     let caps = match mode.encoding {
         Encoding::Jpeg => gst::Caps::builder("image/jpeg"),
