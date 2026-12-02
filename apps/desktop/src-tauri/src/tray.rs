@@ -433,6 +433,18 @@ pub fn set_close_to_tray(app: AppHandle<impl Runtime>, enabled: bool) {
     }
 }
 
+/// The page dropped its interface while in the tray (`useTraySleep`), or got it back:
+/// the web engine is asked to give back what it still keeps for it.
+#[tauri::command]
+pub fn set_tray_asleep<R: Runtime>(app: AppHandle<R>, asleep: bool) {
+    #[cfg(target_os = "linux")]
+    if asleep {
+        crate::linux::release_memory(&app);
+    }
+    #[cfg(windows)]
+    crate::webview2::set_low_memory(&app, asleep);
+}
+
 /// Changes what the tray shows: `change` updates the status or the texts, then the icon,
 /// tooltip and menu are drawn again where they differ.
 fn update<R: Runtime>(app: &AppHandle<R>, change: impl FnOnce(&mut Shown)) -> Result<(), String> {

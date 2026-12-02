@@ -6,6 +6,7 @@ import { formatDateTime, useT } from "@/i18n";
 import { api, message } from "@/lib/api";
 import { dayLabel, messageTime } from "@/lib/display";
 import { fileProblem, MAX_FILES_PER_MESSAGE, uploadFile } from "@/lib/files";
+import { useHoldAwake } from "@/lib/traySleep";
 import type { Realtime } from "@/lib/realtime";
 import { encodeMentions, everyoneMatches, mentionMatches, mentionQuery, mentionsEveryone, mentionText } from "@/lib/mentions";
 import { nameColor } from "@/lib/roles";
@@ -394,6 +395,8 @@ export function TextChannel({ channel, realtime, revision, self, focusId, readSt
   const [dragging, setDragging] = useState(false);
   const uploads = useRef(new Map<string, AbortController>());
   const previews = useRef(new Set<string>());
+  // In the tray the page may drop this channel to save memory: not while it holds unsent work.
+  useHoldAwake(!!content.trim() || drafts.length > 0 || pending.length > 0 || !!editing || !!replying);
   // Leaving the channel cancels uploads still running and frees the previews.
   useEffect(() => () => {
     uploads.current.forEach(controller => controller.abort());

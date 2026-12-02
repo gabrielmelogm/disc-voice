@@ -6,6 +6,7 @@ import { refreshMessages, TextChannel } from "./TextChannel";
 import { ServerRolesProvider } from "@/features/servers/ServerRoles";
 import type { Realtime } from "@/lib/realtime";
 import { api } from "@/lib/api";
+import { isHeldAwake } from "@/lib/traySleep";
 import { everyone, role, serverRoles } from "@/test/serverRoles";
 
 const channel = { id: "channel-1", serverId: "server-1", name: "geral", type: "text" as const };
@@ -44,6 +45,20 @@ describe("text chat", () => {
     live.emit({ type: "message.created", message: saved });
     expect(screen.getAllByText("Olá comunidade")).toHaveLength(1);
     expect(send.mock.calls[1]).toEqual([channel.id, clientId, "Olá comunidade"]);
+  });
+
+  it("keeps its interface in the tray while a message is being typed", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "messages").mockResolvedValue({ messages: [], hasMore: false });
+    const { unmount } = render(<TextChannel channel={channel} realtime={realtime().client} revision={1} />);
+    expect(isHeldAwake()).toBe(false);
+    await user.type(screen.getByRole("textbox"), "Rascunho");
+    expect(isHeldAwake()).toBe(true);
+    await user.clear(screen.getByRole("textbox"));
+    expect(isHeldAwake()).toBe(false);
+    await user.type(screen.getByRole("textbox"), "De novo");
+    unmount();
+    expect(isHeldAwake()).toBe(false);
   });
 
   it("recovers gaps from the REST watermark rather than the last live event", async () => {

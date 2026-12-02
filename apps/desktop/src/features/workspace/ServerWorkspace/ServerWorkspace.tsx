@@ -5,6 +5,7 @@ import { api, message } from "@/lib/api";
 import { accessOf, can, rolesOf, type Access, type MemberBadge } from "@/lib/roles";
 import { usePictureInPicture } from "@/lib/pip";
 import { onTrayAction, recentServers, rememberServer, syncTray, syncTrayLabels } from "@/lib/tray";
+import { SLEEPS_IN_TRAY, useTraySleep } from "@/lib/traySleep";
 import { useT } from "@/i18n";
 import { common } from "@/locales/common";
 import { workspace } from "@/locales/workspace";
@@ -184,6 +185,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
   const [pinsOpen, setPinsOpen] = useState<string | null>(null);
   const conversation = dms.conversations.find(c => c.channel.id === dmId);
   const inCall = !!voiceState.channel && voiceState.status !== "error";
+  const asleep = useTraySleep(inCall || pip.active);
   const voiceChannels = channels.filter(c => c.type === "voice");
   // Only the rooms we can see: the list and the profile card never name a private room.
   const rooms = useMemo(() => roomPresence(channels.filter(c => c.type === "voice"), voiceOccupants(participants, voiceState)), [channels, participants, voiceState]);
@@ -535,7 +537,9 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
 
   return <ServerRolesProvider value={rolesValue}><ProfileCardProvider profiles={visibleProfiles} activities={activities} rooms={rooms} selfId={user.id} onMessage={profileMessage} friends={friends} call={callAction}><div className={`${styles.appShell} ${styles.workspaceShell}`}
     style={panelWidth !== null ? { "--panel-width": `${panelWidth}px` } as CSSProperties : undefined}>
-    <div className={styles.workspaceBody} inert={dmsOpen}>
+    {/* In the tray for a while: nothing drawn, so its memory goes back (see useTraySleep). */}
+    {!asleep && <>
+    <div className={styles.workspaceBody} inert={dmsOpen} {...SLEEPS_IN_TRAY}>
     {server ? <ChannelSidebar server={server} channels={channels} channelId={channelId} unread={unread.counts}
       participants={participants} voiceState={voiceState} calls={voice} selfId={user.id} loading={channelLoading} error={channelError}
       onSelect={openChannel} onJoin={joinVoice}
@@ -587,7 +591,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
     </div>
     </div>
 
-    {dmsOpen && <ServerRolesProvider value={null}><div className={`${styles.dmBackdrop} ${dmExpanded ? styles.expanded : ""}`} onClick={event => { if (event.target === event.currentTarget) show("server"); }}>
+    {dmsOpen && <ServerRolesProvider value={null}><div className={`${styles.dmBackdrop} ${dmExpanded ? styles.expanded : ""}`} {...SLEEPS_IN_TRAY} onClick={event => { if (event.target === event.currentTarget) show("server"); }}>
       <div className={styles.dmDialog} role="dialog" aria-modal="true" aria-label={t("directMessages")} ref={dmDialog} tabIndex={-1}
         onKeyDown={event => { if (event.key === "Escape" && !event.defaultPrevented) { event.stopPropagation(); show("server"); } }}>
         <DirectMessagesSidebar conversations={dms.conversations} selectedId={dmId} selfId={user.id} unread={unread.counts} presence={presence}
@@ -612,7 +616,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
       </div>
     </div></ServerRolesProvider>}
 
-      <div className={styles.barDock}>
+      <div className={styles.barDock} {...SLEEPS_IN_TRAY}>
         <CallStatus voice={voice} state={voiceState} serverName={callServerName} onOpen={goToVoice} />
         <AppBar user={user} status={myStatus.status} chosenStatus={myStatus.chosen} onStatus={myStatus.choose} servers={servers} server={server} view={view} voice={voice} voiceState={voiceState}
           viewingCall={viewingCall} onOpenCall={goToVoice} dmUnread={unread.dmUnread} onSelectServer={selectServer}
@@ -622,6 +626,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
           onSettings={() => openSettings("overview")} onVoiceSettings={() => openSettings("voice")} onSearch={() => setSearching(true)} onFiles={() => setFilesOpen(true)}
           onAskScreen={() => setAskingScreen(true)} />
       </div>
+    </>}
     {askingScreen && <ScreenAskDialog voice={voice} state={voiceState} onClose={() => setAskingScreen(false)} />}
     {serverSettingsOpen && server && <ServerSettings server={server} members={members.members} onClose={closeServerSettings}
       onDiscord={server.ownerId === user.id ? () => { setServerSettingsOpen(false); setDiscordOpen(true); } : undefined} />}

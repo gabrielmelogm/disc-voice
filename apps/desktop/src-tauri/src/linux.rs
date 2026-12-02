@@ -10,8 +10,9 @@ use std::path::Path;
 
 use tauri::{Manager, Runtime};
 use webkit2gtk::{
-    glib::object::Cast, CacheModel, PermissionRequestExt, SettingsExt, UserMediaPermissionRequest,
-    UserMediaPermissionRequestExt, WebContextExt, WebViewExt,
+    ffi, glib::object::Cast, glib::translate::ToGlibPtr, CacheModel, PermissionRequestExt,
+    SettingsExt, UserMediaPermissionRequest, UserMediaPermissionRequestExt, WebContextExt,
+    WebViewExt,
 };
 
 pub fn enable_media<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<()> {
@@ -78,6 +79,39 @@ pub fn limit_memory<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<()> {
         })?;
     }
     Ok(())
+}
+
+/// Empties the web process's memory cache once the page has dropped its interface in
+/// the tray (`set_tray_asleep`): the images of the messages that were on screen stay
+/// there, no longer used, until the cache fills, and a hidden page never prunes it
+/// (~17 MB with a channel's photos). The disk cache stays, so nothing is downloaded again.
+/// The rust bindings have no `clear`, hence the C call.
+pub fn release_memory<R: Runtime>(app: &tauri::AppHandle<R>) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let _ = window.with_webview(|webview| {
+        let Some(manager) = webview
+            .inner()
+            .context()
+            .and_then(|context| context.website_data_manager())
+        else {
+            return;
+        };
+        let manager: *mut ffi::WebKitWebsiteDataManager = manager.to_glib_none().0;
+        // SAFETY: a live manager, no cancellable and no callback; a time span of 0
+        // means all the data of these types.
+        unsafe {
+            ffi::webkit_website_data_manager_clear(
+                manager,
+                ffi::WEBKIT_WEBSITE_DATA_MEMORY_CACHE,
+                0,
+                std::ptr::null_mut(),
+                None,
+                std::ptr::null_mut(),
+            );
+        }
+    });
 }
 
 /// Inside the AppImage, points fontconfig at `usr/share/noxxie/fonts.conf`,
