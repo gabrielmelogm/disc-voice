@@ -19,6 +19,7 @@ import { canModerateVoice, useServerRoles } from "@/features/servers/ServerRoles
 import { SEPARATOR, type MenuEntry } from "@/shared/ContextMenu";
 import { TextChannel } from "@/features/chat/TextChannel";
 import { Avatar, LiveTag } from "@/shared/ui";
+import { GlideSelect } from "@/shared/GlideSelect";
 import { FloatingPanel, usePanelWidth } from "@/shared/FloatingPanel";
 import { formatTime, useT } from "@/i18n";
 import { common } from "@/locales/common";
@@ -715,17 +716,19 @@ export function VoiceDevices({ voice, state }: { voice: Voice; state: VoiceState
     <h2 id="call-devices-title" className="settings-section-title">{t("voiceSection")}</h2>
     <div className="field-grid">
       <div className="field"><label htmlFor="call-input">{t("microphone")}</label>
-        <select id="call-input" value={state.inputId} disabled={state.deviceBusy || state.status === "connecting"} onChange={event => void voice.setInput(event.target.value)}>
-          <option value="">{t("systemDefault")}</option>
-          {state.inputId && !state.devices.some(d => d.deviceId === state.inputId) && <option value={state.inputId}>{t("unavailableDevice")}</option>}
-          {state.devices.filter(d => d.kind === "audioinput" && d.deviceId).map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || t("microphoneN", { n: i + 1 })}</option>)}
-        </select>
+        <GlideSelect id="call-input" value={state.inputId} disabled={state.deviceBusy || state.status === "connecting"} onChange={id => void voice.setInput(id)}
+          options={[
+            { value: "", label: t("systemDefault") },
+            ...(state.inputId && !state.devices.some(d => d.deviceId === state.inputId) ? [{ value: state.inputId, label: t("unavailableDevice") }] : []),
+            ...state.devices.filter(d => d.kind === "audioinput" && d.deviceId).map((d, i) => ({ value: d.deviceId, label: d.label || t("microphoneN", { n: i + 1 }) })),
+          ]} />
       </div>
       <div className="field"><label htmlFor="call-output">{t("audioOutput")}</label>
-        <select id="call-output" value={state.outputId} disabled={!sinkSupported || state.deviceBusy} onChange={event => void voice.setOutput(event.target.value)}>
-          <option value="">{t("systemDefault")}</option>
-          {state.devices.filter(d => d.kind === "audiooutput" && d.deviceId).map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || t("outputN", { n: i + 1 })}</option>)}
-        </select>
+        <GlideSelect id="call-output" value={state.outputId} disabled={!sinkSupported || state.deviceBusy} onChange={id => void voice.setOutput(id)}
+          options={[
+            { value: "", label: t("systemDefault") },
+            ...state.devices.filter(d => d.kind === "audiooutput" && d.deviceId).map((d, i) => ({ value: d.deviceId, label: d.label || t("outputN", { n: i + 1 }) })),
+          ]} />
         {!sinkSupported && <small>{t("defaultOutputOnly")}</small>}
       </div>
     </div>

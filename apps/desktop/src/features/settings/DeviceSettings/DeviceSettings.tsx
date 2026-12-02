@@ -9,6 +9,7 @@ import { useScreenShare } from "@/hooks/useScreenShare";
 import { NativeCameraPreview } from "@/features/voice/NativeCameraPreview";
 import { ScreenShareTest } from "@/features/voice/ScreenShareTest";
 import { Avatar, Switch } from "@/shared/ui";
+import { GlideSelect } from "@/shared/GlideSelect";
 import { usePipEnabled } from "@/lib/pip";
 import { audioProcessing, saveAudioProcessing, type AudioProcessing, type Voice, type VoiceState } from "@/lib/voice";
 import { formatNumber, useT } from "@/i18n";
@@ -30,14 +31,8 @@ function DeviceSelect({ id, label, devices, value, onChange, disabled }: {
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
-      <select id={id} value={value} disabled={disabled || !devices.length} onChange={(e) => onChange(e.target.value)}>
-        {!devices.length && <option value="">{t("noDevices")}</option>}
-        {devices.map((device) => (
-          <option key={device.id} value={device.id}>
-            {device.name}{device.isDefault ? ` · ${t("windowsDefault")}` : ""}
-          </option>
-        ))}
-      </select>
+      <GlideSelect id={id} value={value} disabled={disabled || !devices.length} onChange={onChange} placeholder={t("noDevices")}
+        options={devices.map(device => ({ value: device.id, label: device.name, tag: device.isDefault ? t("windowsDefault") : undefined }))} />
     </div>
   );
 }
@@ -149,10 +144,12 @@ export function DeviceSettings({ inCall = false, callDevices, userName: name, vo
           {camera.live && <span className={styles.videoResolution}>{camera.settings.width} × {camera.settings.height}{camera.settings.frameRate ? ` · ${Math.round(camera.settings.frameRate)} fps` : ""}</span>}
         </div>
         <div className="video-controls">
-          <div className="field"><label htmlFor="camera">{t("camera")}</label><select id="camera" value={camera.deviceId} disabled={camera.busy || camera.live} onChange={(e) => camera.setDeviceId(e.target.value)}>
-            {(!camera.devices.length || !camera.devices.some((d) => d.deviceId === camera.deviceId)) && <option value="">{t("defaultCamera")}</option>}
-            {camera.devices.map((device, index) => <option key={device.deviceId || index} value={device.deviceId}>{device.label || t("webcamNeedsPermission", { n: index + 1 })}</option>)}
-          </select></div>
+          <div className="field"><label htmlFor="camera">{t("camera")}</label><GlideSelect id="camera" value={camera.deviceId} disabled={camera.busy || camera.live} onChange={camera.setDeviceId}
+            options={[
+              ...(!camera.devices.length || !camera.devices.some((d) => d.deviceId === camera.deviceId) ? [{ value: "", label: t("defaultCamera") }] : []),
+              ...camera.devices.map((device, index) => ({ value: device.deviceId, label: device.label || t("webcamNeedsPermission", { n: index + 1 }) })),
+            // Without permission every webcam has an empty ID: one row per ID, as only that can be chosen.
+            ].filter((option, index, all) => all.findIndex(other => other.value === option.value) === index)} /></div>
           <button className={`button full ${camera.live || camera.busy ? "danger" : "secondary"}`} onClick={() => camera.live || camera.busy ? camera.stop() : void camera.start()}>
             {camera.live || camera.busy ? <Square size={15} /> : <Camera size={17} />}{camera.busy ? t("cancelTest") : camera.live ? t("turnOffCamera") : t("testCamera")}
           </button>

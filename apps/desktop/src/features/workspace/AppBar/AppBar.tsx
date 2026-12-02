@@ -11,6 +11,7 @@ import { CallChip } from "@/features/voice/CallNav";
 import { ScreenShareDialog } from "@/features/voice/ScreenShareDialog";
 import { UpdateButton } from "@/features/settings/UpdateDialog";
 import { Avatar, Badge, unreadLabel } from "@/shared/ui";
+import { GlideMenu } from "@/shared/GlideMenu";
 import { ShortcutHint, useAriaShortcuts } from "@/shared/ShortcutHint";
 import { useT } from "@/i18n";
 import { workspace } from "@/locales/workspace";
@@ -108,7 +109,7 @@ export function CameraButton({ voice, state, menuOpen, onMenu, onPicked }: {
     <div className="menu-anchor">
       <button className={`bar-button narrow ${off ? "off" : ""}`} aria-haspopup="menu" aria-expanded={menuOpen} aria-label={t("chooseCamera")} title={t("cameraAndQuality")}
         onClick={() => { if (!menuOpen) void voice.refreshCameras(); onMenu(); }}><ChevronUp size={16} /></button>
-      {menuOpen && <div className="popover-menu" role="menu" aria-label={t("cameraAndQuality")}>
+      {menuOpen && <GlideMenu className="popover-menu" role="menu" aria-label={t("cameraAndQuality")}>
         <span className="menu-label">{t("camera")}</span>
         <button role="menuitemradio" aria-checked={!state.cameraId} onClick={pick(() => voice.setCamera(""))}><span>{t("defaultCamera")}</span>{!state.cameraId && <Check size={16} />}</button>
         {state.cameras.map(camera => <button key={camera.deviceId} role="menuitemradio" aria-checked={camera.deviceId === state.cameraId} onClick={pick(() => voice.setCamera(camera.deviceId))}>
@@ -120,7 +121,7 @@ export function CameraButton({ voice, state, menuOpen, onMenu, onPicked }: {
         {(Object.keys(CAMERA_QUALITIES) as CameraQuality[]).map(quality => <button key={quality} role="menuitemradio" aria-checked={quality === state.cameraQuality} onClick={pick(() => voice.setCameraQuality(quality))}>
           <span>{CAMERA_QUALITIES[quality].label}</span>{quality === state.cameraQuality && <Check size={16} />}
         </button>)}
-      </div>}
+      </GlideMenu>}
     </div>
   </div>;
 }
@@ -156,7 +157,7 @@ export function MicButton({ voice, state, menuOpen, onMenu, onPicked, onVoiceSet
     <div className="menu-anchor">
       <button className={`bar-button narrow ${silent ? "off" : ""}`} aria-haspopup="menu" aria-expanded={menuOpen} aria-label={t("chooseMic")} title={t("micAndOutput")}
         onClick={() => { if (!menuOpen) void voice.refreshDevices(); onMenu(); }}><ChevronUp size={16} /></button>
-      {menuOpen && <div className="popover-menu" role="menu" aria-label={t("micAndOutput")}>
+      {menuOpen && <GlideMenu className="popover-menu" role="menu" aria-label={t("micAndOutput")}>
         <span className="menu-label">{t("input")}</span>
         <button role="menuitemradio" aria-checked={!state.inputId} disabled={inputLocked} onClick={pick(() => void voice.setInput(""))}><span>{t("systemDefault")}</span>{!state.inputId && <Check size={16} />}</button>
         {inputs.map((device, index) => option(device, index, state.inputId, "micFallback", voice.setInput, inputLocked))}
@@ -170,7 +171,7 @@ export function MicButton({ voice, state, menuOpen, onMenu, onPicked, onVoiceSet
         </> : <p className="menu-empty">{t("outputUnsupported")}</p>}
         <hr />
         <button role="menuitem" onClick={pick(onVoiceSettings)}><span className="menu-icon"><Settings2 size={16} /></span>{t("voiceDevices")}</button>
-      </div>}
+      </GlideMenu>}
     </div>
   </div>;
 }
@@ -261,7 +262,7 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
         {mode !== "call" && <span className={styles.serverSwitchName}>{server?.name || t("home")}</span>}
         <ChevronUp size={16} />
       </button>
-      {menu === "servers" && <div className="popover-menu" role="menu" aria-label={t("servers")}>
+      {menu === "servers" && <GlideMenu className="popover-menu" role="menu" aria-label={t("servers")}>
         <span className="menu-label">{t("yourServers")}</span>
         {servers.map(item => {
           const here = item.id === callServerId;
@@ -280,7 +281,7 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
           <hr />
           <button role="menuitem" className="danger" onClick={pick(onLeaveServer)}><span className="menu-icon"><DoorOpen size={16} /></span><span>{t("leaveServer", { name: server.name })}</span></button>
         </>}
-      </div>}
+      </GlideMenu>}
     </div>
 
     {mode === "away" && <>
@@ -321,7 +322,7 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
     <div className="menu-anchor">
       <button className={styles.barAvatar} aria-haspopup="menu" aria-expanded={menu === "account"} aria-label={t("accountButton")} title={t("accountButtonTitle", { status: statusLabel(status) })}
         onClick={() => setMenu(menu === "account" ? null : "account")}><Avatar name={user.name} src={user.avatar} still={user.avatarStill} status={status} /></button>
-      {menu === "account" && <div className="popover-menu align-end" role="menu" aria-label={t("yourAccount")}>
+      {menu === "account" && <GlideMenu className="popover-menu align-end" role="menu" aria-label={t("yourAccount")}>
         <span className="menu-label">{t("status")}</span>
         {CHOSEN_STATUSES.map(option => <button key={option.value} role="menuitemradio" aria-checked={option.value === chosenStatus} onClick={pick(() => onStatus(option.value))}>
           <span className="menu-icon"><span className={`presence-dot presence-${option.value}`} /></span>
@@ -330,7 +331,7 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
         </button>)}
         <hr />
         <button role="menuitem" aria-keyshortcuts={settingsKeys} onClick={pick(onSettings)}><span className="menu-icon"><Settings2 size={16} /></span>{t("settings")}</button>
-      </div>}
+      </GlideMenu>}
     </div>
   </nav>;
 }
