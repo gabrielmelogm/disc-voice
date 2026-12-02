@@ -592,6 +592,94 @@ describe("VoiceChannel webcam", () => {
   });
 });
 
+describe("VoiceChannel camera spotlight", () => {
+  const camFriend: VoiceParticipant = { ...friend, camera: true };
+  const camCaio: VoiceParticipant = { ...caio, screen: false, camera: true };
+  const tile = (name: string) => screen.getByRole("listitem", { name: new RegExp(`^${name}`) });
+  const cameras = { friend: {} as MediaStream, caio: {} as MediaStream };
+
+  it("puts a camera in the spotlight with a double click and back to the grid with another", async () => {
+    const room = { ...channel, id: "voice-spotlight" };
+    render(<VoiceChannel {...chat()} channel={room} voice={voice() as unknown as Voice} state={state({ channel: room, remoteCameras: cameras })} participants={[self, camFriend, camCaio]} online />);
+    await userEvent.dblClick(tile("Bia"));
+    expect(screen.getByRole("heading", { name: "Câmera de Bia" })).toBeVisible();
+    expect(within(screen.getByRole("region", { name: "Câmera de Bia" })).getByLabelText<HTMLVideoElement>("Câmera de Bia", { selector: "video" }).srcObject).toBe(cameras.friend);
+    // The others go to the strip; Bia only shows up in the spotlight.
+    const strip = screen.getByRole("list", { name: "Outros participantes" });
+    expect(within(strip).getAllByRole("listitem").map(item => item.getAttribute("aria-label")!.split(/[ .]/)[0])).toEqual(["Amigo", "Caio"]);
+    expect(screen.getAllByLabelText("Câmera de Bia", { selector: "video" })).toHaveLength(1);
+
+    // Another one swaps the spotlight.
+    await userEvent.dblClick(tile("Caio"));
+    expect(screen.getByRole("heading", { name: "Câmera de Caio Lima" })).toBeVisible();
+    expect(within(screen.getByRole("list", { name: "Outros participantes" })).getByRole("listitem", { name: /^Bia\./ })).toBeInTheDocument();
+
+    // The one in the spotlight goes back to the grid.
+    await userEvent.dblClick(screen.getByLabelText("Câmera de Caio Lima", { selector: "video" }));
+    expect(screen.queryByRole("heading", { name: "Câmera de Caio Lima" })).toBeNull();
+    expect(screen.getByRole("list", { name: "Participantes do canal de voz" })).toBeVisible();
+
+    // And from the button too.
+    await userEvent.dblClick(tile("Bia"));
+    await userEvent.click(screen.getByRole("button", { name: "Voltar para a grade" }));
+    expect(screen.getByRole("heading", { name: "conversa" })).toBeVisible();
+  });
+
+  it("only spotlights a camera that is on, and leaves when it turns off", async () => {
+    const props = { ...chat(), channel, voice: voice() as unknown as Voice, online: true };
+    const view = render(<VoiceChannel {...props} state={state({ remoteCameras: cameras })} participants={[self, friend]} />);
+    await userEvent.dblClick(tile("Bia"));
+    expect(screen.queryByRole("heading", { name: "Câmera de Bia" })).toBeNull();
+
+    view.rerender(<VoiceChannel {...props} state={state({ remoteCameras: cameras })} participants={[self, camFriend]} />);
+    await userEvent.dblClick(tile("Bia"));
+    expect(screen.getByRole("heading", { name: "Câmera de Bia" })).toBeVisible();
+    view.rerender(<VoiceChannel {...props} state={state({ remoteCameras: cameras })} participants={[self, friend]} />);
+    expect(screen.queryByRole("heading", { name: "Câmera de Bia" })).toBeNull();
+    // Turned on again, it stays in the grid.
+    view.rerender(<VoiceChannel {...props} state={state({ remoteCameras: cameras })} participants={[self, camFriend]} />);
+    expect(screen.queryByRole("heading", { name: "Câmera de Bia" })).toBeNull();
+  });
+
+  it("spotlights our own camera, mirrored", async () => {
+    const local = {} as MediaStream;
+    render(<VoiceChannel {...chat()} channel={channel} voice={voice() as unknown as Voice} state={state({ camera: "live", localCamera: local })} participants={[self, friend]} online />);
+    await userEvent.dblClick(tile("Amigo"));
+    expect(screen.getByRole("heading", { name: "Sua câmera" })).toBeVisible();
+    expect(screen.getByLabelText("Sua câmera", { selector: "video" })).toHaveClass("mirrored");
+  });
+
+  it("takes the place of a shared screen, with a way back to it", async () => {
+    const controls = voice();
+    const props = { ...chat(), channel, voice: controls as unknown as Voice, participants: [self, { ...sharer, camera: true }, camCaio], online: true };
+    render(<VoiceChannel {...props} state={state({ remoteScreens: { friend: {} as MediaStream }, remoteCameras: cameras })} />);
+    expect(screen.getByRole("heading", { name: "Tela de Bia" })).toBeVisible();
+    await userEvent.dblClick(tile("Caio"));
+    expect(screen.getByRole("heading", { name: "Câmera de Caio Lima" })).toBeVisible();
+    // The screen that was in focus waits in the strip.
+    const strip = screen.getByRole("list", { name: "Outras telas e participantes" });
+    expect(within(strip).getByLabelText("Tela de Bia", { selector: "video" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Voltar para a tela" }));
+    expect(screen.getByRole("heading", { name: "Tela de Bia" })).toBeVisible();
+
+    // Picking the screen's thumbnail leaves the spotlight too.
+    await userEvent.dblClick(tile("Caio"));
+    await userEvent.click(within(screen.getByRole("list", { name: "Outras telas e participantes" })).getByRole("button", { name: /^Colocar em destaque a tela de Bia\./ }));
+    expect(controls.focusScreen).toHaveBeenCalledWith("friend");
+    expect(screen.getByRole("heading", { name: "Tela de Bia" })).toBeVisible();
+  });
+
+  it("spotlights from the participant's menu", async () => {
+    render(<VoiceChannel {...chat()} channel={channel} voice={voice() as unknown as Voice} state={state({ remoteCameras: cameras })} participants={[self, camFriend]} online />);
+    fireEvent.contextMenu(tile("Amigo"));
+    expect(screen.queryByRole("menuitem", { name: "Destacar vídeo" })).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    fireEvent.contextMenu(tile("Bia"));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Destacar vídeo" }));
+    expect(screen.getByRole("heading", { name: "Câmera de Bia" })).toBeVisible();
+  });
+});
+
 describe("VoiceChannel ping", () => {
   it("shows a signal for everyone in the call, with the ping on hover", async () => {
     render(<VoiceChannel {...chat()} channel={channel} voice={voice() as unknown as Voice} state={state({ latency: { friend: 212 }, serverLatency: 34 })} participants={[self, friend]} online />);
