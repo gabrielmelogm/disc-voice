@@ -19,16 +19,25 @@ export interface FramePumpOptions {
    * canvas takes each frame's size, as a captured stream needs.
    */
   fit?: boolean;
-  /** Stops pulling while the page is hidden (window minimized or in the tray). */
-  pauseWhenHidden?: boolean;
+  /**
+   * Pulls only while the page is painted: not while the window is minimized
+   * or in the tray. Picture-in-picture keeps the window painted.
+   */
+  onlyWhilePainted?: boolean;
   /** Draws at most this many frames a second; the ones between are skipped. */
   maxFps?: number;
 }
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
-/** Resolves once the page is shown again, or right away if it is. */
-function untilVisible(): Promise<void> {
+/**
+ * Resolves on the page's next paint. On Wayland a minimized window stays
+ * "visible" to the page (the compositor does not tell it), but it gets no
+ * more frames: animation frames stop, and so does this. They stop in a
+ * hidden page too. Without them (tests), waits for the page to be visible.
+ */
+function nextPaint(): Promise<void> {
+  if (typeof requestAnimationFrame === "function") return new Promise(resolve => requestAnimationFrame(() => resolve()));
   if (typeof document === "undefined" || document.visibilityState !== "hidden") return Promise.resolve();
   return new Promise(resolve => {
     const shown = () => {
@@ -87,8 +96,8 @@ export function pumpFrames(canvas: HTMLCanvasElement, pull: () => Promise<ArrayB
 
   void (async () => {
     while (!disposed) {
-      if (options.pauseWhenHidden) {
-        await untilVisible();
+      if (options.onlyWhilePainted) {
+        await nextPaint();
         if (disposed) return;
       }
       if (minInterval) {

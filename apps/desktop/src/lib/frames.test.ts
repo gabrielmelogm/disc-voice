@@ -24,6 +24,7 @@ describe("pumpFrames", () => {
   afterEach(() => {
     Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   function canvas() {
@@ -32,10 +33,26 @@ describe("pumpFrames", () => {
     return element;
   }
 
-  it("stops pulling while the page is hidden, when asked to", async () => {
+  it("pulls only when the page paints, when asked to (none while minimized)", async () => {
+    // A minimized window gets no animation frames: hold them back.
+    const paints: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => paints.push(callback));
+    const pull = vi.fn().mockResolvedValue(new ArrayBuffer(0));
+    const stop = pumpFrames(canvas(), pull, { onError: vi.fn() }, { onlyWhilePainted: true });
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(pull).not.toHaveBeenCalled();
+
+    paints.shift()?.(0);
+    await vi.waitFor(() => expect(pull).toHaveBeenCalledOnce());
+    stop();
+    vi.unstubAllGlobals();
+  });
+
+  it("falls back to the page's visibility without animation frames", async () => {
+    vi.stubGlobal("requestAnimationFrame", undefined);
     Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
     const pull = vi.fn().mockResolvedValue(new ArrayBuffer(0));
-    const stop = pumpFrames(canvas(), pull, { onError: vi.fn() }, { pauseWhenHidden: true });
+    const stop = pumpFrames(canvas(), pull, { onError: vi.fn() }, { onlyWhilePainted: true });
     await new Promise(resolve => setTimeout(resolve, 20));
     expect(pull).not.toHaveBeenCalled();
 
@@ -43,9 +60,12 @@ describe("pumpFrames", () => {
     document.dispatchEvent(new Event("visibilitychange"));
     await vi.waitFor(() => expect(pull).toHaveBeenCalled());
     stop();
+    vi.unstubAllGlobals();
   });
 
-  it("keeps pulling while hidden otherwise (a stream being sent)", async () => {
+  it("keeps pulling otherwise, even hidden (a stream being sent)", async () => {
+    const paints: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => paints.push(callback));
     Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
     const pull = vi.fn().mockResolvedValue(new ArrayBuffer(0));
     const stop = pumpFrames(canvas(), pull, { onError: vi.fn() });

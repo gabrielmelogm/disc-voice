@@ -12,8 +12,8 @@ export interface FrameStats {
 
 /**
  * Draws JPEG frames pulled from a native engine (camera or screen), at the
- * size it is shown at. While the page is hidden (minimized, in the tray) it
- * stops pulling: picture-in-picture keeps the window shown, so it goes on.
+ * size it is shown at. While the window is not painted (minimized, in the
+ * tray) it stops pulling; picture-in-picture keeps it painted, so it goes on.
  */
 export function NativeFramePreview({ active, pull, label, mirrored = false, maxFps, onError, onStats }: {
   active: boolean;
@@ -44,7 +44,7 @@ export function NativeFramePreview({ active, pull, label, mirrored = false, maxF
         frames = 0;
         windowStart = now;
       },
-    }, { fit: true, pauseWhenHidden: true, maxFps });
+    }, { fit: true, onlyWhilePainted: true, maxFps });
 
     return () => {
       stop();
