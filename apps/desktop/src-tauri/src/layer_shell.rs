@@ -40,6 +40,12 @@ const EDGES: [c_int; 4] = [0, 1, 2, 3];
 const KEYBOARD_NONE: c_int = 0;
 const KEYBOARD_EXCLUSIVE: c_int = 1;
 
+/// KWin types a layer surface by its namespace: a name it doesn't know makes
+/// it a normal window, which KWin gave the focus over a fullscreen game even
+/// without keyboard interactivity (the game lost the keyboard, and the
+/// overlay over it blinked). As an on-screen display it isn't a normal window.
+const NAMESPACE: &CStr = c"on-screen-display";
+
 impl LayerShell {
     fn load() -> Option<Self> {
         // SAFETY: a plain C library; each symbol is cast to its documented signature.
@@ -85,12 +91,8 @@ impl LayerShell {
 
     /// Turns the (not yet shown) window into an overlay covering `monitor`
     /// (the desktop picks one without it). On the GTK main thread.
-    pub fn attach(
-        &self,
-        window: &gtk::Window,
-        namespace: &CStr,
-        monitor: Option<&gtk::gdk::Monitor>,
-    ) -> bool {
+    pub fn attach(&self, window: &gtk::Window, monitor: Option<&gtk::gdk::Monitor>) -> bool {
+        let namespace = NAMESPACE;
         if !self.supported() {
             return false;
         }

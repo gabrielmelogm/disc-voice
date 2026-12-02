@@ -1305,11 +1305,7 @@ pub mod native {
             }
         };
         let layered = is_wayland(&gtk_window.display())
-            && shell.attach(
-                gtk_window.upcast_ref(),
-                c"noxxie-game-overlay",
-                gdk_monitor.as_ref(),
-            );
+            && shell.attach(gtk_window.upcast_ref(), gdk_monitor.as_ref());
         if !layered {
             let _ = window.destroy();
             return Err("game_overlay_unsupported".into());

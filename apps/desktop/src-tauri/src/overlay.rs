@@ -99,9 +99,8 @@ pub mod native {
         let gtk_window = window.gtk_window().map_err(|error| error.to_string())?;
         let display = gtk_window.display();
         let layered = is_wayland(&display)
-            && LayerShell::get().is_some_and(|shell| {
-                shell.attach(gtk_window.upcast_ref(), c"noxxie-overlay", monitor.as_ref())
-            });
+            && LayerShell::get()
+                .is_some_and(|shell| shell.attach(gtk_window.upcast_ref(), monitor.as_ref()));
         // Clicks go to whatever is under the drawings. On the widget, not
         // only its GdkWindow (what `set_ignore_cursor_events` does): GTK
         // restores the window's input region from the widget's on every
