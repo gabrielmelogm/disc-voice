@@ -1,19 +1,19 @@
-import { useState, type KeyboardEvent } from "react";
-import { Keyboard, RotateCcw, Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { RefreshCw, RotateCcw, Trash2 } from "lucide-react";
 import { useT } from "@/i18n";
 import { gameOverlayMessages } from "@/locales/gameOverlay";
-import { acceleratorFrom, acceleratorLabel } from "@/lib/voiceInput";
-import type { OverlayPerson } from "@/lib/gameOverlay";
+import { gameOverlay, type OverlayPerson, type RunningApp } from "@/lib/gameOverlay";
 import {
-  DEFAULT_POSITIONS, MIN_OPACITY, OVERLAY_LAYOUTS, useGameOverlayPrefs, type GameOverlayLayout, type GameOverlayPrefs,
+  MIN_OPACITY, OVERLAY_LAYOUTS, addGame, chooseLayout, resetOverlayPosition, useGameOverlayPrefs, type GameOverlayLayout,
+  type GameOverlayPrefs,
 } from "@/lib/gameOverlayPrefs";
-import { useOverlayShortcutProblem } from "@/hooks/useGameOverlay";
 import { VoiceWidget } from "@/features/voice/GameOverlay";
 import previewStyles from "@/features/voice/GameOverlay/GameOverlay.module.css";
+import { Keys } from "@/shared/ShortcutHint";
 import { RadioCards, Switch } from "@/shared/ui";
 import styles from "./GameOverlaySettings.module.css";
 
-const LAYOUT_LABELS = { list: "layoutList", avatars: "layoutAvatars", pill: "layoutPill" } as const;
+const LAYOUT_LABELS = { list: "layoutList", avatars: "layoutAvatarsShort", pill: "layoutPill" } as const;
 const LAYOUT_HINTS = { list: "layoutListHint", avatars: "layoutAvatarsHint", pill: "layoutPillHint" } as const;
 const LETTERS: Record<GameOverlayLayout, string> = { list: "A", avatars: "B", pill: "C" };
 
@@ -32,27 +32,6 @@ function samplePeople(you: string): OverlayPerson[] {
   ];
 }
 
-/** Records the shortcut: the next key pressed with its modifiers. */
-function ShortcutRecorder({ value, onChange }: { value: string; onChange: (shortcut: string) => void }) {
-  const t = useT(gameOverlayMessages);
-  const [recording, setRecording] = useState(false);
-  const keys = (event: KeyboardEvent<HTMLButtonElement>) => {
-    if (!recording) return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (event.key === "Escape") { setRecording(false); return; }
-    const shortcut = acceleratorFrom(event);
-    if (!shortcut) return;
-    setRecording(false);
-    onChange(shortcut);
-  };
-  return <button type="button" id="overlay-shortcut" className="button secondary" aria-pressed={recording}
-    onClick={() => setRecording(!recording)} onKeyDown={keys} onBlur={() => setRecording(false)}>
-    <Keyboard size={16} aria-hidden />
-    {recording ? t("shortcutRecord") : <kbd>{acceleratorLabel(value)}</kbd>}
-  </button>;
-}
-
 /** The preview of the widget over a game-like backdrop, as the overlay places it. */
 function Preview({ prefs, you }: { prefs: GameOverlayPrefs; you: string }) {
   const t = useT(gameOverlayMessages);
@@ -69,12 +48,57 @@ function Preview({ prefs, you }: { prefs: GameOverlayPrefs; you: string }) {
   </figure>;
 }
 
+type AppsState = { status: "loading" } | { status: "failed" } | { status: "ready"; apps: RunningApp[] };
+
+/** "Adicione-o!": picks a game among the apps open now. */
+export function AddGame({ known, onDone }: { known: Record<string, unknown>; onDone: () => void }) {
+  const t = useT(gameOverlayMessages);
+  const [state, setState] = useState<AppsState>({ status: "loading" });
+  const [picked, setPicked] = useState("");
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let live = true;
+    setState({ status: "loading" });
+    gameOverlay.apps()
+      .then(apps => { if (live) setState({ status: "ready", apps }); })
+      .catch(() => { if (live) setState({ status: "failed" }); });
+    return () => { live = false; };
+  }, [attempt]);
+
+  const apps = state.status === "ready" ? state.apps.filter(app => !(app.exe in known)) : [];
+  const selected = apps.find(app => app.exe === picked) ?? apps[0];
+
+  return <div className={styles.addGame} role="group" aria-labelledby="add-game-label">
+    <label id="add-game-label" htmlFor="add-game-app" className="field-label">{t("addGameLabel")}</label>
+    {state.status === "loading" && <p className={styles.muted} role="status">{t("addGameLoading")}</p>}
+    {state.status === "failed" && <p className="inline-error" role="alert">{t("addGameFailed")}</p>}
+    {state.status === "ready" && (apps.length
+      ? <select id="add-game-app" value={selected?.exe ?? ""} onChange={event => setPicked(event.target.value)}>
+        {apps.map(app => <option key={app.exe} value={app.exe}>{app.title} — {app.exe}</option>)}
+      </select>
+      : <p className={styles.muted}>{t("addGameNone")}</p>)}
+    <small className={styles.muted}>{t("addGameHelp")}</small>
+    <div className={styles.row}>
+      <button type="button" className="button primary small" disabled={!selected}
+        onClick={() => { if (selected) { addGame(selected.exe, selected.title); onDone(); } }}>{t("addGameAdd")}</button>
+      <button type="button" className="button secondary small" onClick={() => setAttempt(value => value + 1)}>
+        <RefreshCw size={14} aria-hidden />{t("addGameRefresh")}
+      </button>
+      <button type="button" className="button secondary small" onClick={onDone}>{t("addGameCancel")}</button>
+    </div>
+  </div>;
+}
+
 /** Settings of the overlay over games (Windows). */
-export function GameOverlaySettings({ userName }: { userName: string }) {
+export function GameOverlaySettings({ userName, onShortcuts }: { userName: string; onShortcuts?: () => void }) {
   const t = useT(gameOverlayMessages);
   const [prefs, setPrefs] = useGameOverlayPrefs();
-  const problem = useOverlayShortcutProblem();
+  const [adding, setAdding] = useState(false);
   const games = Object.entries(prefs.games).reverse();
+  const addPrompt = <p className={styles.addPrompt}>
+    {t.rich("addGamePrompt", { link: <button type="button" className="link-button" onClick={() => setAdding(true)}>{t("addGameLink")}</button> })}
+  </p>;
 
   return <>
     <section aria-labelledby="overlay-enable-title">
@@ -84,18 +108,23 @@ export function GameOverlaySettings({ userName }: { userName: string }) {
 
     <section aria-labelledby="overlay-layout-title">
       <h2 id="overlay-layout-title" className="settings-section-title">{t("layout")}</h2>
-      <RadioCards<GameOverlayLayout> name="overlay-layout" value={prefs.layout} onChange={layout => setPrefs({ layout })} disabled={!prefs.enabled}
-        options={OVERLAY_LAYOUTS.map(layout => ({
-          value: layout,
-          label: <span className={styles.layoutOption}><strong>{LETTERS[layout]} · {t(LAYOUT_LABELS[layout])}</strong><small>{t(LAYOUT_HINTS[layout])}</small></span>,
-        }))} />
+      <div className={styles.layoutCards}>
+        <RadioCards<GameOverlayLayout> name="overlay-layout" value={prefs.layout} onChange={chooseLayout} disabled={!prefs.enabled}
+          options={OVERLAY_LAYOUTS.map(layout => ({
+            value: layout,
+            label: <span className={`choice-text ${styles.layoutOption}`}>
+              <strong>{LETTERS[layout]} · {t(LAYOUT_LABELS[layout])}</strong>
+              <small>{t(LAYOUT_HINTS[layout])}</small>
+            </span>,
+          }))} />
+      </div>
       <Preview prefs={prefs} you={userName} />
     </section>
 
     <section aria-labelledby="overlay-display-title" className="field-grid">
       <h2 id="overlay-display-title" className="sr-only">{t("showUsers")}</h2>
       <div className="field">
-        <span className="field-label" id="overlay-users-label">{t("showUsers")}</span>
+        <span className="field-label">{t("showUsers")}</span>
         <RadioCards<GameOverlayPrefs["showUsers"]> name="overlay-users" value={prefs.showUsers} onChange={showUsers => setPrefs({ showUsers })} disabled={!prefs.enabled}
           options={[{ value: "always", label: t("showUsersAlways") }, { value: "speaking", label: t("showUsersSpeaking") }]} />
       </div>
@@ -112,37 +141,42 @@ export function GameOverlaySettings({ userName }: { userName: string }) {
       </div>
     </section>
 
-    <section aria-labelledby="overlay-shortcut-title">
-      <h2 id="overlay-shortcut-title" className="settings-section-title">{t("shortcut")}</h2>
+    <section aria-labelledby="overlay-shortcuts-title">
+      <h2 id="overlay-shortcuts-title" className="settings-section-title">{t("shortcuts")}</h2>
+      <dl className={styles.shortcuts}>
+        <div><dt>{t("shortcutInteractive")}</dt><dd><Keys accelerator={prefs.shortcut} /></dd></div>
+        <div><dt>{t("shortcutToggle")}</dt><dd><Keys accelerator={prefs.toggleShortcut} /></dd></div>
+      </dl>
+      <p className="field-help">{t("shortcutsHelp")}</p>
       <div className={styles.row}>
-        <ShortcutRecorder value={prefs.shortcut} onChange={shortcut => setPrefs({ shortcut })} />
-        <button type="button" className="button secondary" disabled={!prefs.enabled}
-          onClick={() => setPrefs({ positions: DEFAULT_POSITIONS, hidden: false })}>
-          <RotateCcw size={16} aria-hidden />{t("resetPosition")}
+        {onShortcuts && <button type="button" className="button secondary small" onClick={onShortcuts}>{t("changeInShortcuts")}</button>}
+        <button type="button" className="button secondary small" disabled={!prefs.enabled} onClick={resetOverlayPosition}>
+          <RotateCcw size={14} aria-hidden />{t("resetPosition")}
         </button>
       </div>
-      {problem
-        ? <p className="inline-error" role="alert">{t(problem === "conflict" ? "shortcutConflict" : "shortcutFailed")}</p>
-        : <p className="field-help">{t("shortcutHelp")}</p>}
     </section>
 
     <section aria-labelledby="overlay-games-title">
       <h2 id="overlay-games-title" className="settings-section-title">{t("games")}</h2>
       <p className="field-help">{t("gamesHelp")}</p>
       {games.length === 0
-        ? <p className={styles.empty}>{t("gamesEmpty")}</p>
-        : <ul className={styles.games}>
-          {games.map(([exe, game]) => <li key={exe}>
-            <div className={styles.game}>
-              <Switch id={`overlay-game-${exe}`} checked={game.enabled} disabled={!prefs.enabled} label={game.name} description={exe}
-                onChange={enabled => setPrefs(current => ({ games: { ...current.games, [exe]: { ...game, enabled } } }))} />
-            </div>
-            <button type="button" className="icon-button" aria-label={t("gameRemove", { name: game.name })} title={t("gameRemove", { name: game.name })}
-              onClick={() => setPrefs(current => ({ games: Object.fromEntries(Object.entries(current.games).filter(([key]) => key !== exe)) }))}>
-              <Trash2 size={16} />
-            </button>
-          </li>)}
-        </ul>}
+        ? <div className={styles.emptyCard}><strong>{t("noGame")}</strong>{!adding && addPrompt}</div>
+        : <>
+          <ul className={styles.games}>
+            {games.map(([exe, game]) => <li key={exe}>
+              <div className={styles.game}>
+                <Switch id={`overlay-game-${exe}`} checked={game.enabled} disabled={!prefs.enabled} label={game.name} description={exe}
+                  onChange={enabled => setPrefs(current => ({ games: { ...current.games, [exe]: { ...game, enabled } } }))} />
+              </div>
+              <button type="button" className="icon-button" aria-label={t("gameRemove", { name: game.name })} title={t("gameRemove", { name: game.name })}
+                onClick={() => setPrefs(current => ({ games: Object.fromEntries(Object.entries(current.games).filter(([key]) => key !== exe)) }))}>
+                <Trash2 size={16} />
+              </button>
+            </li>)}
+          </ul>
+          {!adding && addPrompt}
+        </>}
+      {adding && <AddGame known={prefs.games} onDone={() => setAdding(false)} />}
     </section>
   </>;
 }

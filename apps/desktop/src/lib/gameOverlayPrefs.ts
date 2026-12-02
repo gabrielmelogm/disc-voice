@@ -8,7 +8,10 @@ import { useSyncExternalStore } from "react";
 export type GameOverlayLayout = "list" | "avatars" | "pill";
 export const OVERLAY_LAYOUTS: GameOverlayLayout[] = ["list", "avatars", "pill"];
 
-/** Where the widget sits, as a fraction of the monitor (0–1) from its top left. */
+/**
+ * Where the widget sits, as a fraction of the monitor (0–1): the point it is
+ * anchored by, which depends on the layout (`LAYOUT_ANCHORS`).
+ */
 export interface OverlayPoint {
   x: number;
   y: number;
@@ -33,6 +36,8 @@ export interface GameOverlayPrefs {
   positions: Record<GameOverlayLayout, OverlayPoint>;
   /** Toggles the interactive mode; an accelerator as `voiceInput` builds them. */
   shortcut: string;
+  /** Turns the overlay on or off, from inside the game. */
+  toggleShortcut: string;
   /** The games seen, by program file name; a new one starts enabled. */
   games: Record<string, OverlayGame>;
 }
@@ -43,12 +48,22 @@ export const MIN_OPACITY = 40;
 export const MAX_GAMES = 50;
 const MAX_NAME = 128;
 
-/** The references put A at the top left, B at the left middle and C at the top center. */
+/**
+ * The references put A at the top left, B at the left middle and C at the
+ * top center: A is anchored by its top left corner, B by the middle of its
+ * left side, C by the middle of its top side.
+ */
+export const LAYOUT_ANCHORS: Record<GameOverlayLayout, "topLeft" | "left" | "top"> = { list: "topLeft", avatars: "left", pill: "top" };
 export const DEFAULT_POSITIONS: Record<GameOverlayLayout, OverlayPoint> = {
   list: { x: 0.01, y: 0.015 },
-  avatars: { x: 0.008, y: 0.4 },
+  avatars: { x: 0.008, y: 0.5 },
   pill: { x: 0.5, y: 0.015 },
 };
+/** B's default before it was anchored by its middle: saved positions near it are moved. */
+const OLD_AVATARS_Y = 0.4;
+
+export const isDefaultPosition = (layout: GameOverlayLayout, at: OverlayPoint) =>
+  Math.abs(at.x - DEFAULT_POSITIONS[layout].x) < 0.001 && Math.abs(at.y - DEFAULT_POSITIONS[layout].y) < 0.001;
 
 export const defaultGameOverlayPrefs: GameOverlayPrefs = {
   enabled: true,
@@ -59,8 +74,12 @@ export const defaultGameOverlayPrefs: GameOverlayPrefs = {
   hidden: false,
   positions: DEFAULT_POSITIONS,
   shortcut: "Control+Backquote",
+  toggleShortcut: "Control+Shift+Backquote",
   games: {},
 };
+
+const accelerator = (value: unknown, fallback: string) =>
+  typeof value === "string" && value.length > 0 && value.length <= 64 ? value : fallback;
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
@@ -92,6 +111,7 @@ export function parseGameOverlayPrefs(raw: string | null): GameOverlayPrefs {
     saved = value && typeof value === "object" ? value as Record<string, unknown> : {};
   } catch { return { ...d }; }
   const positions = (saved.positions ?? {}) as Record<string, unknown>;
+  const avatars = point(positions.avatars, d.positions.avatars);
   return {
     enabled: typeof saved.enabled === "boolean" ? saved.enabled : d.enabled,
     layout: OVERLAY_LAYOUTS.includes(saved.layout as GameOverlayLayout) ? saved.layout as GameOverlayLayout : d.layout,
@@ -101,10 +121,12 @@ export function parseGameOverlayPrefs(raw: string | null): GameOverlayPrefs {
     hidden: typeof saved.hidden === "boolean" ? saved.hidden : d.hidden,
     positions: {
       list: point(positions.list, d.positions.list),
-      avatars: point(positions.avatars, d.positions.avatars),
+      // Left at the old default (anchored by its top): to the new one, centered.
+      avatars: Math.abs(avatars.y - OLD_AVATARS_Y) < 0.001 ? d.positions.avatars : avatars,
       pill: point(positions.pill, d.positions.pill),
     },
-    shortcut: typeof saved.shortcut === "string" && saved.shortcut.length > 0 && saved.shortcut.length <= 64 ? saved.shortcut : d.shortcut,
+    shortcut: accelerator(saved.shortcut, d.shortcut),
+    toggleShortcut: accelerator(saved.toggleShortcut, d.toggleShortcut),
     games: games(saved.games),
   };
 }
@@ -138,6 +160,25 @@ export function rememberGame(exe: string, title: string) {
     const rest = Object.entries(prefs.games).filter(([key]) => key !== exe).slice(-(MAX_GAMES - 1));
     return { games: { ...Object.fromEntries(rest), [exe]: { name, enabled: known?.enabled ?? true } } };
   });
+}
+
+/** Adds a game by hand, enabled (an app the person picked from the open ones). */
+export function addGame(exe: string, title: string) {
+  const name = (title.trim() || exe).slice(0, MAX_NAME);
+  setGameOverlayPrefs(prefs => {
+    const rest = Object.entries(prefs.games).filter(([key]) => key !== exe).slice(-(MAX_GAMES - 1));
+    return { games: { ...Object.fromEntries(rest), [exe]: { name, enabled: true } } };
+  });
+}
+
+/** Picks a layout, with the widget where that layout belongs. */
+export function chooseLayout(layout: GameOverlayLayout) {
+  setGameOverlayPrefs(prefs => ({ layout, positions: { ...prefs.positions, [layout]: DEFAULT_POSITIONS[layout] } }));
+}
+
+/** Puts the widget of the current layout back in its place, and shows it. */
+export function resetOverlayPosition() {
+  setGameOverlayPrefs(prefs => ({ hidden: false, positions: { ...prefs.positions, [prefs.layout]: DEFAULT_POSITIONS[prefs.layout] } }));
 }
 
 function subscribe(listener: () => void) {

@@ -63,9 +63,8 @@ pub struct Foreground {
     pub fullscreen: bool,
 }
 
-/// Programs that cover the screen without being games: the desktop and the
-/// shell, browsers and video players in fullscreen.
-const NOT_GAMES: [&str; 22] = [
+/// The desktop and the shell of Windows: never offered as games.
+const SHELL: [&str; 9] = [
     "explorer.exe",
     "applicationframehost.exe",
     "shellexperiencehost.exe",
@@ -74,6 +73,12 @@ const NOT_GAMES: [&str; 22] = [
     "searchapp.exe",
     "lockapp.exe",
     "textinputhost.exe",
+    "systemsettings.exe",
+];
+
+/// Programs that cover the screen without being games, besides the shell:
+/// browsers and video players in fullscreen. They can still be added by hand.
+const NOT_GAMES: [&str; 14] = [
     "chrome.exe",
     "msedge.exe",
     "firefox.exe",
@@ -92,7 +97,45 @@ const NOT_GAMES: [&str; 22] = [
 
 /// Whether a program in the foreground may be a game.
 pub fn maybe_game(exe: &str) -> bool {
-    !exe.is_empty() && !NOT_GAMES.contains(&exe)
+    can_add(exe) && !NOT_GAMES.contains(&exe)
+}
+
+/// Whether a program may be added by hand: anything but the shell.
+pub fn can_add(exe: &str) -> bool {
+    !exe.is_empty() && !SHELL.contains(&exe)
+}
+
+/// Most apps listed for adding by hand.
+const MAX_APPS: usize = 100;
+
+/// An app with a window open, to add by hand as a game.
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RunningApp {
+    pub exe: String,
+    pub title: String,
+}
+
+/// The apps to offer from the open windows (program, title), in the order the
+/// system lists them: one per program (its first window), without the shell
+/// or untitled windows, sorted by title.
+pub fn running_apps(windows: impl IntoIterator<Item = (String, String)>) -> Vec<RunningApp> {
+    let mut apps: Vec<RunningApp> = Vec::new();
+    for (exe, title) in windows {
+        let title = title.trim();
+        if title.is_empty() || !can_add(&exe) || apps.iter().any(|app| app.exe == exe) {
+            continue;
+        }
+        apps.push(RunningApp {
+            exe,
+            title: title.chars().take(MAX_TITLE).collect(),
+        });
+        if apps.len() == MAX_APPS {
+            break;
+        }
+    }
+    apps.sort_by_key(|app| app.title.to_lowercase());
+    apps
 }
 
 /// Whether a window is fullscreen as games are: over its whole monitor, not a
@@ -116,12 +159,12 @@ pub struct GameOverlay {
     watch: AtomicU64,
     /// The game's window, to give it the focus back after the interactive mode.
     game: AtomicIsize,
-    shortcut: Mutex<Option<Shortcut>>,
+    shortcuts: Mutex<Vec<Shortcut>>,
 }
 
 impl GameOverlay {
-    fn shortcut(&self) -> std::sync::MutexGuard<'_, Option<Shortcut>> {
-        self.shortcut
+    fn shortcuts(&self) -> std::sync::MutexGuard<'_, Vec<Shortcut>> {
+        self.shortcuts
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
@@ -188,52 +231,89 @@ pub fn game_watch_stop(state: State<'_, GameOverlay>) {
     state.watch.fetch_add(1, Ordering::SeqCst);
 }
 
-/// Binds the shortcut that toggles the interactive mode, replacing any
-/// previous one; each press arrives on `on_event`. Only this shortcut is
-/// released, never the push-to-talk one.
+/// The overlay's global shortcuts: the interactive mode (move or hide the
+/// widget) and turning the overlay on or off.
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct OverlayShortcuts {
+    pub interactive: Option<String>,
+    pub toggle: Option<String>,
+}
+
+/// The shortcuts to bind, by what they do, checked: valid, parsed, and not
+/// the same keys twice.
+fn parse_shortcuts(shortcuts: &OverlayShortcuts) -> Result<Vec<(&'static str, Shortcut)>, String> {
+    let mut parsed: Vec<(&'static str, Shortcut)> = Vec::new();
+    for (action, accelerator) in [
+        ("interactive", &shortcuts.interactive),
+        ("toggle", &shortcuts.toggle),
+    ] {
+        let Some(accelerator) = accelerator else {
+            continue;
+        };
+        if !crate::ptt::valid(accelerator) {
+            return Err("shortcut_invalid".into());
+        }
+        let shortcut: Shortcut = accelerator
+            .parse()
+            .map_err(|_| "shortcut_unsupported".to_string())?;
+        if parsed.iter().any(|(_, other)| other.id() == shortcut.id()) {
+            return Err("shortcut_duplicate".into());
+        }
+        parsed.push((action, shortcut));
+    }
+    Ok(parsed)
+}
+
+fn release<R: Runtime>(app: &AppHandle<R>, state: &GameOverlay) {
+    for shortcut in state.shortcuts().drain(..) {
+        let _ = app.global_shortcut().unregister(shortcut);
+    }
+}
+
+/// Binds the overlay's shortcuts, replacing the previous ones; each press
+/// arrives on `on_event` as what it does (`interactive` or `toggle`). Only
+/// these are released, never the push-to-talk one.
 #[tauri::command]
 pub async fn game_overlay_bind<R: Runtime>(
     app: AppHandle<R>,
-    shortcut: String,
-    on_event: Channel<()>,
+    shortcuts: OverlayShortcuts,
+    on_event: Channel<String>,
 ) -> Result<(), String> {
-    if !crate::ptt::valid(&shortcut) {
-        return Err("shortcut_invalid".into());
-    }
-    let parsed: Shortcut = shortcut
-        .parse()
-        .map_err(|_| "shortcut_unsupported".to_string())?;
+    let parsed = parse_shortcuts(&shortcuts)?;
     let state = app.state::<GameOverlay>();
-    let previous = state.shortcut().take();
-    if let Some(previous) = previous {
-        let _ = app.global_shortcut().unregister(previous);
-    }
-    app.global_shortcut()
-        .on_shortcut(parsed, move |_, _, event| {
-            if event.state == ShortcutState::Pressed {
-                let _ = on_event.send(());
-            }
-        })
-        .map_err(|error| {
+    release(&app, &state);
+    for (action, shortcut) in parsed {
+        let on_event = on_event.clone();
+        let registered = app
+            .global_shortcut()
+            .on_shortcut(shortcut, move |_, _, event| {
+                if event.state == ShortcutState::Pressed {
+                    let _ = on_event.send(action.to_string());
+                }
+            });
+        if let Err(error) = registered {
             eprintln!("noxxie: overlay shortcut: {error}");
-            "shortcut_register_failed".to_string()
-        })?;
-    *state.shortcut() = Some(parsed);
+            release(&app, &state);
+            return Err("shortcut_register_failed".into());
+        }
+        state.shortcuts().push(shortcut);
+    }
     Ok(())
 }
 
-/// Releases the overlay's shortcut.
+/// Releases the overlay's shortcuts.
 #[tauri::command]
 pub fn game_overlay_unbind<R: Runtime>(app: AppHandle<R>, state: State<'_, GameOverlay>) {
-    if let Some(shortcut) = state.shortcut().take() {
-        let _ = app.global_shortcut().unregister(shortcut);
-    }
+    release(&app, &state);
 }
 
 #[cfg(windows)]
 pub mod native {
     use super::MAX_TITLE;
-    use super::{exe_name, is_fullscreen, maybe_game, Foreground, GameOverlay, Rect, LABEL};
+    use super::{
+        can_add, exe_name, is_fullscreen, maybe_game, running_apps, Foreground, GameOverlay, Rect,
+        RunningApp, LABEL,
+    };
     use std::ffi::c_void;
     use std::sync::atomic::Ordering;
     use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder};
@@ -290,7 +370,21 @@ pub mod native {
         fn GetWindowLongPtrW(hwnd: Hwnd, index: i32) -> isize;
         fn MonitorFromWindow(hwnd: Hwnd, flags: u32) -> Handle;
         fn GetMonitorInfoW(monitor: Handle, info: *mut MonitorInfo) -> i32;
+        fn EnumWindows(callback: unsafe extern "system" fn(Hwnd, isize) -> i32, data: isize)
+            -> i32;
+        fn IsWindowVisible(hwnd: Hwnd) -> i32;
+        fn GetWindow(hwnd: Hwnd, command: u32) -> Hwnd;
     }
+
+    #[link(name = "dwmapi")]
+    extern "system" {
+        fn DwmGetWindowAttribute(hwnd: Hwnd, attribute: u32, value: *mut c_void, size: u32) -> i32;
+    }
+
+    const GW_OWNER: u32 = 4;
+    const GWL_EXSTYLE: i32 = -20;
+    const WS_EX_TOOLWINDOW: isize = 0x80;
+    const DWMWA_CLOAKED: u32 = 14;
 
     #[link(name = "kernel32")]
     extern "system" {
@@ -361,7 +455,8 @@ pub mod native {
             let exe = process_path(process)
                 .map(|path| exe_name(&path))
                 .unwrap_or_default();
-            if !maybe_game(&exe) {
+            // Browsers and players still count when added by hand, never as fullscreen games.
+            if !can_add(&exe) {
                 return Some(None);
             }
             let mut raw = RawRect::default();
@@ -381,12 +476,57 @@ pub mod native {
             let monitor: Rect = info.monitor.into();
             let captioned = GetWindowLongPtrW(hwnd, GWL_STYLE) & WS_CAPTION == WS_CAPTION;
             Some(Some(Foreground {
-                fullscreen: is_fullscreen(raw.into(), monitor, IsZoomed(hwnd) != 0, captioned),
+                fullscreen: maybe_game(&exe)
+                    && is_fullscreen(raw.into(), monitor, IsZoomed(hwnd) != 0, captioned),
                 exe,
                 title: title(hwnd),
                 monitor,
             }))
         }
+    }
+
+    /// A window the person would recognize as an app: visible, titled, not
+    /// owned by another (dialogs), not a tool window, not cloaked (suspended
+    /// Store apps keep invisible windows).
+    unsafe fn app_window(hwnd: Hwnd) -> bool {
+        if IsWindowVisible(hwnd) == 0 || !GetWindow(hwnd, GW_OWNER).is_null() {
+            return false;
+        }
+        if GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOOLWINDOW != 0 {
+            return false;
+        }
+        let mut cloaked = 0u32;
+        let read = DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_CLOAKED,
+            (&mut cloaked as *mut u32).cast(),
+            std::mem::size_of::<u32>() as u32,
+        );
+        read != 0 || cloaked == 0
+    }
+
+    unsafe extern "system" fn collect(hwnd: Hwnd, found: isize) -> i32 {
+        let found = &mut *(found as *mut Vec<(String, String)>);
+        if app_window(hwnd) {
+            let mut process = 0;
+            GetWindowThreadProcessId(hwnd, &mut process);
+            if process != 0 && process != std::process::id() {
+                if let Some(path) = process_path(process) {
+                    found.push((exe_name(&path), title(hwnd)));
+                }
+            }
+        }
+        1
+    }
+
+    /// The apps with a window open, to add one by hand as a game.
+    #[tauri::command]
+    pub async fn game_list_apps() -> Vec<RunningApp> {
+        let mut found: Vec<(String, String)> = Vec::new();
+        // SAFETY: `collect` runs synchronously inside EnumWindows, while
+        // `found` lives on this stack frame.
+        unsafe { EnumWindows(collect, &mut found as *mut _ as isize) };
+        running_apps(found)
     }
 
     /// Shows the overlay over `monitor` (the game's), or moves it there.
@@ -489,11 +629,16 @@ pub mod native {
 /// Elsewhere there is no game overlay; the page doesn't offer it.
 #[cfg(not(windows))]
 pub mod native {
-    use super::{Foreground, Rect};
+    use super::{Foreground, Rect, RunningApp};
     use tauri::{AppHandle, Runtime};
 
     pub fn foreground_hwnd() -> Option<isize> {
         None
+    }
+
+    #[tauri::command]
+    pub async fn game_list_apps() -> Vec<RunningApp> {
+        Vec::new()
     }
 
     pub fn foreground<R: Runtime>(_app: &AppHandle<R>) -> Option<Option<Foreground>> {
@@ -573,6 +718,52 @@ mod tests {
         assert!(!maybe_game("chrome.exe"));
         assert!(!maybe_game("vlc.exe"));
         assert!(!maybe_game(""));
+        // By hand, anything but the shell.
+        assert!(can_add("chrome.exe"));
+        assert!(!can_add("explorer.exe"));
+    }
+
+    #[test]
+    fn running_apps_are_one_per_program_sorted_by_title() {
+        let windows = [
+            ("game.exe", "Zelda Like"),
+            ("explorer.exe", "Documentos"),
+            ("game.exe", "Game settings"),
+            ("chrome.exe", "  Jogo no navegador  "),
+            ("tool.exe", "   "),
+        ]
+        .map(|(exe, title)| (exe.to_string(), title.to_string()));
+        let apps = running_apps(windows);
+        let names: Vec<_> = apps
+            .iter()
+            .map(|app| (app.exe.as_str(), app.title.as_str()))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                ("chrome.exe", "Jogo no navegador"),
+                ("game.exe", "Zelda Like")
+            ]
+        );
+    }
+
+    #[test]
+    fn shortcuts_must_differ() {
+        let both = OverlayShortcuts {
+            interactive: Some("Control+Backquote".into()),
+            toggle: Some("Control+Shift+Backquote".into()),
+        };
+        assert_eq!(parse_shortcuts(&both).unwrap().len(), 2);
+        let same = OverlayShortcuts {
+            interactive: Some("Control+Backquote".into()),
+            toggle: Some("Control+Backquote".into()),
+        };
+        assert_eq!(parse_shortcuts(&same).unwrap_err(), "shortcut_duplicate");
+        let invalid = OverlayShortcuts {
+            interactive: Some("Control++".into()),
+            toggle: None,
+        };
+        assert!(parse_shortcuts(&invalid).is_err());
     }
 
     #[test]

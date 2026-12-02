@@ -3,7 +3,8 @@ import { useT } from "@/i18n";
 import { gameOverlayMessages } from "@/locales/gameOverlay";
 import { acceleratorLabel } from "@/lib/voiceInput";
 import { gameOverlay, type GameOverlayState } from "@/lib/gameOverlay";
-import { OVERLAY_LAYOUTS, type GameOverlayLayout, type OverlayPoint } from "@/lib/gameOverlayPrefs";
+import { RotateCcw } from "lucide-react";
+import { LAYOUT_ANCHORS, OVERLAY_LAYOUTS, isDefaultPosition, type GameOverlayLayout, type OverlayPoint } from "@/lib/gameOverlayPrefs";
 import { VoiceWidget } from "./VoiceWidget";
 import styles from "./GameOverlay.module.css";
 
@@ -42,7 +43,7 @@ export function GameOverlayView({ state, send }: {
   const t = useT(gameOverlayMessages);
   const { prefs, interactive } = state;
   const [drag, setDrag] = useState<{ start: OverlayPoint; pointer: OverlayPoint; at: OverlayPoint } | null>(null);
-  const centered = prefs.layout === "pill";
+  const anchor = LAYOUT_ANCHORS[prefs.layout];
   const position = drag?.at ?? prefs.positions[prefs.layout];
   const shortcut = acceleratorLabel(prefs.shortcut);
 
@@ -79,7 +80,7 @@ export function GameOverlayView({ state, send }: {
 
   return <div className={`${styles.root} ${interactive ? styles.interactive : ""}`}>
     <div
-      className={`${styles.widget} ${centered ? styles.centered : ""} ${drag ? styles.dragging : ""} ${prefs.hidden ? styles.hiddenWidget : ""}`}
+      className={`${styles.widget} ${anchor === "topLeft" ? "" : styles[anchor]} ${drag ? styles.dragging : ""} ${prefs.hidden ? styles.hiddenWidget : ""}`}
       style={{ left: `${position.x * 100}%`, top: `${position.y * 100}%`, opacity: prefs.opacity / 100 }}
       title={interactive ? t("dragHint") : undefined}
       onPointerDown={onPointerDown}
@@ -98,6 +99,8 @@ export function GameOverlayView({ state, send }: {
           </button>)}
         <span className={styles.hint}>{t("shortcutHint", { shortcut })}</span>
         <button type="button" onClick={() => send({ type: "hidden", hidden: !prefs.hidden })}>{prefs.hidden ? t("show") : t("hide")}</button>
+        {(prefs.hidden || !isDefaultPosition(prefs.layout, position)) &&
+          <button type="button" onClick={() => send({ type: "reset" })}><RotateCcw size={14} aria-hidden /> {t("resetPositionShort")}</button>}
         <button type="button" className={styles.primary} onClick={() => send({ type: "done" })}>{t("done")}</button>
       </div>
     </>}

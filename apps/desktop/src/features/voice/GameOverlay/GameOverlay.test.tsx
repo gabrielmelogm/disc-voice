@@ -82,6 +82,23 @@ describe("GameOverlayView", () => {
     expect(send).toHaveBeenLastCalledWith({ type: "done" });
   });
 
+  it("offers to reset the position only away from the layout's place", () => {
+    const send = vi.fn();
+    const { rerender } = render(<GameOverlayView state={state({}, true)} send={send} />);
+    expect(screen.queryByRole("button", { name: "Redefinir posição" })).not.toBeInTheDocument();
+    const moved = { ...defaultGameOverlayPrefs.positions, list: { x: 0.4, y: 0.3 } };
+    rerender(<GameOverlayView state={state({ positions: moved }, true)} send={send} />);
+    fireEvent.click(screen.getByRole("button", { name: "Redefinir posição" }));
+    expect(send).toHaveBeenCalledWith({ type: "reset" });
+  });
+
+  it("anchors B by the middle of its left side", () => {
+    render(<GameOverlayView state={state({ layout: "avatars" })} send={vi.fn()} />);
+    const widget = screen.getByRole("list", { name: "Pessoas na sala de voz" }).parentElement!;
+    expect(widget.className).toContain("left");
+    expect(widget.style.top).toBe("50%");
+  });
+
   it("is click-through outside the interactive mode", () => {
     render(<GameOverlayView state={state()} send={vi.fn()} />);
     expect(screen.queryByRole("toolbar")).not.toBeInTheDocument();

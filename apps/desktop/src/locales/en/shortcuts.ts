@@ -5,7 +5,15 @@ import type pt from "../pt-BR/shortcuts";
 export default {
   groupCall: "Call",
   groupCallHint: "Only work during a call",
-  groupGeneral: "General",
+  groupOverlay: "In-game overlay",
+  groupOverlayHint: "They work inside the game, during a call",
+  overlayInteractive: "Move or hide the overlay",
+  overlayToggle: "Turn the overlay on or off",
+  overlayConflictCommand: "{keys} is already used by {command}. Pick another shortcut.",
+  overlayConflictOther: "{keys} is already used by {command}. Pick another shortcut.",
+  overlayConflictPtt: "{keys} is already the push-to-talk shortcut. Pick another one.",
+  overlayFailed: "Windows didn't allow this shortcut; another app may be using it. Pick another one.",
+  groupGeneral:"General",
   groupGeneralHint: "Work even while you type",
 
   mute: "Mute / unmute microphone",
