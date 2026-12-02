@@ -67,12 +67,27 @@ export const CHANGELOG: ChangelogEntry[] = [
         en: "You can now use keyboard shortcuts to mute, turn on your camera, share your screen, search and open Settings, Friends and Manage servers. You can change the keys in Settings → Shortcuts.",
         es: "Ahora puedes usar atajos de teclado para silenciarte, encender la cámara, compartir la pantalla, buscar y abrir Configuración, Amigos y Administrar servidores. Puedes cambiar las teclas en Configuración → Atajos.",
       },
+      {
+        "pt-BR": "No Windows, um overlay mostra sobre o jogo quem está na sala de voz e quem está falando. Escolha o layout e adicione jogos que não foram detectados em Configurações → Overlay nos jogos. Use Ctrl + ` para mover ou ocultar e Ctrl + Shift + ` para ativar ou desativar; os dois podem ser trocados em Atalhos.",
+        en: "On Windows, an overlay shows over your game who is in the voice room and who is speaking. Pick the layout and add games that weren't detected in Settings → In-game overlay. Use Ctrl + ` to move or hide it and Ctrl + Shift + ` to turn it on or off; both can be changed in Shortcuts.",
+        es: "En Windows, un overlay muestra sobre el juego quién está en la sala de voz y quién habla. Elige el diseño y agrega juegos que no se detectaron en Configuración → Overlay en los juegos. Usa Ctrl + ` para moverlo u ocultarlo y Ctrl + Shift + ` para activarlo o desactivarlo; ambos se pueden cambiar en Atajos.",
+      },
+      {
+        "pt-BR": "Agora você pode excluir a sua conta e baixar uma cópia dos seus dados em Configurações → Visão geral.",
+        en: "You can now delete your account and download a copy of your data in Settings → Overview.",
+        es: "Ahora puedes eliminar tu cuenta y descargar una copia de tus datos en Configuración → General.",
+      },
     ],
     improved: [
       {
-        "pt-BR": "O app usa menos memória depois que alguém para de compartilhar a tela ou a câmera.",
-        en: "The app uses less memory after someone stops sharing their screen or camera.",
-        es: "La app usa menos memoria después de que alguien deja de compartir la pantalla o la cámara.",
+        "pt-BR": "O app ganhou animações nos controles de volume, nos menus, nas dicas dos botões, nas reações e ao arrastar as pessoas na chamada. Se preferir, desligue em Configurações → Aparência → Animações.",
+        en: "The app now has animations on volume controls, menus, button tips, reactions and when dragging people around in a call. If you prefer, turn them off in Settings → Appearance → Animations.",
+        es: "La app ahora tiene animaciones en los controles de volumen, los menús, las pistas de los botones, las reacciones y al arrastrar a las personas en la llamada. Si lo prefieres, desactívalas en Configuración → Apariencia → Animaciones.",
+      },
+      {
+        "pt-BR": "O app usa menos memória em chamadas com vídeo e depois que alguém para de compartilhar a tela ou a câmera.",
+        en: "The app uses less memory in video calls and after someone stops sharing their screen or camera.",
+        es: "La app usa menos memoria en las llamadas con video y después de que alguien deja de compartir la pantalla o la cámara.",
       },
     ],
     fixed: [
@@ -92,11 +107,6 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: "0.1.0-beta.4",
     date: "2026-12-01",
     added: [
-      {
-        "pt-BR": "No Windows, um overlay mostra sobre o jogo quem está na sala de voz e quem está falando. Escolha o layout e adicione jogos que não foram detectados em Configurações → Overlay nos jogos. Use Ctrl + ` para mover ou ocultar e Ctrl + Shift + ` para ativar ou desativar; os dois podem ser trocados em Atalhos.",
-        en: "On Windows, an overlay shows over your game who is in the voice room and who is speaking. Pick the layout and add games that weren't detected in Settings → In-game overlay. Use Ctrl + ` to move or hide it and Ctrl + Shift + ` to turn it on or off; both can be changed in Shortcuts.",
-        es: "En Windows, un overlay muestra sobre el juego quién está en la sala de voz y quién habla. Elige el diseño y agrega juegos que no se detectaron en Configuración → Overlay en los juegos. Usa Ctrl + ` para moverlo u ocultarlo y Ctrl + Shift + ` para activarlo o desactivarlo; ambos se pueden cambiar en Atajos.",
-      },
       {
         "pt-BR": "Agora você pode chamar pessoas para a sala de voz em que está. Os donos de servidor podem escolher quais cargos têm essa permissão.",
         en: "You can now invite people to the voice room you're in. Server owners can choose which roles have this permission.",
