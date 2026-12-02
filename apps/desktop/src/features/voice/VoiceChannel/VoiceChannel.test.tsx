@@ -25,7 +25,7 @@ function state(overrides: Partial<VoiceState> = {}): VoiceState {
   return {
     status: "connected", channel, since: null, participants: [self, friend], muted: false, deafened: false, error: "", speaking: [],
     devices: [], inputId: "", outputId: "", playbackBlocked: false, deviceBusy: false, peerId: "self",
-    screenSupported: true, native: false, screen: "idle", screenInfo: null, localScreen: null, remoteScreens: {}, focusedScreen: null, pausedScreens: {}, screenPausedBy: {},
+    screenSupported: true, native: false, screen: "idle", screenInfo: null, localScreen: null, watchingOwnScreen: false, remoteScreens: {}, focusedScreen: null, pausedScreens: {}, screenPausedBy: {},
     shareAudio: true, screenAudio: false, screenVolumes: {}, voiceVolumes: {}, serverMuted: false, notice: "", input: { ...DEFAULT_INPUT }, talking: false, pttTrigger: null, pttError: "", screenQuality: "1080p", screenFrameRate: 30, screenShare: null, drawPolicy: { mode: "everyone", allowed: [] }, screenOverlay: true,
     cameraSupported: true, camera: "idle", cameraId: "", cameraQuality: "360p", cameras: [], localCamera: null, remoteCameras: {},
     cameraError: "", cameraPresence: "unknown", cameraLabel: "",
@@ -52,7 +52,7 @@ function chat() {
 
 function voice() {
   return {
-    startScreen: vi.fn().mockResolvedValue(undefined), stopScreen: vi.fn(), focusScreen: vi.fn(), setScreenPaused: vi.fn(), join: vi.fn(), leave: vi.fn(), hangUp: vi.fn(), toggleMute: vi.fn(), toggleDeafen: vi.fn(),
+    startScreen: vi.fn().mockResolvedValue(undefined), stopScreen: vi.fn(), focusScreen: vi.fn(), setScreenPaused: vi.fn(), watchOwnScreen: vi.fn(), join: vi.fn(), leave: vi.fn(), hangUp: vi.fn(), toggleMute: vi.fn(), toggleDeafen: vi.fn(),
     startCamera: vi.fn().mockResolvedValue(undefined), stopCamera: vi.fn(), setCamera: vi.fn(), setCameraQuality: vi.fn(), refreshCameras: vi.fn().mockResolvedValue(undefined),
     setInput: vi.fn().mockResolvedValue(undefined), setOutput: vi.fn().mockResolvedValue(undefined), refreshDevices: vi.fn().mockResolvedValue(undefined),
     annotations: new ScreenAnnotations({ send: vi.fn() }, () => ({ channelId: null, peerId: "", participants: [] }), () => undefined),
@@ -177,7 +177,9 @@ describe("VoiceChannel screen sharing", () => {
     expect(screen.getByRole("heading", { name: "Tela de Bia" })).toBeVisible();
     const strip = screen.getByRole("list", { name: "Outras telas e participantes" });
     expect(within(strip).getByLabelText("Tela de Caio Lima")).toBeInTheDocument();
-    expect(within(strip).getByLabelText("Sua tela")).toBeInTheDocument();
+    // Ours is not drawn until we ask to see it.
+    expect(within(strip).queryByLabelText("Sua tela")).toBeNull();
+    expect(within(strip).getByRole("button", { name: "Ver minha tela" })).toBeInTheDocument();
     expect(screen.getAllByLabelText("Tela de Bia", { selector: "video" })).toHaveLength(1);
 
     await userEvent.click(within(strip).getByRole("button", { name: /^Colocar em destaque a tela de Caio Lima\./ }));
@@ -248,6 +250,35 @@ describe("VoiceChannel screen sharing", () => {
     expect(screen.getByText("Você está compartilhando sua tela")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Parar" }));
     expect(controls.stopScreen).toHaveBeenCalledOnce();
+  });
+
+  it("starts without drawing our own screen, and shows or hides it on request", async () => {
+    const controls = voice();
+    const props = { ...chat(), channel, voice: controls as unknown as Voice, participants: [self, friend], online: true };
+    const view = render(<VoiceChannel {...props} state={state({ screen: "live", localScreen: {} as MediaStream })} />);
+    // Nothing drawn: a note says the others still see it.
+    expect(screen.queryByLabelText("Sua tela", { selector: "video" })).toBeNull();
+    expect(screen.getByText("Sua tela não aparece aqui")).toBeVisible();
+    const [header, note] = screen.getAllByRole("button", { name: "Ver minha tela" });
+    await userEvent.click(header);
+    expect(controls.watchOwnScreen).toHaveBeenLastCalledWith(true);
+    await userEvent.click(note);
+    expect(controls.watchOwnScreen).toHaveBeenCalledTimes(2);
+
+    view.rerender(<VoiceChannel {...props} state={state({ screen: "live", localScreen: {} as MediaStream, watchingOwnScreen: true })} />);
+    expect(screen.getByLabelText("Sua tela", { selector: "video" })).toBeInTheDocument();
+    expect(screen.queryByText("Sua tela não aparece aqui")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Esconder minha tela" }));
+    expect(controls.watchOwnScreen).toHaveBeenLastCalledWith(false);
+  });
+
+  it("shows our hidden screen when we take the pointer to it", async () => {
+    const controls = voice();
+    render(<VoiceChannel {...chat()} channel={channel} voice={controls as unknown as Voice} participants={[self, friend]} online
+      state={state({ screen: "live", localScreen: {} as MediaStream })} />);
+    // Who asks to draw stays in sight while the picture is hidden.
+    await userEvent.click(screen.getByRole("button", { name: "Apontar" }));
+    expect(controls.watchOwnScreen).toHaveBeenCalledWith(true);
   });
 
   it("puts the screen in focus in full screen from its button", async () => {

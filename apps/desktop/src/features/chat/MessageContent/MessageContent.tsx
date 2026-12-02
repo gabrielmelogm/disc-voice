@@ -404,14 +404,14 @@ export function Attachments({ files, onView }: { files: Attachment[]; onView: (m
         <ImageThumb url={url} name={file.filename} width={file.width} height={file.height} onView={onView} />{download}
       </div>;
       if (kind === "video") return <div key={file.id} className={styles.mediaVideo}>
-        <video src={url} controls preload="metadata" style={thumbStyle(file.width, file.height)} aria-label={file.filename}
+        <video src={url} controls preload="none" style={thumbStyle(file.width, file.height)} aria-label={file.filename}
           onContextMenu={event => menu.open(event, url, file.filename)} />
         <span className={styles.mediaActions}>
           <button type="button" className="link-button subtle" onClick={() => onView({ url, name: file.filename, kind: "video" })}>{t("enlarge")}</button>
           {stored(file) && <button type="button" className="link-button subtle" onClick={() => downloadFile(url)}><Download size={14} />{t("download")}</button>}
         </span>
       </div>;
-      if (kind === "audio") return <div key={file.id} className={styles.mediaAudio}><small>{file.filename}</small><audio src={url} controls preload="metadata" aria-label={file.filename} />
+      if (kind === "audio") return <div key={file.id} className={styles.mediaAudio}><small>{file.filename}</small><audio src={url} controls preload="none" aria-label={file.filename} />
         {stored(file) && <button type="button" className="link-button subtle" onClick={() => downloadFile(url)}><Download size={14} />{t("download")}</button>}</div>;
       return <FileCard key={file.id} file={file} />;
     })}
