@@ -8,8 +8,8 @@ import "./PulseIcon.css";
 // button dips a little. The button keeps its own state and look.
 
 const OUT = 0.4;
-const DURATION = 560;
-const DOT = 0.3;
+const DURATION = 500;
+const DOT = 0.6;
 const OVERSHOOT = 1.7;
 const BEAT = 3;
 
