@@ -9,6 +9,10 @@ Object.defineProperty(navigator, "languages", { configurable: true, get: () => [
 Object.defineProperty(navigator, "language", { configurable: true, get: () => "pt-BR" });
 beforeEach(() => resetLanguageForTests("pt-BR"));
 
+// jsdom has no canvas (and logs an error for each try): drawings such as the
+// reaction sparks just don't happen.
+HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext;
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();

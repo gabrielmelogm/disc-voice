@@ -1,10 +1,11 @@
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { AtSign, CornerUpLeft, Pencil, SmilePlus, Trash2 } from "lucide-react";
 import type { ChatMessage, Reaction, ReplyPreview, User } from "@noxxie/shared";
 import { useT } from "@/i18n";
 import { QUICK_REACTIONS } from "@/lib/emoji";
 import { EVERYONE_NAME, mentionText } from "@/lib/mentions";
 import { Avatar } from "@/shared/ui";
+import { sparkFrom } from "@/shared/ClickSpark";
 import { chat } from "@/locales/chat";
 import { common } from "@/locales/common";
 import styles from "./MessageActions.module.css";
@@ -71,11 +72,25 @@ export function Reactions({ reactions, names, selfId, onToggle, onAdd }: {
   onAdd: () => void;
 }) {
   const t = useT(chat);
+  const chips = useRef(new Map<string, HTMLButtonElement>());
+  // Sparks fly from a reaction the moment it becomes the user's (a chip, the
+  // toolbar or the picker); not on the first render, nor when removing one.
+  const mineBefore = useRef<Set<string> | null>(null);
+  useLayoutEffect(() => {
+    const mine = new Set(reactions.filter(r => !!selfId && r.users.includes(selfId)).map(r => r.emoji));
+    if (mineBefore.current) {
+      for (const emoji of mine) {
+        const chip = chips.current.get(emoji);
+        if (!mineBefore.current.has(emoji) && chip) sparkFrom(chip);
+      }
+    }
+    mineBefore.current = mine;
+  }, [reactions, selfId]);
   return <div className={styles.reactions} role="group" aria-label={t("reactions")}>
     {reactions.map(reaction => {
       const mine = !!selfId && reaction.users.includes(selfId);
       const label = reactionLabel(reaction, names, selfId);
-      return <button key={reaction.emoji} type="button" className={`${styles.reaction} ${mine ? styles.mine : ""}`} aria-pressed={mine} disabled={!selfId}
+      return <button key={reaction.emoji} ref={el => { if (el) chips.current.set(reaction.emoji, el); else chips.current.delete(reaction.emoji); }} type="button" className={`${styles.reaction} ${mine ? styles.mine : ""}`} aria-pressed={mine} disabled={!selfId}
         title={label} aria-label={`${label}. ${mine ? t("reactionRemove") : t("reactionAlso")}`} onClick={() => onToggle(reaction.emoji, !mine)}>
         <span className={styles.reactionEmoji} aria-hidden="true">{reaction.emoji}</span><span className="reaction-count">{reaction.count}</span>
       </button>;

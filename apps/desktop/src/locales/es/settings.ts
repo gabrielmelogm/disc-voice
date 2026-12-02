@@ -41,6 +41,8 @@ export default {
   login: "Inicio de sesión",
   connected: "Conectada",
   appearance: "Apariencia",
+  animations: "Animaciones",
+  animationsHelp: "Movimientos de la interfaz, como los deslizadores elásticos, los menús que se deslizan y los GIF que se reproducen solos. Desactívalas para que noxxie sea más ligero.",
   appearanceLight: "Claro",
   appearanceDark: "Oscuro",
   appearanceSystem: "Igual que el sistema",

@@ -35,7 +35,9 @@ describe("device dashboard", () => {
     render(<DeviceSettings />);
     await waitFor(() => expect(screen.getByLabelText("Dispositivo de saída")).toBeEnabled());
     expect(screen.getByRole("button", { name: "Ouvir gravação" })).toBeDisabled();
-    await user.selectOptions(screen.getByLabelText("Dispositivo de saída"), "headset");
+    await user.click(screen.getByRole("combobox", { name: "Dispositivo de saída" }));
+    await user.click(screen.getByRole("option", { name: "USB Headset" }));
+    expect(screen.getByRole("combobox", { name: "Dispositivo de saída" })).toHaveTextContent("USB Headset");
     await user.click(screen.getByRole("button", { name: "Tocar som" }));
     expect(nativeAudio.action).toHaveBeenCalledWith({
       type: "playTone", deviceId: "headset", volume: 0.35,

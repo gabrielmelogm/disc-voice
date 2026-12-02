@@ -87,8 +87,9 @@ describe("voice rooms", () => {
     await user.click(screen.getByRole("button", { name: /^Diego,/ }));
     const menu = screen.getByRole("menu", { name: "Ações de Diego" });
     expect(within(menu).getByText("Em sala")).toBeInTheDocument();
-    fireEvent.change(within(menu).getByRole("slider"), { target: { value: "150" } });
-    expect(calls.setVoiceVolume).toHaveBeenCalledWith("user-2", 1.5);
+    // Page Up: a tenth of the range (0–200%).
+    fireEvent.keyDown(within(menu).getByRole("slider"), { key: "PageUp" });
+    expect(calls.setVoiceVolume).toHaveBeenCalledWith("user-2", 1.2);
     await user.click(within(menu).getByRole("menuitem", { name: "Silenciar para mim" }));
     expect(calls.toggleVoiceMute).toHaveBeenCalledWith("user-2");
     // Our own entry has no volume.

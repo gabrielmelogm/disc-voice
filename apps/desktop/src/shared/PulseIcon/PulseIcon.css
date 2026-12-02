@@ -1,0 +1,2 @@
+/* PulseIcon.tsx scales the icon (and its button) frame by frame. */
+.pulse-icon { display: inline-flex; align-items: center; justify-content: center; transform-origin: center; pointer-events: none; }

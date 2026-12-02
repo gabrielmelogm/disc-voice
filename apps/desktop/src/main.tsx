@@ -21,6 +21,7 @@ import { roomChatTarget } from "./lib/roomChatWindow";
 import { RoomChatWindow } from "./features/voice/RoomChatWindow";
 import { preventFileNavigation } from "./lib/files";
 import { applyAppearance } from "./lib/theme";
+import { applyMotion } from "./lib/motion";
 
 const root = ReactDOM.createRoot(document.getElementById("root")!);
 // A voice room's chat popped out into a window of its own.
@@ -38,6 +39,7 @@ if (isGameOverlayWindow()) {
   root.render(<React.StrictMode><DesktopOverlay /></React.StrictMode>);
 } else {
   applyAppearance();
+  applyMotion();
   preventFileNavigation();
   // In development the menu stays, for "Inspect".
   if (import.meta.env.PROD) preventDefaultContextMenu();
