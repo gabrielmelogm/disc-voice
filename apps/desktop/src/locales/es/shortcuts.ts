@@ -12,7 +12,7 @@ export default {
   overlayConflictCommand: "{keys} ya se usa en {command}. Elige otro atajo.",
   overlayConflictOther: "{keys} ya se usa en {command}. Elige otro atajo.",
   overlayConflictPtt: "{keys} ya es el atajo de pulsar para hablar. Elige otro.",
-  overlayFailed: "Windows no permitió este atajo; puede que otra app lo esté usando. Elige otro.",
+  overlayFailed: "El sistema no permitió este atajo; puede que otra app lo esté usando. Elige otro.",
   groupGeneral:"General",
   groupGeneralHint: "Funcionan incluso mientras escribes",
 

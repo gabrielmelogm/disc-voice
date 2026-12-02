@@ -32,6 +32,9 @@ finish-args:
   # (src-tauri/src/discord_rpc.rs).
   - --filesystem=xdg-run/discord-ipc-0
   - --filesystem=xdg-run/app/com.discordapp.Discord
+  # The overlay over games asks KDE Plasma's window manager which window is in
+  # front, through a script it runs (src-tauri/src/kwin.rs).
+  - --talk-name=org.kde.KWin
   # The camera and the screen go through the XDG portals (disc-video), links
   # through the OpenURI portal: no permission needed.
 modules:

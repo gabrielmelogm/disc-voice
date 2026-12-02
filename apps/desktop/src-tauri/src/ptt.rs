@@ -62,7 +62,7 @@ pub fn manage<R: Runtime>(app: &tauri::App<R>) {
 
 /// Wayland sessions bind through the portal.
 #[cfg(target_os = "linux")]
-fn wayland() -> bool {
+pub(crate) fn wayland() -> bool {
     cfg!(target_os = "linux")
         && std::env::var_os("WAYLAND_DISPLAY").is_some_and(|value| !value.is_empty())
 }
@@ -123,8 +123,19 @@ fn bind<R: Runtime>(
         let counter = state.generation.clone();
         let cancelled = move || counter.load(Ordering::SeqCst) != generation;
         let app_id = app.config().identifier.clone();
-        let (binding, trigger) =
-            portal::bind(shortcut, app_id, Box::new(cancelled), Box::new(send))?;
+        let request = portal::Request {
+            id: portal::PTT_ID,
+            description: "Pressionar para falar",
+            accelerator: shortcut.to_owned(),
+        };
+        let (binding, triggers) = portal::bind(
+            vec![request],
+            app_id,
+            Box::new(cancelled),
+            Box::new(move |_, pressed| send(pressed)),
+            "ptt",
+        )?;
+        let trigger = triggers.into_iter().next().flatten();
         let mut current = state.current();
         // Unbound (or bound again) meanwhile: this one is dropped.
         if state.generation.load(Ordering::SeqCst) != generation {
@@ -168,9 +179,9 @@ pub fn ptt_unbind<R: Runtime>(app: AppHandle<R>, state: State<'_, Ptt>) {
     std::thread::spawn(move || release(&app, bound));
 }
 
-/// The XDG GlobalShortcuts portal (Wayland).
+/// The XDG GlobalShortcuts portal (Wayland), also for the game overlay's shortcuts.
 #[cfg(target_os = "linux")]
-mod portal {
+pub(crate) mod portal {
     use disc_video::portal::{self as xdg, Outcome};
     use gio::{glib, prelude::*};
     use std::{
@@ -184,7 +195,7 @@ mod portal {
 
     const INTERFACE: &str = "org.freedesktop.portal.GlobalShortcuts";
     const REGISTRY: &str = "org.freedesktop.host.portal.Registry";
-    const SHORTCUT_ID: &str = "push-to-talk";
+    pub const PTT_ID: &str = "push-to-talk";
     /// The system may show a dialog to confirm the shortcut.
     const BIND_TIMEOUT: Duration = Duration::from_secs(120);
     const UNAVAILABLE: &str = "ptt_portal_unavailable";
@@ -310,30 +321,42 @@ mod portal {
     }
 
     type Cancelled = Box<dyn Fn() -> bool + Send>;
-    type OnEvent = Box<dyn Fn(bool) + Send>;
+    /// A press (`true`) or release of the shortcut with that id.
+    type OnEvent = Box<dyn Fn(&str, bool) + Send>;
 
-    /// Binds `accelerator` and listens to it on a thread of its own until
-    /// the binding drops. Returns what the system says to press.
+    /// A shortcut to bind in one session.
+    pub struct Request {
+        /// Stable: the system remembers the key the user picked by it.
+        pub id: &'static str,
+        /// Shown by the system next to the key.
+        pub description: &'static str,
+        /// The key asked for, as the UI builds it.
+        pub accelerator: String,
+    }
+
+    /// Binds `shortcuts` in one session and listens to them on a thread of
+    /// its own (named `name`) until the binding drops. Returns what the
+    /// system says to press for each, in the same order.
     pub fn bind(
-        accelerator: &str,
+        shortcuts: Vec<Request>,
         app_id: String,
         cancelled: Cancelled,
         on_event: OnEvent,
-    ) -> Result<(Binding, Option<String>), String> {
-        let preferred = trigger(accelerator);
+        name: &str,
+    ) -> Result<(Binding, Vec<Option<String>>), String> {
         let stop = Arc::new(AtomicBool::new(false));
         let flag = stop.clone();
         let (ready_tx, ready_rx) = mpsc::sync_channel(1);
         let thread = thread::Builder::new()
-            .name("disc-ptt".into())
-            .spawn(move || run(preferred, app_id, cancelled, on_event, flag, ready_tx))
+            .name(format!("disc-{name}"))
+            .spawn(move || run(shortcuts, app_id, cancelled, on_event, flag, ready_tx))
             .map_err(|error| error.to_string())?;
         let mut binding = Binding {
             stop,
             thread: Some(thread),
         };
         match ready_rx.recv() {
-            Ok(Ok(trigger)) => Ok((binding, trigger)),
+            Ok(Ok(triggers)) => Ok((binding, triggers)),
             Ok(Err(error)) => Err(error),
             Err(_) => {
                 binding.thread.take();
@@ -343,33 +366,34 @@ mod portal {
     }
 
     fn run(
-        preferred: Option<String>,
+        shortcuts: Vec<Request>,
         app_id: String,
         cancelled: Cancelled,
         on_event: OnEvent,
         stop: Arc<AtomicBool>,
-        ready: mpsc::SyncSender<Result<Option<String>, String>>,
+        ready: mpsc::SyncSender<Result<Vec<Option<String>>, String>>,
     ) {
+        let ids: Vec<&'static str> = shortcuts.iter().map(|shortcut| shortcut.id).collect();
         let context = glib::MainContext::new();
         let _ = context.with_thread_default(|| {
-            let (connection, session, trigger) =
-                match open(preferred.as_deref(), &app_id, &*cancelled) {
-                    Ok(Some(opened)) => opened,
-                    Ok(None) => {
-                        let _ = ready.send(Err("ptt_not_confirmed".into()));
-                        return;
-                    }
-                    Err(error) => {
-                        let _ = ready.send(Err(error));
-                        return;
-                    }
-                };
+            let (connection, session, triggers) = match open(&shortcuts, &app_id, &*cancelled) {
+                Ok(Some(opened)) => opened,
+                Ok(None) => {
+                    let _ = ready.send(Err("ptt_not_confirmed".into()));
+                    return;
+                }
+                Err(error) => {
+                    let _ = ready.send(Err(error));
+                    return;
+                }
+            };
             let on_event = std::rc::Rc::new(on_event);
             let subscriptions: Vec<_> = [("Activated", true), ("Deactivated", false)]
                 .into_iter()
                 .map(|(signal, pressed)| {
                     let on_event = on_event.clone();
                     let session = session.clone();
+                    let ids = ids.clone();
                     connection.signal_subscribe(
                         Some(xdg::BUS_NAME),
                         Some(INTERFACE),
@@ -379,16 +403,18 @@ mod portal {
                         gio::DBusSignalFlags::NONE,
                         move |_, _, _, _, _, parameters| {
                             // (o session_handle, s shortcut_id, t timestamp, a{sv} options)
-                            let ours = parameters.child_value(0).str() == Some(session.as_str())
-                                && parameters.child_value(1).str() == Some(SHORTCUT_ID);
-                            if ours {
-                                on_event(pressed);
+                            if parameters.child_value(0).str() != Some(session.as_str()) {
+                                return;
+                            }
+                            let id = parameters.child_value(1);
+                            if let Some(id) = ids.iter().find(|ours| id.str() == Some(**ours)) {
+                                on_event(id, pressed);
                             }
                         },
                     )
                 })
                 .collect();
-            let _ = ready.send(Ok(trigger));
+            let _ = ready.send(Ok(triggers));
             while !stop.load(Ordering::Relaxed) {
                 if !context.iteration(false) {
                     thread::sleep(Duration::from_millis(5));
@@ -399,17 +425,21 @@ mod portal {
             }
             xdg::close_session(&connection, &session);
             // A key held while unbinding never sends its release.
-            on_event(false);
+            for id in &ids {
+                on_event(id, false);
+            }
         });
     }
 
-    /// Creates the session and binds the shortcut. `None` when the user
+    type Opened = (gio::DBusConnection, String, Vec<Option<String>>);
+
+    /// Creates the session and binds the shortcuts. `None` when the user
     /// dismissed the system's dialog.
     fn open(
-        preferred: Option<&str>,
+        requests: &[Request],
         app_id: &str,
         cancelled: &dyn Fn() -> bool,
-    ) -> Result<Option<(gio::DBusConnection, String, Option<String>)>, String> {
+    ) -> Result<Option<Opened>, String> {
         let connection = connection(app_id).map_err(|error| {
             eprintln!("noxxie: push-to-talk portal: {error}");
             UNAVAILABLE.to_string()
@@ -441,15 +471,15 @@ mod portal {
             Some(path) => path,
             None => xdg::session_path(&connection, &token)?,
         };
-        let mut options = vec![("description", "Pressionar para falar".to_variant())];
-        if let Some(preferred) = preferred {
-            options.push(("preferred_trigger", preferred.to_variant()));
-        }
-        let shortcut =
-            glib::Variant::tuple_from_iter([SHORTCUT_ID.to_variant(), xdg::dict(&options)]);
         let shortcuts = glib::Variant::array_from_iter_with_type(
             glib::VariantTy::new("(sa{sv})").expect("valid type"),
-            [shortcut],
+            requests.iter().map(|request| {
+                let mut options = vec![("description", request.description.to_variant())];
+                if let Some(preferred) = trigger(&request.accelerator) {
+                    options.push(("preferred_trigger", preferred.to_variant()));
+                }
+                glib::Variant::tuple_from_iter([request.id.to_variant(), xdg::dict(&options)])
+            }),
         );
         let outcome = xdg::request(
             &connection,
@@ -474,19 +504,24 @@ mod portal {
                 return Err("ptt_refused".into());
             }
         };
-        // a(sa{sv}): our one shortcut, with what the system binds it to.
-        let trigger = results.lookup_value("shortcuts", None).and_then(|list| {
-            (0..list.n_children())
-                .map(|index| list.child_value(index))
-                .find(|entry| entry.child_value(0).str() == Some(SHORTCUT_ID))
-                .and_then(|entry| {
-                    glib::VariantDict::new(Some(&entry.child_value(1)))
-                        .lookup_value("trigger_description", None)
-                        .and_then(|value| value.str().map(str::to_owned))
-                })
-                .filter(|text| !text.is_empty())
-        });
-        Ok(Some((connection, session, trigger)))
+        // a(sa{sv}): our shortcuts, with what the system binds each to.
+        let bound = results.lookup_value("shortcuts", None);
+        let triggers = requests
+            .iter()
+            .map(|request| {
+                let list = bound.as_ref()?;
+                (0..list.n_children())
+                    .map(|index| list.child_value(index))
+                    .find(|entry| entry.child_value(0).str() == Some(request.id))
+                    .and_then(|entry| {
+                        glib::VariantDict::new(Some(&entry.child_value(1)))
+                            .lookup_value("trigger_description", None)
+                            .and_then(|value| value.str().map(str::to_owned))
+                    })
+                    .filter(|text| !text.is_empty())
+            })
+            .collect();
+        Ok(Some((connection, session, triggers)))
     }
 
     #[cfg(test)]

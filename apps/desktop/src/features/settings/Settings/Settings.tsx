@@ -5,7 +5,7 @@ import type { BannerColor, DiscordStatus, GifChoice, ProfileUpdate, User } from 
 import { DeviceSettings } from "@/features/settings/DeviceSettings";
 import { RestoreAllShortcuts, Shortcuts } from "@/features/settings/Shortcuts";
 import { GameOverlaySettings } from "@/features/settings/GameOverlaySettings";
-import { gameOverlay } from "@/lib/gameOverlay";
+import { useGameOverlaySupported } from "@/hooks/useGameOverlay";
 import { version as bundledVersion } from "../../../../package.json";
 import { api, message } from "@/lib/api";
 import { CHANGELOG, releaseDate } from "@/lib/changelog";
@@ -83,8 +83,9 @@ export function Settings({ user, page, onPage, onClose, onLogout, onDeleteAccoun
   const [filter, setFilter] = useState("");
   const title = t(pages.find(item => item.id === page)!.label);
   const terms = normalize(filter).split(/\s+/).filter(Boolean);
-  // The overlay over games exists only in the Windows app.
-  const visible = pages.filter(item => item.id !== "overlay" || gameOverlay.supported()).filter(item => terms.every(term => normalize(`${t(item.label)} ${t(item.keywords)}`).includes(term)));
+  // The overlay over games exists only in the Windows app and in KDE Plasma on Wayland.
+  const overlay = useGameOverlaySupported();
+  const visible = pages.filter(item => item.id !== "overlay" || overlay).filter(item => terms.every(term => normalize(`${t(item.label)} ${t(item.keywords)}`).includes(term)));
 
   useEffect(() => {
     const dialog = ref.current;

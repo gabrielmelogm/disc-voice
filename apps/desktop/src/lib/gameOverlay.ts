@@ -109,9 +109,36 @@ export function firstName(name: string) {
   return name.trim().split(/\s+/)[0] || name;
 }
 
+const platform = (pattern: RegExp) => isTauri() && typeof navigator !== "undefined" && pattern.test(navigator.userAgent);
+
+/**
+ * Whether the Linux app can show the overlay: only in KDE Plasma's Wayland
+ * session, which the app asks once (`null` until it answers).
+ */
+let linuxSupport: boolean | null = null;
+let linuxAsked = false;
+const supportListeners = new Set<() => void>();
+
+function askLinux() {
+  if (linuxAsked || !platform(/Linux/)) return;
+  linuxAsked = true;
+  void invoke<boolean>("game_overlay_supported")
+    .catch(() => false)
+    .then(supported => {
+      linuxSupport = supported;
+      supportListeners.forEach(listener => listener());
+    });
+}
+
 export const gameOverlay = {
-  /** Only the Windows app shows an overlay over games. */
-  supported: () => isTauri() && typeof navigator !== "undefined" && /Windows/.test(navigator.userAgent),
+  /** The Windows app shows an overlay over games; the Linux one, in KDE Plasma on Wayland. */
+  supported: () => platform(/Windows/) || linuxSupport === true,
+  /** Follows `supported` (the Linux answer arrives later). */
+  onSupport: (listener: () => void) => {
+    supportListeners.add(listener);
+    askLinux();
+    return () => { supportListeners.delete(listener); };
+  },
   show: (monitor: ScreenRect) => invoke<void>("game_overlay_show", { monitor }),
   hide: () => invoke<void>("game_overlay_hide"),
   interactive: (on: boolean) => invoke<void>("game_overlay_interactive", { interactive: on }),
