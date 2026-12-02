@@ -213,6 +213,8 @@ interface Peer {
   screenAudioSender?: RTCRtpSender;
   /** The peer stopped receiving our screen: its senders carry nothing. */
   screenPaused?: boolean;
+  /** The peer does not play our screen's audio (another screen is in focus there): it gets none. */
+  screenAudioPaused?: boolean;
   cameraSender?: RTCRtpSender;
   /** What the peer's video streams are, as its signaling named them. */
   streams: Record<string, VideoSource>;
@@ -280,6 +282,22 @@ const savedVoiceVolumes = () => savedVolumes("voiceVolumes", MAX_VOICE_VOLUME);
 /** What actually plays: 0 while muted. */
 export function effectiveVolume(setting: ScreenVolume = DEFAULT_SCREEN_VOLUME) {
   return setting.muted ? 0 : setting.volume;
+}
+
+/**
+ * The peer whose screen audio we hear: the screen in focus in the call view
+ * (the same rule as `mainShare` there), so that with several screens shared
+ * only the one being watched plays. The others, and every screen while ours
+ * is in focus, stay silent; a person's voice is never affected. The audio of
+ * our own share never plays, not even from another device of our account.
+ */
+export function audibleScreen(state: Pick<VoiceState, "participants" | "peerId" | "focusedScreen" | "pausedScreens" | "localScreen">): string | null {
+  const self = state.participants.find(p => p.peerId === state.peerId)?.user.id;
+  const remote = state.participants.filter(p => p.screen && p.peerId !== state.peerId && p.user.id !== self).map(p => p.peerId);
+  const chosen = state.focusedScreen;
+  if (chosen && remote.includes(chosen)) return chosen;
+  if (chosen && chosen === state.peerId && state.localScreen) return null;
+  return remote.find(peerId => !state.pausedScreens[peerId]) ?? null;
 }
 
 /**
@@ -396,6 +414,8 @@ export class Voice {
   private shareBitrate = screenBitrate("1080p", 30);
   /** The computer's audio, sent with `share` in the webview's connections. */
   private shareAudio?: ScreenAudio;
+  /** Peers we asked to stop sending us their screen's audio, since it would not play. */
+  private screenAudioOff = new Set<string>();
   private screenClaim?: ScreenClaim;
   /** Increments on every screen start/stop, so a late picker answer is ignored. */
   private screenAttempt = 0;
@@ -446,7 +466,12 @@ export class Voice {
     return () => { this.changes.delete(listener); };
   };
   private update(next: Partial<VoiceState>) {
+    const heard = audibleScreen(this.state);
     this.state = { ...this.state, ...next };
+    // The focus moved to another screen (or it ended): its audio follows at once.
+    const now = audibleScreen(this.state);
+    if (now !== heard) for (const peerId of [heard, now]) if (peerId) this.applyScreenVolume(peerId);
+    this.syncScreenAudio();
     this.changes.forEach(listener => listener());
   }
 
@@ -823,7 +848,7 @@ export class Voice {
   private sendScreenAudio(peer: Peer) {
     if (!this.share || !this.shareAudio || peer.screenAudioSender) return;
     peer.screenAudioSender = this.sendVideo(peer, { stream: this.share.stream, track: this.shareAudio.track }, SCREEN_AUDIO_BITRATE);
-    if (peer.screenPaused) void peer.screenAudioSender.replaceTrack(null).catch(() => {});
+    if (peer.screenPaused || peer.screenAudioPaused) void peer.screenAudioSender.replaceTrack(null).catch(() => {});
   }
 
   /**
@@ -834,7 +859,22 @@ export class Voice {
     if (!!peer.screenPaused === paused) return;
     peer.screenPaused = paused;
     void peer.screenSender?.replaceTrack(paused ? null : this.share?.track ?? null).catch(() => {});
-    void peer.screenAudioSender?.replaceTrack(paused ? null : this.shareAudio?.track ?? null).catch(() => {});
+    this.syncScreenAudioSender(peer);
+  }
+
+  /**
+   * A peer stopped (or resumed) playing our screen's audio: we stop sending
+   * it, so it is neither encoded nor decoded for nothing; the picture goes on.
+   */
+  private pauseScreenAudioFor(peer: Peer, paused: boolean) {
+    if (!!peer.screenAudioPaused === paused) return;
+    peer.screenAudioPaused = paused;
+    this.syncScreenAudioSender(peer);
+  }
+
+  private syncScreenAudioSender(peer: Peer) {
+    const off = peer.screenPaused || peer.screenAudioPaused;
+    void peer.screenAudioSender?.replaceTrack(off ? null : this.shareAudio?.track ?? null).catch(() => {});
   }
 
   /**
@@ -892,11 +932,57 @@ export class Voice {
     }
   }
 
+  /**
+   * Our volume for a peer's screen audio right now: 0 unless its screen is the
+   * one in focus. The others keep their volume for when they return to it.
+   */
+  private screenVolume(peerId: string) {
+    // Older clients keep sending a screen we stopped receiving: keep it silent.
+    if (this.state.pausedScreens[peerId] || audibleScreen(this.state) !== peerId) return 0;
+    const userId = this.state.participants.find(p => p.peerId === peerId)?.user.id;
+    return effectiveVolume(userId ? this.state.screenVolumes[userId] : undefined);
+  }
+
+  /** Whether a peer's screen audio would be heard; if not, it is not even sent to us. */
+  private screenAudible(peerId: string) {
+    return !this.state.deafened && this.screenVolume(peerId) * this.state.input.outputVolume > 0;
+  }
+
+  /**
+   * Asks each person sharing a screen to stop sending us its audio while it
+   * would not play here (out of focus, silenced, or we are deafened), and to
+   * send it again once it would. Older clients ignore it: their audio still
+   * arrives, and stays silent.
+   */
+  private syncScreenAudio() {
+    if (!this.joined || !this.peerId) return;
+    const sharing = new Set(this.state.participants.filter(p => p.screen && p.peerId !== this.peerId).map(p => p.peerId));
+    for (const peerId of this.screenAudioOff) {
+      // Who left forgets what we asked; who just stopped sharing keeps it until it shares again.
+      if (!this.state.participants.some(p => p.peerId === peerId)) this.screenAudioOff.delete(peerId);
+    }
+    for (const peerId of sharing) {
+      const off = !this.screenAudible(peerId);
+      if (off !== this.screenAudioOff.has(peerId)) this.sendScreenAudioPause(peerId, off);
+    }
+  }
+
+  private sendScreenAudioPause(peerId: string, paused: boolean) {
+    try { this.send({ type: "voice.signal", peerId, data: { screenAudioPaused: paused } }); }
+    catch { return; /* Tried again at the next change. */ }
+    if (paused) this.screenAudioOff.add(peerId);
+    else this.screenAudioOff.delete(peerId);
+  }
+
+  /** A new connection on the other side forgets what we asked it. */
+  private resendScreenRequests(peerId: string) {
+    if (this.state.pausedScreens[peerId]) this.sendScreenPause(peerId, true);
+    if (this.screenAudioOff.has(peerId)) this.sendScreenAudioPause(peerId, true);
+  }
+
   /** Applies our volume for a peer's screen audio to what plays it now. */
   private applyScreenVolume(peerId: string) {
-    const userId = this.state.participants.find(p => p.peerId === peerId)?.user.id;
-    // Older clients keep sending a screen we stopped receiving: keep it silent.
-    const volume = this.state.pausedScreens[peerId] ? 0 : effectiveVolume(userId ? this.state.screenVolumes[userId] : undefined);
+    const volume = this.screenVolume(peerId);
     if (this.nativeId !== undefined) {
       if (this.nativeStates.has(peerId)) void nativeCall.setScreenVolume(peerId, volume).catch(() => {});
       return;
@@ -907,6 +993,16 @@ export class Voice {
     const played = volume * this.state.input.outputVolume;
     element.volume = played;
     element.muted = this.state.deafened || played === 0;
+    // Silent, it stops playing altogether: the browser stops pulling (and decoding) it.
+    if (element.muted) element.pause();
+    else if (element.paused) this.playScreenAudio(peerId, element);
+  }
+
+  private playScreenAudio(peerId: string, element: HTMLAudioElement) {
+    const peer = this.peers.get(peerId);
+    void element.play()?.catch(() => {
+      if (peer && this.peers.get(peerId) === peer && !element.muted) this.update({ playbackBlocked: true });
+    });
   }
 
   /**
@@ -1341,7 +1437,7 @@ export class Voice {
         if (event.state === "connected") {
           clearTimeout(timer);
           this.nativeTimers.delete(id);
-          if (this.state.pausedScreens[id]) this.sendScreenPause(id, true);
+          this.resendScreenRequests(id);
         } else if ((event.state === "failed" || event.state === "disconnected") && !timer) {
           // The engine restarts ICE itself; give it the browser's grace period.
           this.nativeTimers.set(id, setTimeout(() => {
@@ -1455,7 +1551,7 @@ export class Voice {
   resumePlayback = async () => {
     try {
       await this.context?.resume();
-      await Promise.all([...this.peers.values()].flatMap(peer => [peer.audio.play(), ...(peer.screenAudio ? [peer.screenAudio.play()] : [])]));
+      await Promise.all([...this.peers.values()].flatMap(peer => [peer.audio.play(), ...(peer.screenAudio && !peer.screenAudio.muted ? [peer.screenAudio.play()] : [])]));
       this.update({ playbackBlocked: false });
     } catch { this.update({ error: voice.t("playbackFailed") }); }
   };
@@ -1612,8 +1708,8 @@ export class Voice {
       if (pc.connectionState === "connected") {
         clearTimeout(peer.timer);
         peer.timer = undefined;
-        // A new connection on the other side forgets that we stopped receiving its screen.
-        if (this.state.pausedScreens[id]) this.sendScreenPause(id, true);
+        // A new connection on the other side forgets what we asked it.
+        this.resendScreenRequests(id);
       }
       if ((pc.connectionState === "failed" || pc.connectionState === "disconnected") && !peer.timer) {
         pc.restartIce();
@@ -1634,17 +1730,16 @@ export class Voice {
     element.autoplay = true;
     element.srcObject = new MediaStream([track]);
     peer.screenAudio = element;
-    this.applyScreenVolume(id);
     void this.sink(element, this.state.outputId).catch(() => this.sink(element, "").catch(() => {}));
-    void element.play().catch(() => {
-      if (this.peers.get(id) === peer) this.update({ playbackBlocked: true });
-    });
+    // Plays it only while it is heard (the screen in focus).
+    this.applyScreenVolume(id);
   }
 
   private async signal(id: string, peer: Peer, data: SignalPayload) {
     if (this.peers.get(id) !== peer) return;
     const pc = peer.pc;
     if (typeof data.screenPaused === "boolean") { this.pauseScreenFor(peer, data.screenPaused); return; }
+    if (typeof data.screenAudioPaused === "boolean") { this.pauseScreenAudioFor(peer, data.screenAudioPaused); return; }
     // Before the description: its tracks arrive while it is applied.
     if (data.streams) peer.streams = { ...peer.streams, ...data.streams };
     if (data.description) {
@@ -1767,6 +1862,7 @@ export class Voice {
     this.nativeTimers.forEach(timer => clearTimeout(timer));
     this.nativeTimers.clear();
     this.nativeStates.clear();
+    this.screenAudioOff.clear();
     if (Object.keys(this.state.remoteScreens).length) this.update({ remoteScreens: {} });
     if (Object.keys(this.state.pausedScreens).length) this.update({ pausedScreens: {} });
     if (Object.keys(this.state.screenPausedBy).length) this.update({ screenPausedBy: {} });

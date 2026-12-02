@@ -308,6 +308,12 @@ impl Mixer {
         self.gains().insert(peer.to_owned(), gain);
     }
 
+    /// Whether a peer is silenced here (gain 0), so its audio need not even
+    /// be decoded.
+    pub fn silent(&self, peer: &str) -> bool {
+        self.gains().get(peer).is_some_and(|gain| *gain == 0.0)
+    }
+
     /// Adds every playing peer's next samples to `out`.
     pub fn mix(&self, out: &mut [f32]) {
         let gains = self.gains().clone();
@@ -516,6 +522,10 @@ mod tests {
         mixer.mix(&mut out);
         assert!(out.iter().all(|&sample| (sample - 0.2).abs() < 1e-6));
         assert_eq!(mixer.gains()["loud"], 1.0, "never above the cap");
+        // Silenced (and so not worth decoding) only at volume 0; unknown peers play.
+        assert!(mixer.silent("muted"));
+        assert!(!mixer.silent("a"));
+        assert!(!mixer.silent("unknown"));
 
         // A voice can be amplified up to its cap.
         let voices = Mixer::default();

@@ -637,6 +637,12 @@ export interface SignalPayload {
    * (`false`) sending it the screen and its audio, to save its connection.
    */
   screenPaused?: boolean;
+  /**
+   * From a receiver to whoever shares a screen: stop (`true`) or resume
+   * (`false`) sending it the screen's audio only, which it would not play
+   * (another screen is in focus, or it is silenced there).
+   */
+  screenAudioPaused?: boolean;
 }
 
 export type RealtimeEvent =
