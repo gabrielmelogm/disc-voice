@@ -12,7 +12,10 @@
 # gtk-layer-shell are built here.
 id: dev.noxxie.desktop
 runtime: org.gnome.Platform
-runtime-version: '51'
+# Not 51: its GTK 3 finds no EGL config, so WebKit draws without the GPU, and a
+# transparent view (the overlays over games and over a shared screen) then
+# shows only the area that changed last: the overlay blinked, half drawn.
+runtime-version: '50'
 sdk: org.gnome.Sdk
 command: noxxie
 finish-args:
