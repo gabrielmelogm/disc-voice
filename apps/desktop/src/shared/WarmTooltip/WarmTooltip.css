@@ -1,0 +1,26 @@
+/* Adapted from React Bits' WarmTooltip (MIT); the motion is all here. */
+.warm-tooltip__trigger { position: relative; display: inline-flex; }
+
+.warm-tooltip { --wt-ease: cubic-bezier(0.23, 1, 0.32, 1); position: fixed; top: 0; left: 0; z-index: 9999; display: block; pointer-events: none; }
+/* Moving to the next button: a little spring past the spot. */
+.warm-tooltip[data-glide] { transition: transform 320ms cubic-bezier(0.34, 1.32, 0.5, 1), width 320ms cubic-bezier(0.34, 1.32, 0.5, 1), height 320ms var(--wt-ease); }
+
+.warm-tooltip__box { position: absolute; inset: 0; border-radius: var(--radius-md); background: var(--surface-raised); color: var(--ink); box-shadow: var(--shadow-md), 0 0 0 1px var(--line); transform-origin: var(--wt-arrow, 50%) bottom; }
+/* A cold open pops in, rising through a blur; closing goes back the same way. */
+.warm-tooltip[data-mode="cold"][data-phase="open"] .warm-tooltip__box { animation: wt-pop 160ms var(--wt-ease); }
+.warm-tooltip[data-phase="closing"] .warm-tooltip__box { animation: wt-pop 130ms var(--wt-ease) reverse forwards; }
+@keyframes wt-pop { from { opacity: 0; transform: translateY(4px) scale(.94); filter: blur(4px); } }
+
+.warm-tooltip__layer { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: inherit; }
+.warm-tooltip__layer[data-state="in"] { animation: wt-in 140ms var(--wt-ease); }
+.warm-tooltip__layer[data-state="out"] { animation: wt-out 140ms var(--wt-ease) forwards; }
+@keyframes wt-in { from { opacity: 0; transform: translateX(calc(var(--wt-dir, 0) * 10px)); filter: blur(3px); } }
+@keyframes wt-out { to { opacity: 0; transform: translateX(calc(var(--wt-dir, 0) * -10px)); filter: blur(3px); } }
+
+.warm-tooltip__text { display: inline-flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; line-height: 22px; white-space: nowrap; }
+
+.warm-tooltip__arrow { position: absolute; bottom: -4px; left: var(--wt-arrow, 50%); width: 8px; height: 8px; margin-left: -4px; border-radius: 2px; background: var(--surface-raised); box-shadow: 1px 1px 0 var(--line); transform: rotate(45deg); }
+.warm-tooltip[data-glide] .warm-tooltip__arrow { transition: left 320ms cubic-bezier(0.34, 1.32, 0.5, 1); }
+
+@media (prefers-contrast: more) { .warm-tooltip__box { box-shadow: 0 0 0 1px var(--ink-muted); } }
+/* Less motion: base.css cuts every animation and transition to nothing. */

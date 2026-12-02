@@ -1,0 +1,17 @@
+/* Glide of the popover menus (GlideMenu.tsx); the menus open upward from the app bar. */
+.glide-menu { --glide-ease: cubic-bezier(0.23, 1, 0.32, 1); transform-origin: bottom left; animation: glide-menu-pop 180ms var(--glide-ease); }
+.glide-menu.align-end { transform-origin: bottom right; }
+@keyframes glide-menu-pop { from { opacity: 0; transform: scale(.95); } }
+
+/* The pill sets its own curve: it is also used outside a .glide-menu (the search). */
+.glide-menu__pill { --glide-ease: cubic-bezier(0.23, 1, 0.32, 1); position: absolute; top: 0; left: 0; z-index: 0; width: 0; height: 0; border-radius: var(--radius-md); background: var(--fill); opacity: 0; pointer-events: none; transition: transform 220ms var(--glide-ease), width 220ms var(--glide-ease), height 220ms var(--glide-ease), opacity 150ms ease; }
+.glide-menu__pill[data-danger] { background: var(--danger-soft); }
+.glide-menu > :not(.glide-menu__pill) { position: relative; z-index: 1; }
+
+/* The pill is the hover now; the chosen item rests on a lighter one until it moves. */
+.popover-menu.glide-menu button:hover, .popover-menu.glide-menu button.danger:hover { background: none; }
+.glide-menu [aria-checked="true"] { background: color-mix(in srgb, var(--fill) 60%, transparent); }
+.glide-menu[data-live] [aria-checked="true"] { background: none; }
+
+@media (prefers-reduced-motion: reduce) { .glide-menu { animation: none; } }
+:root[data-motion="reduced"] .glide-menu { animation: none; }

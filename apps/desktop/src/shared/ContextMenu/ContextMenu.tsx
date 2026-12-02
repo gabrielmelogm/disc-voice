@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { Volume1, Volume2 } from "lucide-react";
 import { lower } from "@/i18n";
+import { ElasticSlider } from "@/shared/ElasticSlider";
 import "./ContextMenu.css";
 
 export interface MenuItem {
@@ -62,17 +64,22 @@ interface OpenMenu {
 }
 
 /** Menu items and sliders, as the arrow keys go through them. */
-const FOCUSABLE = "[role='menuitem'], .context-menu-slider input";
+const FOCUSABLE = "[role='menuitem'], .context-menu-slider [role='slider']";
 
 function SliderRow({ item }: { item: MenuSlider }) {
   const [value, setValue] = useState(item.value);
+  const row = useRef<HTMLDivElement>(null);
   const text = item.format(value);
-  return <label className="context-menu-slider">
+  return <div ref={row} className="context-menu-slider"
+    onPointerEnter={() => row.current?.querySelector<HTMLElement>("[role='slider']")?.focus()}>
     <span><span>{item.label}</span><output>{text}</output></span>
-    <input type="range" tabIndex={-1} min={item.min} max={item.max} step={item.step ?? 1} value={value} aria-valuetext={text}
-      onPointerEnter={event => event.currentTarget.focus()}
-      onChange={event => { const next = Number(event.currentTarget.value); setValue(next); item.onChange(next); }} />
-  </label>;
+    <ElasticSlider value={value} startingValue={item.min} maxValue={item.max} isStepped stepSize={item.step ?? 1}
+      ariaLabel={item.label} formatValue={item.format} valuePosition="none" tabIndex={-1} containerKeys wheel
+      thickness={6} activeThickness={10} maxStretch={20} restOpacity={1}
+      rangeColor="var(--brand)" iconColor="var(--ink-muted)" trackColor="var(--fill)"
+      leftIcon={<Volume1 size={16} strokeWidth={1.75} />} rightIcon={<Volume2 size={16} strokeWidth={1.75} />}
+      onChange={next => { setValue(next); item.onChange(next); }} />
+  </div>;
 }
 
 /**

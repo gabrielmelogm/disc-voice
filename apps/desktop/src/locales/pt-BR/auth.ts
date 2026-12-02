@@ -5,6 +5,7 @@ export default {
   signingInWithGoogle: "Entrando com Google…",
   connecting: "Conectando ao noxxie…",
   sessionExpired: "Sua sessão expirou. Entre novamente para continuar.",
+  accountDeleted: "Sua conta foi excluída.",
   backToLogin: "Voltar ao login",
 
   // Sign-in screen

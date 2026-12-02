@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type DragEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import {
   ArrowRightLeft, ExternalLink, Eye, EyeOff, Headphones, LoaderCircle, Maximize, MessageSquareText, Mic, MicOff, Minimize, MonitorUp, PhoneOff, ShieldOff,
   Signal, SignalHigh, SignalLow, SignalMedium, SignalZero, Users, Video, Volume2, VolumeOff, VolumeX, type LucideIcon,
@@ -19,11 +19,13 @@ import { canModerateVoice, useServerRoles } from "@/features/servers/ServerRoles
 import { SEPARATOR, type MenuEntry } from "@/shared/ContextMenu";
 import { TextChannel } from "@/features/chat/TextChannel";
 import { Avatar, LiveTag } from "@/shared/ui";
+import { GlideSelect } from "@/shared/GlideSelect";
 import { FloatingPanel, usePanelWidth } from "@/shared/FloatingPanel";
 import { formatTime, useT } from "@/i18n";
 import { common } from "@/locales/common";
 import { voice as messages } from "@/locales/voice";
 import styles from "./VoiceChannel.module.css";
+import { useSpringReorder, type SpringReorderItem } from "./springReorder";
 
 export const voiceStatusKeys = {
   idle: "statusIdle", connecting: "statusConnecting", connected: "statusConnected",
@@ -132,7 +134,7 @@ export interface Share {
   mine: boolean;
   /** The picture; absent while it starts arriving. */
   feed?: ScreenFeed;
-  /** We stopped receiving it. */
+  /** We stopped receiving it; for ours, we do not show it (it starts so). */
   paused: boolean;
 }
 
@@ -143,7 +145,7 @@ export function callShares(state: VoiceState, participants: VoiceParticipant[]):
   }));
   if (!state.localScreen) return remote;
   const self = participants.find(p => p.peerId === state.peerId);
-  return [...remote, { peerId: state.peerId, participant: self, mine: true, feed: state.localScreen, paused: false }];
+  return [...remote, { peerId: state.peerId, participant: self, mine: true, feed: state.localScreen, paused: !state.watchingOwnScreen }];
 }
 
 /**
@@ -157,9 +159,12 @@ export function mainShare(shares: Share[], chosen: string | null): Share | undef
 const shareTitle = (share: Share) => share.mine ? messages.t("yourScreen") : messages.t("screenOf", { name: share.participant?.user.name ?? messages.t("someone") });
 const firstName = (share: Share) => share.participant?.user.name.split(" ")[0] ?? messages.t("someone");
 
-function ShareFrames({ feed, label, paused }: { feed: ScreenFeed; label: string; paused?: boolean }) {
+/** Frames a second drawn in a screen's thumbnail: enough to follow it, at a fraction of the work. */
+const THUMB_FPS = 10;
+
+function ShareFrames({ feed, label, paused, thumb = false }: { feed: ScreenFeed; label: string; paused?: boolean; thumb?: boolean }) {
   return "pull" in feed
-    ? <NativeFramePreview active={!paused} pull={feed.pull} label={label} onError={ignoreFrameError} />
+    ? <NativeFramePreview active={!paused} pull={feed.pull} label={label} maxFps={thumb ? THUMB_FPS : undefined} onError={ignoreFrameError} />
     : <StreamVideo stream={feed} label={label} fullscreen={false} />;
 }
 
@@ -209,6 +214,9 @@ function ScreenStage({ voice, state, participants, paused, strip, end }: {
         {main && !main.mine && <button type="button" className={styles.pill} aria-pressed={main.paused} onClick={() => voice.setScreenPaused(main.peerId, !main.paused)}>
           <ReceiveIcon receiving={!main.paused} size={16} />{main.paused ? t("resumeReceiving") : t("stopReceiving")}
         </button>}
+        {main?.mine && <button type="button" className={styles.pill} aria-pressed={main.paused} onClick={() => voice.watchOwnScreen(main.paused)}>
+          <ReceiveIcon receiving={!main.paused} size={16} />{main.paused ? t("watchOwnScreen") : t("hideOwnScreen")}
+        </button>}
         {main && !main.paused && <button type="button" className={`${styles.pill} ${styles.pillIcon}`} aria-pressed={fullscreen}
           aria-label={fullscreen ? t("exitFullscreen") : t("fullscreen")} title={fullscreen ? t("exitFullscreenEsc") : t("fullscreen")} onClick={toggleFullscreen}>
           {fullscreen ? <Minimize size={16} /> : <Maximize size={16} />}
@@ -219,7 +227,13 @@ function ScreenStage({ voice, state, participants, paused, strip, end }: {
 
     <section ref={stage} className={styles.stage} aria-label={picking && !main ? t("pickingScreen") : title}>
       {!main && picking && <p className={styles.stageNote} role="status">{t("pickInSystem")}</p>}
-      {main && main.paused && <div className={styles.stopped} role="status">
+      {main?.mine && main.paused && <div className={styles.stopped} role="status">
+        <span className={styles.stoppedIcon} aria-hidden><EyeOff size={28} /></span>
+        <p className={styles.stoppedTitle}>{t("ownScreenHiddenTitle")}</p>
+        <p>{t("ownScreenHiddenHint")}</p>
+        <button type="button" className="button primary" onClick={() => voice.watchOwnScreen(true)}>{t("watchOwnScreen")}</button>
+      </div>}
+      {main && !main.mine && main.paused && <div className={styles.stopped} role="status">
         <span className={styles.stoppedIcon} aria-hidden><EyeOff size={28} /></span>
         <p className={styles.stoppedTitle}>{t("stoppedReceivingTitle", { name: firstName(main) })}</p>
         <p>{t("stoppedReceivingHint")}</p>
@@ -272,8 +286,9 @@ function useScreenTools(voice: Voice, state: VoiceState, participants: VoicePart
   const [panel, setPanel] = useState(false);
   const [asked, setAsked] = useState<Record<string, true>>({});
   const self = participants.find(p => p.peerId === state.peerId);
-  const screen = main && !main.paused && main.feed ? main.peerId : null;
-  const canDraw = !!main && !main.paused && mayDraw(main.participant, self?.user.id);
+  // Our own screen keeps its tools (and who asks to draw) while we do not show it here.
+  const screen = main && (main.mine || !main.paused) && main.feed ? main.peerId : null;
+  const canDraw = !!main && (main.mine || !main.paused) && mayDraw(main.participant, self?.user.id);
   const policy = main?.participant?.draw ?? DEFAULT_POLICY;
   const mustAsk = !!main && !main.mine && !main.paused && policy.mode === "chosen" && !canDraw;
   const pointing = active && tool === "point" && !!screen;
@@ -291,6 +306,14 @@ function useScreenTools(voice: Voice, state: VoiceState, participants: VoicePart
   }, [desktop.drawing, onDesktop]);
 
   const stop = useCallback(() => { store.stopPointing(); store.endStroke(); setActive(false); }, [store]);
+  // Pointing or drawing here needs the picture: taking the tool shows our hidden screen, hiding it puts the tool down.
+  const hiddenHere = !!main?.mine && main.paused && !onDesktop;
+  const start = () => { if (hiddenHere) voice.watchOwnScreen(true); setActive(true); };
+  const wasHidden = useRef(hiddenHere);
+  useEffect(() => {
+    if (hiddenHere && !wasHidden.current) stop();
+    wasHidden.current = hiddenHere;
+  }, [hiddenHere, stop]);
   // Another screen in focus, or the pen taken away: put the tool down.
   useEffect(() => { stop(); }, [screen, stop]);
   useEffect(() => { if (active && tool === "draw" && !canDraw) { store.endStroke(); setActive(false); } }, [active, tool, canDraw, store]);
@@ -324,12 +347,12 @@ function useScreenTools(voice: Voice, state: VoiceState, participants: VoicePart
     <PointersBadge pointers={pointers} participants={participants} selfPointing={pointing} />
     <ToolButton tool={tool} active={pointing || drawing} canDraw={canDraw} mustAsk={mustAsk} asked={!!asked[main.peerId]} owner={owner} mine={main.mine}
       requests={main.mine ? annotations.asks.length : 0}
-      onToggle={() => pointing || drawing ? stop() : setActive(true)}
-      onPick={next => { if (next !== tool) { store.stopPointing(); store.endStroke(); } setTool(next); setActive(true); }}
+      onToggle={() => pointing || drawing ? stop() : start()}
+      onPick={next => { if (next !== tool) { store.stopPointing(); store.endStroke(); } setTool(next); start(); }}
       onAsk={() => { store.ask(main.peerId); setAsked(previous => ({ ...previous, [main.peerId]: true })); }}
       onPermissions={() => setPanel(true)} />
   </>;
-  const layer = screen && <AnnotationLayer frame={frame} screen={screen} store={store} annotations={annotations} participants={participants}
+  const layer = screen && !main.paused && <AnnotationLayer frame={frame} screen={screen} store={store} annotations={annotations} participants={participants}
     selfId={self?.user.id} active={pointing || drawingHere} tool={tool} pen={pen} color={color} />;
   const toolbar = drawingHere && screen && <DrawToolbar pen={pen} color={color} mine={main.mine} onPen={setPen} onColor={setColor}
     onUndo={() => store.undo(screen)} onClear={() => main.mine ? store.clearAll(screen) : store.clearMine(screen)} onDone={stop} />;
@@ -343,15 +366,10 @@ function useScreenTools(voice: Voice, state: VoiceState, participants: VoicePart
   return { frame: setFrame, active: pointing || drawingHere, drawing: drawingHere, header, layer, toolbar, panel: panelElement };
 }
 
-/** Dragging, dropping and Alt + arrows, the same for screens and tiles in the strip. */
-function reorderProps(reorder: Reorder, data: string, keyTarget: (event: KeyboardEvent<HTMLLIElement>) => boolean) {
+/** Dragging (with springs) and Alt + arrows, the same for screens and tiles in the strip. */
+function reorderProps(reorder: Reorder, keyTarget: (event: KeyboardEvent<HTMLLIElement>) => boolean) {
   return {
-    draggable: true,
-    onDragStart: (event: DragEvent<HTMLLIElement>) => { event.dataTransfer?.setData("text/plain", data); if (event.dataTransfer) event.dataTransfer.effectAllowed = "move"; reorder.onDragStart(); },
-    onDragEnter: reorder.onDragEnter,
-    onDragOver: (event: DragEvent<HTMLLIElement>) => event.preventDefault(),
-    onDrop: (event: DragEvent<HTMLLIElement>) => { event.preventDefault(); reorder.onDrop(); },
-    onDragEnd: reorder.onDragEnd,
+    ...reorder.item,
     onKeyDown: (event: KeyboardEvent<HTMLLIElement>) => {
       if (!event.altKey || !keyTarget(event)) return;
       const step = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : 0;
@@ -366,19 +384,22 @@ function reorderProps(reorder: Reorder, data: string, keyTarget: (event: Keyboar
 function ShareThumb({ share, voice, paused, reorder }: { share: Share; voice: Voice; paused: boolean; reorder: Reorder }) {
   const t = useT(messages);
   const label = shareTitle(share);
-  const classes = [styles.thumb, reorder.dragging && styles.isDragging, reorder.target && styles.dropTarget];
-  return <li className={classes.filter(Boolean).join(" ")}
-    {...reorderProps(reorder, share.peerId, event => (event.target as HTMLElement).dataset.reorder !== undefined)}>
+  return <li className={styles.thumb}
+    {...reorderProps(reorder, event => (event.target as HTMLElement).dataset.reorder !== undefined)}>
     {share.paused
       ? <span className={styles.thumbStopped} aria-hidden><EyeOff size={26} /></span>
-      : share.feed ? <ShareFrames feed={share.feed} label={label} paused={paused} /> : <span className={styles.thumbStopped} aria-hidden><LoaderCircle size={22} className="spin" /></span>}
+      : share.feed ? <ShareFrames feed={share.feed} label={label} paused={paused} thumb /> : <span className={styles.thumbStopped} aria-hidden><LoaderCircle size={22} className="spin" /></span>}
     <button type="button" className={styles.thumbOpen} title={t("focus")} data-reorder=""
       aria-label={share.mine ? t("focusMine") : t(share.paused ? "focusOtherPaused" : "focusOther", { name: share.participant?.user.name ?? t("someone") })}
       onClick={() => voice.focusScreen?.(share.peerId)} />
-    {!share.mine && <button type="button" className={styles.thumbEye} aria-pressed={share.paused}
-      aria-label={t(share.paused ? "resumeReceivingFrom" : "stopReceivingFrom", { name: firstName(share) })}
-      title={t(share.paused ? "resumeReceivingFrom" : "stopReceivingFrom", { name: firstName(share) })}
-      onClick={() => voice.setScreenPaused(share.peerId, !share.paused)}><ReceiveIcon receiving={!share.paused} size={16} /></button>}
+    {share.mine
+      ? <button type="button" className={styles.thumbEye} aria-pressed={share.paused}
+        aria-label={t(share.paused ? "watchOwnScreen" : "hideOwnScreen")} title={t(share.paused ? "watchOwnScreen" : "hideOwnScreen")}
+        onClick={() => voice.watchOwnScreen(share.paused)}><ReceiveIcon receiving={!share.paused} size={16} /></button>
+      : <button type="button" className={styles.thumbEye} aria-pressed={share.paused}
+        aria-label={t(share.paused ? "resumeReceivingFrom" : "stopReceivingFrom", { name: firstName(share) })}
+        title={t(share.paused ? "resumeReceivingFrom" : "stopReceivingFrom", { name: firstName(share) })}
+        onClick={() => voice.setScreenPaused(share.peerId, !share.paused)}><ReceiveIcon receiving={!share.paused} size={16} /></button>}
     <span className={styles.thumbName}><MonitorUp size={12} aria-hidden /><span>{share.mine ? t("yourScreen") : share.participant?.user.name ?? t("screen")}</span></span>
   </li>;
 }
@@ -431,12 +452,8 @@ export function moveTile(ids: string[], from: number, to: number): string[] {
 }
 
 interface Reorder {
-  dragging: boolean;
-  target: boolean;
-  onDragStart: () => void;
-  onDragEnter: () => void;
-  onDrop: () => void;
-  onDragEnd: () => void;
+  /** Ref and pointer handlers of the card, from useSpringReorder. */
+  item: SpringReorderItem;
   /** Moves the tile by `step` places (keyboard). */
   onMove: (step: number) => void;
 }
@@ -465,10 +482,10 @@ function Tile({ participant, speaking, self, camera, feed, ping, reorder, localM
   const video = camera && feed;
   const menu = useUserMenu();
   // Speaking while we silenced them: the ring blinks red instead of green.
-  const classes = [styles.callTile, speaking && "is-speaking", speaking && localMuted && "is-muted-speaking", video && styles.hasVideo, reorder.dragging && styles.isDragging, reorder.target && styles.dropTarget];
+  const classes = [styles.callTile, speaking && "is-speaking", speaking && localMuted && "is-muted-speaking", video && styles.hasVideo];
   return <li className={classes.filter(Boolean).join(" ")} tabIndex={0} onContextMenu={event => menu.open(event, participant.user, { actions })}
     aria-label={t(self ? "tileSelf" : "tile", { name })}
-    {...reorderProps(reorder, participant.user.id, event => event.target === event.currentTarget)}>
+    {...reorderProps(reorder, event => event.target === event.currentTarget)}>
     {video
       // Our own camera is mirrored, as in any video call; others see it as is.
       ? <CameraVideo feed={feed} label={self ? t("yourCamera") : t("cameraOf", { name })} mirrored={self} />
@@ -626,8 +643,6 @@ export function VoiceChannel({ channel, voice, state, participants, online, real
   useEffect(() => { setLeft(false); wasActive.current = state.channel?.id === channel.id; }, [channel.id]);
   const [order, setOrder] = useState(() => tileOrders.get(channel.id) ?? []);
   useEffect(() => { setOrder(tileOrders.get(channel.id) ?? []); }, [channel.id]);
-  const [dragging, setDragging] = useState<string | null>(null);
-  const [target, setTarget] = useState<string | null>(null);
   const sharing = active && (!!state.localScreen || state.screen === "picking" || participants.some(p => p.screen && p.peerId !== state.peerId));
   // While sharing, the strip holds the screens out of focus too, ordered with the people.
   const shares = sharing ? callShares(state, participants) : [];
@@ -638,20 +653,14 @@ export function VoiceChannel({ channel, voice, state, participants, online, real
     ...participants.map(participant => ({ key: participant.user.id, participant })),
   ], order, item => item.key);
   const keys = items.map(item => item.key);
-  const reorderTo = (key: string, to: number) => {
-    const next = moveTile(keys, keys.indexOf(key), Math.max(0, Math.min(keys.length - 1, to)));
-    tileOrders.set(channel.id, next);
+  // While a card is held the order follows it; it is kept once dropped.
+  const springs = useSpringReorder(keys, (next, done) => {
+    if (done) tileOrders.set(channel.id, next);
     setOrder(next);
-  };
-  const endDrag = () => { setDragging(null); setTarget(null); };
+  });
   const reorderFor = (key: string, index: number): Reorder => ({
-    dragging: dragging === key,
-    target: !!dragging && dragging !== key && target === key,
-    onDragStart: () => setDragging(key),
-    onDragEnter: () => setTarget(key),
-    onDrop: () => { if (dragging && dragging !== key) reorderTo(dragging, index); endDrag(); },
-    onDragEnd: endDrag,
-    onMove: step => reorderTo(key, index + step),
+    item: springs.item(key),
+    onMove: step => springs.reorder(moveTile(keys, index, Math.max(0, Math.min(keys.length - 1, index + step)))),
   });
 
   const selfUser = self;
@@ -732,17 +741,19 @@ export function VoiceDevices({ voice, state }: { voice: Voice; state: VoiceState
     <h2 id="call-devices-title" className="settings-section-title">{t("voiceSection")}</h2>
     <div className="field-grid">
       <div className="field"><label htmlFor="call-input">{t("microphone")}</label>
-        <select id="call-input" value={state.inputId} disabled={state.deviceBusy || state.status === "connecting"} onChange={event => void voice.setInput(event.target.value)}>
-          <option value="">{t("systemDefault")}</option>
-          {state.inputId && !state.devices.some(d => d.deviceId === state.inputId) && <option value={state.inputId}>{t("unavailableDevice")}</option>}
-          {state.devices.filter(d => d.kind === "audioinput" && d.deviceId).map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || t("microphoneN", { n: i + 1 })}</option>)}
-        </select>
+        <GlideSelect id="call-input" value={state.inputId} disabled={state.deviceBusy || state.status === "connecting"} onChange={id => void voice.setInput(id)}
+          options={[
+            { value: "", label: t("systemDefault") },
+            ...(state.inputId && !state.devices.some(d => d.deviceId === state.inputId) ? [{ value: state.inputId, label: t("unavailableDevice") }] : []),
+            ...state.devices.filter(d => d.kind === "audioinput" && d.deviceId).map((d, i) => ({ value: d.deviceId, label: d.label || t("microphoneN", { n: i + 1 }) })),
+          ]} />
       </div>
       <div className="field"><label htmlFor="call-output">{t("audioOutput")}</label>
-        <select id="call-output" value={state.outputId} disabled={!sinkSupported || state.deviceBusy} onChange={event => void voice.setOutput(event.target.value)}>
-          <option value="">{t("systemDefault")}</option>
-          {state.devices.filter(d => d.kind === "audiooutput" && d.deviceId).map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || t("outputN", { n: i + 1 })}</option>)}
-        </select>
+        <GlideSelect id="call-output" value={state.outputId} disabled={!sinkSupported || state.deviceBusy} onChange={id => void voice.setOutput(id)}
+          options={[
+            { value: "", label: t("systemDefault") },
+            ...state.devices.filter(d => d.kind === "audiooutput" && d.deviceId).map((d, i) => ({ value: d.deviceId, label: d.label || t("outputN", { n: i + 1 }) })),
+          ]} />
         {!sinkSupported && <small>{t("defaultOutputOnly")}</small>}
       </div>
     </div>

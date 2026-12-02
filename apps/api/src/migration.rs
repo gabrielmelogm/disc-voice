@@ -29,7 +29,100 @@ impl MigratorTrait for Migrator {
             Box::new(MessageKind),
             Box::new(VoiceModeration),
             Box::new(UserLanguage),
+            Box::new(AccountDeletion),
         ]
+    }
+}
+
+struct AccountDeletion;
+
+impl MigrationName for AccountDeletion {
+    fn name(&self) -> &str {
+        "m20261211_000024_account_deletion"
+    }
+}
+
+#[async_trait::async_trait]
+impl MigrationTrait for AccountDeletion {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        // Deleting an account (`DELETE /me`) keeps what belongs to other
+        // people: messages sent in servers stay, shown as "Usuário removido",
+        // and channels, Discord links and imports the person made stay with
+        // their servers. Servers keep a plain reference to their owner, so an
+        // account that still owns a server with other people can't go by
+        // accident; the route hands those over first or refuses.
+        manager
+            .get_connection()
+            .execute_unprepared(
+                r#"
+            ALTER TABLE messages
+                DROP CONSTRAINT IF EXISTS messages_author_check,
+                DROP CONSTRAINT messages_author_id_fkey,
+                ADD CONSTRAINT messages_author_id_fkey FOREIGN KEY (author_id)
+                    REFERENCES users(id) ON DELETE SET NULL;
+            ALTER TABLE channels
+                ALTER COLUMN created_by DROP NOT NULL,
+                DROP CONSTRAINT channels_created_by_fkey,
+                ADD CONSTRAINT channels_created_by_fkey FOREIGN KEY (created_by)
+                    REFERENCES users(id) ON DELETE SET NULL;
+            ALTER TABLE discord_guilds
+                ALTER COLUMN linked_by DROP NOT NULL,
+                DROP CONSTRAINT discord_guilds_linked_by_fkey,
+                ADD CONSTRAINT discord_guilds_linked_by_fkey FOREIGN KEY (linked_by)
+                    REFERENCES users(id) ON DELETE SET NULL;
+            ALTER TABLE discord_imports
+                ALTER COLUMN created_by DROP NOT NULL,
+                DROP CONSTRAINT discord_imports_created_by_fkey,
+                ADD CONSTRAINT discord_imports_created_by_fkey FOREIGN KEY (created_by)
+                    REFERENCES users(id) ON DELETE SET NULL;
+            "#,
+            )
+            .await?;
+        Ok(())
+    }
+
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        // What removed accounts left behind goes to the server's owner (or
+        // the other person of a conversation), or is deleted.
+        manager
+            .get_connection()
+            .execute_unprepared(
+                r#"
+            UPDATE discord_imports i SET created_by = s.owner_id
+                FROM servers s WHERE i.created_by IS NULL AND s.id = i.server_id;
+            UPDATE discord_guilds g SET linked_by = s.owner_id
+                FROM servers s WHERE g.linked_by IS NULL AND s.id = g.server_id;
+            UPDATE channels c SET created_by = s.owner_id
+                FROM servers s WHERE c.created_by IS NULL AND s.id = c.server_id;
+            UPDATE channels c SET created_by = d.user_a
+                FROM dm_channels d WHERE c.created_by IS NULL AND d.channel_id = c.id;
+            DELETE FROM channels WHERE created_by IS NULL;
+            DELETE FROM messages WHERE author_id IS NULL AND discord_author IS NULL;
+            ALTER TABLE discord_imports
+                DROP CONSTRAINT discord_imports_created_by_fkey,
+                ADD CONSTRAINT discord_imports_created_by_fkey FOREIGN KEY (created_by)
+                    REFERENCES users(id) ON DELETE CASCADE,
+                ALTER COLUMN created_by SET NOT NULL;
+            ALTER TABLE discord_guilds
+                DROP CONSTRAINT discord_guilds_linked_by_fkey,
+                ADD CONSTRAINT discord_guilds_linked_by_fkey FOREIGN KEY (linked_by)
+                    REFERENCES users(id) ON DELETE CASCADE,
+                ALTER COLUMN linked_by SET NOT NULL;
+            ALTER TABLE channels
+                DROP CONSTRAINT channels_created_by_fkey,
+                ADD CONSTRAINT channels_created_by_fkey FOREIGN KEY (created_by)
+                    REFERENCES users(id),
+                ALTER COLUMN created_by SET NOT NULL;
+            ALTER TABLE messages
+                DROP CONSTRAINT messages_author_id_fkey,
+                ADD CONSTRAINT messages_author_id_fkey FOREIGN KEY (author_id)
+                    REFERENCES users(id),
+                ADD CONSTRAINT messages_author_check CHECK (
+                    author_id IS NOT NULL OR discord_author IS NOT NULL);
+            "#,
+            )
+            .await?;
+        Ok(())
     }
 }
 

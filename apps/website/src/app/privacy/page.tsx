@@ -187,7 +187,7 @@ const SECTIONS: LegalSection[] = [
     title: "Por quanto tempo guardamos",
     body: (
       <ul>
-        <li>Dados da conta e do perfil: enquanto a conta existir.</li>
+        <li>Dados da conta e do perfil: enquanto a conta existir; ao excluí-la, são apagados na hora.</li>
         <li>Mensagens e arquivos: até você ou um moderador do servidor apagá-los, ou até o servidor ser excluído.</li>
         <li>Tokens do Discord: até você desvincular a conta do Discord.</li>
         <li>Dados temporários e contagens por IP: apenas enquanto você está conectado ou durante a janela de limite.</li>
@@ -210,12 +210,26 @@ const SECTIONS: LegalSection[] = [
           <li>Apagar suas mensagens e seus arquivos.</li>
           <li>Desvincular o Discord e desligar o compartilhamento de atividade e o Rich Presence.</li>
           <li>Sair de servidores, desfazer amizades e excluir servidores que você criou.</li>
+          <li>
+            <strong>Baixar uma cópia dos seus dados</strong> em Configurações → Visão geral → &quot;Baixar meus
+            dados&quot;: um arquivo JSON com perfil, servidores, amizades, mensagens que você escreveu, reações, arquivos
+            enviados e a conta do Discord vinculada (sem os tokens).
+          </li>
+          <li>
+            <strong>Excluir sua conta</strong> em Configurações → Visão geral → &quot;Excluir conta&quot;.
+          </li>
         </ul>
         <p>
-          Para <strong>excluir sua conta</strong> ou receber uma <strong>cópia dos seus dados</strong>, escreva para{" "}
-          <ContactLink /> a partir do e-mail da sua conta. Respondemos em até 15 dias. Ao excluir a conta, removemos seus
-          dados de perfil, sessões e vínculos; mensagens enviadas em servidores podem continuar visíveis para os outros
-          membros, mas passam a aparecer como &quot;Usuário removido&quot;. Apague antes as mensagens que não quiser manter.
+          Ao excluir a conta, apagamos na hora seus dados de perfil, sessões, a conta do Discord vinculada e os tokens
+          dela, amizades, participações em servidores, conversas diretas e os arquivos que você enviou. Mensagens enviadas
+          em servidores continuam visíveis para os outros membros, mas passam a aparecer como &quot;Usuário
+          removido&quot;; apague antes as que não quiser manter. Servidores em que só você está são excluídos junto. Se
+          você for dono de um servidor com outras pessoas, passe a posse para alguém ou exclua o servidor antes de
+          excluir a conta.
+        </p>
+        <p>
+          Se não conseguir usar o app, ou para os demais pedidos, escreva para <ContactLink /> a partir do e-mail da sua
+          conta. Respondemos em até 15 dias.
         </p>
       </>
     ),

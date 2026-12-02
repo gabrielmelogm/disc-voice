@@ -185,7 +185,8 @@ pub mod channel {
         pub name: String,
         #[sea_orm(column_name = "type")]
         pub kind: String,
-        pub created_by: Uuid,
+        /// Null once whoever made it deleted their account.
+        pub created_by: Option<Uuid>,
         pub created_at: DateTimeUtc,
         /// `local`, or `discord` for a read-only mirror of a Discord channel.
         pub source: String,
@@ -337,7 +338,8 @@ pub mod discord_guild {
         pub guild_id: String,
         pub name: String,
         pub icon_url: Option<String>,
-        pub linked_by: Uuid,
+        /// Null once whoever linked it deleted their account.
+        pub linked_by: Option<Uuid>,
         pub linked_at: DateTimeUtc,
     }
     #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
@@ -363,7 +365,7 @@ pub mod discord_import {
         pub imported: i64,
         pub error: Option<String>,
         pub retry_at: Option<DateTimeUtc>,
-        pub created_by: Uuid,
+        pub created_by: Option<Uuid>,
         pub created_at: DateTimeUtc,
         pub synced_at: Option<DateTimeUtc>,
     }

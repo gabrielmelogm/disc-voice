@@ -568,7 +568,7 @@ pub(crate) async fn create_import(
                 server_id: Set(Some(id)),
                 name: Set(mirror_name(&discord_name, &taken)?),
                 kind: Set("text".into()),
-                created_by: Set(user.id),
+                created_by: Set(Some(user.id)),
                 created_at: Set(Utc::now()),
                 source: Set("discord".into()),
             }
@@ -588,7 +588,7 @@ pub(crate) async fn create_import(
         imported: Set(0),
         error: Set(None),
         retry_at: Set(None),
-        created_by: Set(user.id),
+        created_by: Set(Some(user.id)),
         created_at: Set(Utc::now()),
         synced_at: Set(None),
     }
@@ -1190,7 +1190,7 @@ async fn link_guild(
         guild_id: Set(guild_id.into()),
         name: Set(name.into()),
         icon_url: Set(icon),
-        linked_by: Set(user),
+        linked_by: Set(Some(user)),
         linked_at: Set(Utc::now()),
     })
     .on_conflict(
@@ -1247,7 +1247,7 @@ async fn build_structure(
             server_id: Set(Some(server)),
             name: Set(name),
             kind: Set(kind.into()),
-            created_by: Set(user),
+            created_by: Set(Some(user)),
             created_at: Set(base + chrono::Duration::milliseconds(i as i64)),
             source: Set("local".into()),
         }

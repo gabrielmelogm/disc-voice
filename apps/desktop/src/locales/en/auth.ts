@@ -6,6 +6,7 @@ export default {
   signingInWithGoogle: "Signing in with Google…",
   connecting: "Connecting to noxxie…",
   sessionExpired: "Your session expired. Sign in again to continue.",
+  accountDeleted: "Your account was deleted.",
   backToLogin: "Back to sign-in",
 
   continueInBrowser: "Continue in your browser…",

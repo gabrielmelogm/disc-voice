@@ -1,0 +1,26 @@
+/* The layout cards: title and description stacked, the radio at the top. */
+.layoutCards :global(.radio-cards) { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); align-items: stretch; }
+.layoutCards :global(.radio-cards) label { align-items: flex-start; height: 100%; padding: 12px 14px; }
+.layoutCards :global(.radio-cards) input { flex: none; margin-top: 2px; }
+.layoutOption { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.layoutOption strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.layoutOption small { color: var(--ink-subtle); font-size: 13px; font-weight: 500; line-height: 1.35; }
+
+.previewFigure { margin: 16px 0 0; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.muted { margin: 0; color: var(--ink-subtle); }
+
+.shortcuts { display: flex; flex-direction: column; gap: 6px; margin: 0 0 8px; }
+.shortcuts div { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.shortcuts dt { font-weight: 600; }
+.shortcuts dd { margin: 0; }
+
+.games { display: flex; flex-direction: column; gap: 4px; margin: 8px 0 0; padding: 0; list-style: none; }
+.games li { display: flex; align-items: center; gap: 8px; }
+.game { flex: 1; min-width: 0; }
+
+/* "Nenhum jogo detectado / Não está vendo seu jogo? Adicione-o!", like other voice apps. */
+.emptyCard { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; padding: 16px; border-radius: var(--radius-md); background: var(--fill); }
+.addPrompt { margin: 8px 0 0; color: var(--ink-subtle); font-size: 14px; }
+.emptyCard .addPrompt { margin: 0; }
+.addGame { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; padding: 16px; border-radius: var(--radius-md); background: var(--fill); }

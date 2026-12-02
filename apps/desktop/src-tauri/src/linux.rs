@@ -10,8 +10,8 @@ use std::path::Path;
 
 use tauri::{Manager, Runtime};
 use webkit2gtk::{
-    glib::object::Cast, PermissionRequestExt, SettingsExt, UserMediaPermissionRequest,
-    UserMediaPermissionRequestExt, WebViewExt,
+    glib::object::Cast, CacheModel, PermissionRequestExt, SettingsExt, UserMediaPermissionRequest,
+    UserMediaPermissionRequestExt, WebContextExt, WebViewExt,
 };
 
 pub fn enable_media<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<()> {
@@ -52,6 +52,28 @@ pub fn enable_media<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<()> {
                     // created, and the first page load may already be under way.
                     webview.reload();
                 }
+            }
+        })?;
+    }
+    Ok(())
+}
+
+/// Keeps less freed memory in the web process. The default `WebBrowser`
+/// model holds 32 to 64 MB of decoded resources no page uses anymore (and
+/// drops them only after a minute); `DocumentBrowser` holds 12 to 24 MB and
+/// keeps the disk cache, which `DocumentViewer` turns off (avatars and
+/// attachments would be downloaded again on every visit). The windows share
+/// one context, so this covers the ones opened later too.
+///
+/// The memory pressure settings (`MemoryPressureSettings`) would also make
+/// the web process release memory above a limit, but WebKitGTK takes them
+/// only when the context is built, and wry builds it without a way to pass
+/// them.
+pub fn limit_memory<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<()> {
+    if let Some(window) = app.webview_windows().values().next() {
+        window.with_webview(|webview| {
+            if let Some(context) = webview.inner().context() {
+                context.set_cache_model(CacheModel::DocumentBrowser);
             }
         })?;
     }

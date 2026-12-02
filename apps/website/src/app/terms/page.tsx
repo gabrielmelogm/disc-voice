@@ -180,8 +180,8 @@ const SECTIONS: LegalSection[] = [
     title: "Encerramento",
     body: (
       <p>
-        Você pode parar de usar o noxxie a qualquer momento e pedir a exclusão da sua conta pelo e-mail <ContactLink />,
-        como explica a <Link href="/privacy#direitos">Política de Privacidade</Link>. Também podemos encerrar contas
+        Você pode parar de usar o noxxie a qualquer momento e excluir sua conta em Configurações → Visão geral (ou pedir
+        pelo e-mail <ContactLink />), como explica a <Link href="/privacy#direitos">Política de Privacidade</Link>. Também podemos encerrar contas
         que violem estes termos ou encerrar o serviço, avisando com antecedência sempre que possível.
       </p>
     ),

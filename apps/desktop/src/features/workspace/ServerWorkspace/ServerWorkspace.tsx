@@ -21,6 +21,7 @@ import { useNotifications } from "@/hooks/useNotifications";
 import { useRealtime } from "@/hooks/useRealtime";
 import { useUnread } from "@/hooks/useUnread";
 import { useVoice } from "@/hooks/useVoice";
+import { useGameOverlay } from "@/hooks/useGameOverlay";
 import { useVoiceRings, type IncomingRing } from "@/hooks/useVoiceRings";
 import { AppBar, ScreenAskDialog } from "@/features/workspace/AppBar";
 import { useShortcut } from "@/lib/shortcuts";
@@ -66,8 +67,10 @@ function rememberChannel(serverId: string, channelId: string) {
   catch { /* storage unavailable */ }
 }
 
-export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: {
+export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted, onUserChange }: {
   user: User; joinedServer: Server | null; onLogout: () => Promise<void>; onUserChange: (user: User) => void;
+  /** The account is gone: back to the sign-in screen. */
+  onAccountDeleted: () => void;
 }) {
   const t = useT(workspace);
   const tc = useT(common);
@@ -103,6 +106,8 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
   // Pointers and drawings on the monitor we share, wherever we are in the app, unless turned off when sharing.
   useDesktopOverlay(voice.annotations, voiceState.peerId, voiceState.screenInfo,
     voiceState.screen === "live" && !!voiceState.channel && voiceState.screenOverlay, voiceState.participants);
+  // Who is in the room and who speaks, over the game being played (Windows).
+  useGameOverlay(voiceState);
   const [participants, setParticipants] = useState<Record<string, VoiceParticipant[]>>({});
   // Latest profile of each user seen in a profile update, for the profile cards.
   const [profiles, setProfiles] = useState<Record<string, User>>({});
@@ -453,6 +458,16 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
     finally { setLeaving(false); }
   }
 
+  /** Throws the API's reason (e.g. a server still to hand over) for the dialog to show. */
+  async function deleteAccount() {
+    // Stopped first, so the API ending this session isn't taken for an expired one.
+    realtime.client.stop();
+    try { await api.deleteAccount(); }
+    catch (cause) { realtime.client.start(); throw cause; }
+    voice.leave();
+    onAccountDeleted();
+  }
+
   async function deleteChannel(target: Channel) {
     setDeletingChannel({ channel: target, busy: true, error: "" });
     try {
@@ -616,7 +631,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onUserChange }: 
     {membersOpen && server && <MembersDialog server={server} self={user} selfStatus={myStatus.status} members={members.members}
       rooms={rooms} onClose={() => setMembersOpen(false)} />}
 
-    {settingsOpen && <Settings user={user} page={settingsPage} onPage={setSettingsPage} onClose={() => setSettingsOpen(false)} onLogout={() => void logout()}
+    {settingsOpen && <Settings user={user} page={settingsPage} onPage={setSettingsPage} onClose={() => setSettingsOpen(false)} onLogout={() => void logout()} onDeleteAccount={deleteAccount}
       leaving={leaving} error={logoutError} inCall={inCall} callDevices={callDevices} onUserChange={onUserChange} realtime={realtime.client}
       voice={voice} voiceState={voiceState} />}
     {search}

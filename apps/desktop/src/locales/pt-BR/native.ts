@@ -5,6 +5,7 @@
 export default {
   discordInVoice: "Em um canal de voz",
   errorThemeTemplateInvalid: "O modelo de tema é inválido.",
+  errorDataExportInvalid: "Não foi possível preparar seus dados.",
   errorDownloadsFolderMissing: "Não foi possível encontrar a pasta Downloads.",
   errorWriteFailed: "Não foi possível salvar o arquivo.",
   errorFileInvalid: "Arquivo inválido.",

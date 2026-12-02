@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "@/App";
 import { sessionToken } from "@/lib/api";
 import { CHANGELOG } from "@/lib/changelog";
+import { setAnimations } from "@/lib/motion";
 import { removeTheme, setAppearance, THEME_EXAMPLE, THEME_TOKENS, themeById } from "@/lib/theme";
 
 const tauri = vi.hoisted(() => ({ isTauri: vi.fn(() => false), invoke: vi.fn(async (..._args: unknown[]): Promise<unknown> => undefined) }));
@@ -42,6 +43,7 @@ beforeEach(() => {
     if (themeById(`theme:${stored.id}`)) removeTheme(stored.id);
   }
   setAppearance("system");
+  setAnimations(true);
   localStorage.clear();
   document.documentElement.removeAttribute("style");
   sessionToken.set("session-token");
@@ -78,6 +80,22 @@ describe("settings dialog", () => {
     expect(within(settings()).getByRole("heading", { name: "Voz e vídeo" })).toBeVisible();
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Configurações" })).not.toBeInTheDocument());
+  });
+});
+
+describe("animations", () => {
+  it("turns the app's animations off and on, and remembers the choice", async () => {
+    mockApi(() => undefined);
+    const user = await openSettings("Visão geral");
+    const toggle = within(settings()).getByRole("switch", { name: /^Animações/ });
+    expect(toggle).toBeChecked();
+    await user.click(toggle);
+    expect(toggle).not.toBeChecked();
+    expect(document.documentElement.dataset.motion).toBe("reduced");
+    expect(localStorage.getItem("noxxie.animations")).toBe("off");
+    await user.click(toggle);
+    expect(document.documentElement.dataset.motion).toBeUndefined();
+    expect(localStorage.getItem("noxxie.animations")).toBeNull();
   });
 });
 
@@ -275,6 +293,55 @@ describe("custom themes", () => {
       tauri.isTauri.mockReturnValue(false);
       tauri.invoke.mockReset();
     }
+  });
+});
+
+describe("your data and deleting the account", () => {
+  it("saves a copy of the account's data in the desktop app", async () => {
+    mockApi(path => path.endsWith("/me/export") ? { body: { profile: { id: account.id, email: account.email }, messages: [] } } : undefined);
+    const user = await openSettings("Visão geral");
+    tauri.isTauri.mockReturnValue(true);
+    tauri.invoke.mockImplementation(async command => command === "save_data_export" ? "C:\\Downloads\\noxxie-meus-dados.json" : undefined);
+    try {
+      await user.click(within(settings()).getByRole("button", { name: "Baixar meus dados" }));
+      expect(await within(settings()).findByText("C:\\Downloads\\noxxie-meus-dados.json")).toBeVisible();
+      const call = tauri.invoke.mock.calls.find(([command]) => command === "save_data_export")!;
+      expect(JSON.parse((call[1] as { contents: string }).contents).profile.email).toBe(account.email);
+    } finally {
+      tauri.isTauri.mockReturnValue(false);
+      tauri.invoke.mockReset();
+    }
+  });
+
+  it("asks before deleting, shows why it can't yet, then signs out", async () => {
+    let deletes = 0;
+    const refusal = "Você é dono de servidores com outras pessoas: \"Clube\".";
+    mockApi((path, init) => {
+      if (!(path.endsWith("/me") && init?.method === "DELETE")) return undefined;
+      deletes += 1;
+      return deletes === 1 ? { status: 409, body: { error: refusal } } : { status: 204 };
+    });
+    const user = await openSettings("Visão geral");
+    await user.click(within(settings()).getByRole("button", { name: "Excluir conta" }));
+    const dialog = screen.getByRole("dialog", { name: "Excluir sua conta?" });
+    expect(within(dialog).getByText(/Servidores em que só você está são excluídos junto/)).toBeVisible();
+    // Escape closes only the confirmation, not the settings.
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Excluir sua conta?" })).not.toBeInTheDocument();
+    expect(settings()).toBeVisible();
+
+    await user.click(within(settings()).getByRole("button", { name: "Excluir conta" }));
+    const confirm = () => within(screen.getByRole("dialog", { name: "Excluir sua conta?" })).getByRole("button", { name: "Excluir conta" });
+    expect(confirm()).toBeDisabled();
+    await user.click(screen.getByRole("checkbox", { name: "Entendi que não dá para desfazer." }));
+    await user.click(confirm());
+    expect(await screen.findByText(refusal)).toBeVisible();
+    expect(deletes).toBe(1);
+
+    await user.click(confirm());
+    expect(await screen.findByText("Sua conta foi excluída.")).toBeVisible();
+    expect(deletes).toBe(2);
+    expect(sessionToken.get()).toBeFalsy();
   });
 });
 

@@ -4,6 +4,15 @@ export default {
   groupCallHint: "Só funcionam durante uma chamada",
   groupGeneral: "Geral",
   groupGeneralHint: "Funcionam até enquanto você digita",
+  groupOverlay: "Overlay nos jogos",
+  groupOverlayHint: "Funcionam dentro do jogo, durante uma chamada",
+
+  overlayInteractive: "Mover ou ocultar o overlay",
+  overlayToggle: "Ativar ou desativar o overlay",
+  overlayConflictCommand: "{keys} já é usado em {command}. Escolha outro atalho.",
+  overlayConflictOther: "{keys} já é usado em {command}. Escolha outro atalho.",
+  overlayConflictPtt: "{keys} já é o atalho de pressionar para falar. Escolha outro.",
+  overlayFailed: "O Windows não deixou usar esse atalho; outro app pode estar usando. Escolha outro.",
 
   mute: "Silenciar / ativar microfone",
   camera: "Ligar / desligar câmera",

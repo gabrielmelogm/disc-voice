@@ -25,7 +25,7 @@ function state(overrides: Partial<VoiceState> = {}): VoiceState {
   return {
     status: "connected", channel, since: null, participants: [self, friend], muted: false, deafened: false, error: "", speaking: [],
     devices: [], inputId: "", outputId: "", playbackBlocked: false, deviceBusy: false, peerId: "self",
-    screenSupported: true, native: false, screen: "idle", screenInfo: null, localScreen: null, remoteScreens: {}, focusedScreen: null, pausedScreens: {}, screenPausedBy: {},
+    screenSupported: true, native: false, screen: "idle", screenInfo: null, localScreen: null, watchingOwnScreen: false, remoteScreens: {}, focusedScreen: null, pausedScreens: {}, screenPausedBy: {},
     shareAudio: true, screenAudio: false, screenVolumes: {}, voiceVolumes: {}, serverMuted: false, notice: "", input: { ...DEFAULT_INPUT }, talking: false, pttTrigger: null, pttError: "", screenQuality: "1080p", screenFrameRate: 30, screenShare: null, drawPolicy: { mode: "everyone", allowed: [] }, screenOverlay: true,
     cameraSupported: true, camera: "idle", cameraId: "", cameraQuality: "360p", cameras: [], localCamera: null, remoteCameras: {},
     cameraError: "", cameraPresence: "unknown", cameraLabel: "",
@@ -52,7 +52,7 @@ function chat() {
 
 function voice() {
   return {
-    startScreen: vi.fn().mockResolvedValue(undefined), stopScreen: vi.fn(), focusScreen: vi.fn(), setScreenPaused: vi.fn(), join: vi.fn(), leave: vi.fn(), hangUp: vi.fn(), toggleMute: vi.fn(), toggleDeafen: vi.fn(),
+    startScreen: vi.fn().mockResolvedValue(undefined), stopScreen: vi.fn(), focusScreen: vi.fn(), setScreenPaused: vi.fn(), watchOwnScreen: vi.fn(), join: vi.fn(), leave: vi.fn(), hangUp: vi.fn(), toggleMute: vi.fn(), toggleDeafen: vi.fn(),
     startCamera: vi.fn().mockResolvedValue(undefined), stopCamera: vi.fn(), setCamera: vi.fn(), setCameraQuality: vi.fn(), refreshCameras: vi.fn().mockResolvedValue(undefined),
     setInput: vi.fn().mockResolvedValue(undefined), setOutput: vi.fn().mockResolvedValue(undefined), refreshDevices: vi.fn().mockResolvedValue(undefined),
     annotations: new ScreenAnnotations({ send: vi.fn() }, () => ({ channelId: null, peerId: "", participants: [] }), () => undefined),
@@ -117,7 +117,7 @@ describe("VoiceChannel audio controls in the app bar", () => {
       <DeafenButton voice={controls} state={state()} />
       <ScreenButton voice={controls} state={state()} />
     </>);
-    expect(screen.getAllByRole("tooltip").map(hint => hint.textContent)).toEqual([
+    expect(screen.getAllByRole("tooltip", { hidden: true }).map(hint => hint.textContent)).toEqual([
       "Silenciar microfoneCtrlD", "Desativar áudio recebidoCtrlM", "Compartilhar telaCtrlShiftS",
     ]);
     expect(screen.getByRole("button", { name: "Silenciar microfone" })).toHaveAttribute("aria-keyshortcuts", "Control+D");
@@ -177,7 +177,9 @@ describe("VoiceChannel screen sharing", () => {
     expect(screen.getByRole("heading", { name: "Tela de Bia" })).toBeVisible();
     const strip = screen.getByRole("list", { name: "Outras telas e participantes" });
     expect(within(strip).getByLabelText("Tela de Caio Lima")).toBeInTheDocument();
-    expect(within(strip).getByLabelText("Sua tela")).toBeInTheDocument();
+    // Ours is not drawn until we ask to see it.
+    expect(within(strip).queryByLabelText("Sua tela")).toBeNull();
+    expect(within(strip).getByRole("button", { name: "Ver minha tela" })).toBeInTheDocument();
     expect(screen.getAllByLabelText("Tela de Bia", { selector: "video" })).toHaveLength(1);
 
     await userEvent.click(within(strip).getByRole("button", { name: /^Colocar em destaque a tela de Caio Lima\./ }));
@@ -218,11 +220,10 @@ describe("VoiceChannel screen sharing", () => {
     expect(order()).toEqual(["tela Caio Lima", "Amigo", "Bia", "Caio"]);
 
     const [thumb, , , last] = within(strip).getAllByRole("listitem");
-    fireEvent.dragStart(thumb);
-    fireEvent.dragEnter(last);
-    expect(last).toHaveClass("drop-target");
-    fireEvent.drop(last);
+    const layout = rowLayout();
+    dragOnto(thumb, last);
     expect(order()).toEqual(["Amigo", "Bia", "Caio", "tela Caio Lima"]);
+    layout.restore();
 
     fireEvent.keyDown(within(strip).getByRole("button", { name: /^Colocar em destaque a tela de Caio Lima\./ }), { key: "ArrowLeft", altKey: true });
     expect(order()).toEqual(["Amigo", "Bia", "tela Caio Lima", "Caio"]);
@@ -248,6 +249,35 @@ describe("VoiceChannel screen sharing", () => {
     expect(screen.getByText("Você está compartilhando sua tela")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Parar" }));
     expect(controls.stopScreen).toHaveBeenCalledOnce();
+  });
+
+  it("starts without drawing our own screen, and shows or hides it on request", async () => {
+    const controls = voice();
+    const props = { ...chat(), channel, voice: controls as unknown as Voice, participants: [self, friend], online: true };
+    const view = render(<VoiceChannel {...props} state={state({ screen: "live", localScreen: {} as MediaStream })} />);
+    // Nothing drawn: a note says the others still see it.
+    expect(screen.queryByLabelText("Sua tela", { selector: "video" })).toBeNull();
+    expect(screen.getByText("Sua tela não aparece aqui")).toBeVisible();
+    const [header, note] = screen.getAllByRole("button", { name: "Ver minha tela" });
+    await userEvent.click(header);
+    expect(controls.watchOwnScreen).toHaveBeenLastCalledWith(true);
+    await userEvent.click(note);
+    expect(controls.watchOwnScreen).toHaveBeenCalledTimes(2);
+
+    view.rerender(<VoiceChannel {...props} state={state({ screen: "live", localScreen: {} as MediaStream, watchingOwnScreen: true })} />);
+    expect(screen.getByLabelText("Sua tela", { selector: "video" })).toBeInTheDocument();
+    expect(screen.queryByText("Sua tela não aparece aqui")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Esconder minha tela" }));
+    expect(controls.watchOwnScreen).toHaveBeenLastCalledWith(false);
+  });
+
+  it("shows our hidden screen when we take the pointer to it", async () => {
+    const controls = voice();
+    render(<VoiceChannel {...chat()} channel={channel} voice={controls as unknown as Voice} participants={[self, friend]} online
+      state={state({ screen: "live", localScreen: {} as MediaStream })} />);
+    // Who asks to draw stays in sight while the picture is hidden.
+    await userEvent.click(screen.getByRole("button", { name: "Apontar" }));
+    expect(controls.watchOwnScreen).toHaveBeenCalledWith(true);
   });
 
   it("puts the screen in focus in full screen from its button", async () => {
@@ -503,7 +533,7 @@ describe("VoiceChannel webcam", () => {
     const view = render(<CameraButton {...props} state={state()} />);
     expect(screen.getByRole("button", { name: "Ligar câmera" })).toHaveClass("off");
     // No notice: just the hint with the action and its shortcut.
-    expect(screen.getByRole("tooltip")).toHaveTextContent("Ligar câmeraCtrlE");
+    expect(screen.getByRole("tooltip", { hidden: true })).toHaveTextContent("Ligar câmeraCtrlE");
 
     view.rerender(<CameraButton {...props} state={state({ cameraId: "cam-9", cameraLabel: "Logitech C920", cameraPresence: "missing" })} />);
     const button = screen.getByRole("button", { name: "Câmera indisponível" });
@@ -589,6 +619,29 @@ describe("VoiceChannel ping", () => {
   });
 });
 
+/**
+ * jsdom lays nothing out: puts the items of each list in a row, 188 px wide
+ * every 200 px, so the pointer can be dragged from one to another.
+ */
+function rowLayout() {
+  const index = (el: HTMLElement) => el.parentElement ? Array.from(el.parentElement.children).indexOf(el) : 0;
+  const spies = [
+    vi.spyOn(HTMLElement.prototype, "offsetParent", "get").mockImplementation(function (this: HTMLElement) { return this.parentElement; }),
+    vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function (this: HTMLElement) { return index(this) * 200; }),
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(188),
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(106),
+  ];
+  return { restore: () => spies.forEach(spy => spy.mockRestore()) };
+}
+
+/** Drags `item` by the pointer until its center is over `over`, and drops it. */
+function dragOnto(item: HTMLElement, over: HTMLElement) {
+  const x = (el: HTMLElement) => el.offsetLeft + 10;
+  fireEvent.pointerDown(item, { button: 0, pointerId: 1, clientX: x(item), clientY: 10 });
+  fireEvent.pointerMove(window, { pointerId: 1, clientX: x(over), clientY: 10 });
+  fireEvent.pointerUp(window, { pointerId: 1, clientX: x(over), clientY: 10 });
+}
+
 describe("VoiceChannel tile order", () => {
   const bob = { ...friend, peerId: "bob", screen: false, user: { ...user, id: "user-3", name: "Bob" } };
   const names = () => screen.getAllByRole("listitem").map(tile => tile.getAttribute("aria-label")!.split(/[ .]/)[0]);
@@ -598,16 +651,41 @@ describe("VoiceChannel tile order", () => {
     const view = render(<VoiceChannel {...chat()} channel={room} voice={voice() as unknown as Voice} state={state({ channel: room })} participants={[self, friend, bob]} online />);
     expect(names()).toEqual(["Amigo", "Bia", "Bob"]);
     const [first, , last] = screen.getAllByRole("listitem");
-    fireEvent.dragStart(last);
-    fireEvent.dragEnter(first);
-    expect(first).toHaveClass("drop-target");
-    fireEvent.drop(first);
+    const layout = rowLayout();
+    // A press that doesn't move is not a drag.
+    fireEvent.pointerDown(last, { button: 0, pointerId: 1, clientX: 410, clientY: 10 });
+    fireEvent.pointerUp(window, { pointerId: 1, clientX: 412, clientY: 10 });
+    expect(names()).toEqual(["Amigo", "Bia", "Bob"]);
+    // The others make room while it is held; Esc puts it back.
+    fireEvent.pointerDown(last, { button: 0, pointerId: 1, clientX: 410, clientY: 10 });
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 10, clientY: 10 });
     expect(names()).toEqual(["Bob", "Amigo", "Bia"]);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(names()).toEqual(["Amigo", "Bia", "Bob"]);
+    dragOnto(last, first);
+    expect(names()).toEqual(["Bob", "Amigo", "Bia"]);
+    layout.restore();
     // Leaving the channel view and coming back keeps it; newcomers go last.
     view.unmount();
     const carol = { ...bob, peerId: "carol", user: { ...user, id: "user-4", name: "Carol" } };
     render(<VoiceChannel {...chat()} channel={room} voice={voice() as unknown as Voice} state={state({ channel: room })} participants={[carol, self, friend, bob]} online />);
     expect(names()).toEqual(["Bob", "Amigo", "Bia", "Carol"]);
+  });
+
+  it("doesn't drag the tile under its menu's volume slider", () => {
+    const room = { ...channel, id: "voice-slider" };
+    render(<VoiceChannel {...chat()} channel={room} voice={{ ...voice(), setVoiceVolume: vi.fn() } as unknown as Voice} state={state({ channel: room })} participants={[self, friend, bob]} online />);
+    const layout = rowLayout();
+    const bobTile = screen.getAllByRole("listitem")[2];
+    fireEvent.contextMenu(bobTile);
+    // The menu lives in a portal, but React events still bubble to the tile.
+    const slider = within(screen.getByRole("menu", { name: "Ações de Bob" })).getByRole("slider");
+    fireEvent.pointerDown(slider, { button: 0, pointerId: 1, clientX: 410, clientY: 10 });
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 10, clientY: 10 });
+    fireEvent.pointerUp(window, { pointerId: 1, clientX: 10, clientY: 10 });
+    expect(bobTile).not.toHaveAttribute("data-dragging");
+    expect(names()).toEqual(["Amigo", "Bia", "Bob"]);
+    layout.restore();
   });
 
   it("moves the focused tile with Alt and the arrow keys", () => {
@@ -755,12 +833,13 @@ describe("VoiceChannel participant menu", () => {
     fireEvent.contextMenu(tile("Bia"));
     const menu = screen.getByRole("menu", { name: "Ações de Bia" });
     const slider = within(menu).getByRole("slider");
-    expect(slider).toHaveAttribute("max", "200");
-    expect(slider).toHaveValue("150");
+    expect(slider).toHaveAttribute("aria-valuemax", "200");
+    expect(slider).toHaveAttribute("aria-valuenow", "150");
     expect(within(menu).getByText("150%")).toBeVisible();
-    fireEvent.change(slider, { target: { value: "80" } });
-    expect(controls.setVoiceVolume).toHaveBeenCalledWith("user-2", 0.8);
-    expect(within(menu).getByText("80%")).toBeVisible();
+    // A step of 5%.
+    fireEvent.keyDown(slider, { key: "ArrowLeft" });
+    expect(controls.setVoiceVolume).toHaveBeenCalledWith("user-2", 1.45);
+    expect(within(menu).getByText("145%")).toBeVisible();
     // Without the permissions, no moderation.
     expect(within(menu).queryByRole("menuitem", { name: "Silenciar no servidor" })).not.toBeInTheDocument();
     expect(within(menu).queryByRole("menuitem", { name: "Desconectar da chamada" })).not.toBeInTheDocument();

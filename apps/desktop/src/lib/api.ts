@@ -137,6 +137,10 @@ export const api = {
   discordLogin: (ticket: string) => request<AuthSession>("/auth/discord", { method: "POST", body: { ticket }, public: true }),
   me: (signal?: AbortSignal) => request<User>("/me", { signal }),
   updateProfile: (changes: ProfileUpdate) => request<User>("/me", { method: "PATCH", body: changes }),
+  /** Everything kept about the account, to save as a JSON file. */
+  exportData: () => request<Record<string, unknown>>("/me/export"),
+  /** Deletes the account for good; refused while it owns a server with other people. */
+  deleteAccount: () => request<void>("/me", { method: "DELETE" }),
   search: (q: string, before?: string, signal?: AbortSignal) =>
     request<SearchResults>(`/search?${new URLSearchParams(before ? { q, before } : { q })}`, { signal }),
   logout: () => request<void>("/auth/logout", { method: "POST" }),
