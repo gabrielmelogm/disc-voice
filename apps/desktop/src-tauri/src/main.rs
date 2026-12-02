@@ -13,6 +13,10 @@ mod discord_rpc;
 #[cfg(any(windows, target_os = "linux"))]
 mod game_overlay;
 #[cfg(target_os = "linux")]
+mod kwin;
+#[cfg(target_os = "linux")]
+mod layer_shell;
+#[cfg(target_os = "linux")]
 mod linux;
 #[cfg(any(windows, target_os = "linux"))]
 mod migrate;

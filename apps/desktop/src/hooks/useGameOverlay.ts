@@ -23,6 +23,11 @@ export function useOverlayShortcutProblems() {
   }, () => shortcutProblems);
 }
 
+/** Whether this app shows the overlay over games; on Linux the answer comes after the first render. */
+export function useGameOverlaySupported() {
+  return useSyncExternalStore(gameOverlay.onSupport, gameOverlay.supported);
+}
+
 /** What a press of an overlay shortcut does: the interactive mode only over a game, the switch always. */
 export function runOverlayAction(action: OverlayAction, open: boolean, toggleInteractive: () => void) {
   if (action === "toggle") setGameOverlayPrefs(prefs => ({ enabled: !prefs.enabled }));
@@ -63,7 +68,7 @@ export function applyOverlayInput(input: GameOverlayInput, stopInteractive: () =
  */
 export function useGameOverlay(state: VoiceState) {
   const [prefs] = useGameOverlayPrefs();
-  const supported = gameOverlay.supported();
+  const supported = useGameOverlaySupported();
   const inRoom = state.channel !== null && state.status !== "idle";
   const active = supported && prefs.enabled && inRoom;
   const [foreground, setForeground] = useState<ForegroundApp | null>(null);

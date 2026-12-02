@@ -5,14 +5,14 @@
 //!
 //! Nothing is injected into the game: the window only sits above it, so it
 //! shows over windowed and borderless fullscreen games, not over exclusive
-//! fullscreen. Only on Windows, like the overlay of other voice apps.
+//! fullscreen. On Windows, and on Linux in KDE Plasma's Wayland session:
+//! there a layer-shell surface keeps the overlay above the game
+//! (layer_shell.rs), KWin says which window is in front (kwin.rs) and the
+//! shortcuts go through the GlobalShortcuts portal (ptt.rs).
 //!
 //! Here also live the watcher of the window in the foreground (which game is
 //! being played, and on which monitor) and the global shortcut that lets the
 //! overlay take the mouse to move or hide the widget.
-
-// The game detection helpers only run on Windows; elsewhere only their tests use them.
-#![cfg_attr(not(windows), allow(dead_code))]
 
 use serde::{Deserialize, Serialize};
 use std::sync::{
@@ -27,7 +27,8 @@ pub const LABEL: &str = "game-overlay";
 /// Longest window title sent to the page.
 const MAX_TITLE: usize = 128;
 
-/// A rectangle of the desktop, in physical pixels.
+/// A rectangle of the desktop: in physical pixels on Windows, logical ones
+/// on Linux (KWin's and GTK's).
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Rect {
     pub x: i32,
@@ -63,8 +64,8 @@ pub struct Foreground {
     pub fullscreen: bool,
 }
 
-/// The desktop and the shell of Windows: never offered as games.
-const SHELL: [&str; 9] = [
+/// The desktop and the shell of Windows and of KDE Plasma: never offered as games.
+const SHELL: &[&str] = &[
     "explorer.exe",
     "applicationframehost.exe",
     "shellexperiencehost.exe",
@@ -74,11 +75,21 @@ const SHELL: [&str; 9] = [
     "lockapp.exe",
     "textinputhost.exe",
     "systemsettings.exe",
+    "plasmashell",
+    "org.kde.plasmashell",
+    "krunner",
+    "org.kde.krunner",
+    "kwin_wayland",
+    "kwin_x11",
+    "ksmserver-logout-greeter",
+    "org.kde.polkit-kde-authentication-agent-1",
+    "xwaylandvideobridge",
+    "org.kde.xwaylandvideobridge",
 ];
 
 /// Programs that cover the screen without being games, besides the shell:
 /// browsers and video players in fullscreen. They can still be added by hand.
-const NOT_GAMES: [&str; 14] = [
+const NOT_GAMES: &[&str] = &[
     "chrome.exe",
     "msedge.exe",
     "firefox.exe",
@@ -93,6 +104,31 @@ const NOT_GAMES: [&str; 14] = [
     "microsoft.media.player.exe",
     "discord.exe",
     "obs64.exe",
+    "firefox",
+    "org.mozilla.firefox",
+    "chromium",
+    "chromium-browser",
+    "org.chromium.chromium",
+    "google-chrome",
+    "com.google.chrome",
+    "brave-browser",
+    "com.brave.browser",
+    "microsoft-edge",
+    "vivaldi-stable",
+    "vlc",
+    "org.videolan.vlc",
+    "mpv",
+    "io.mpv.mpv",
+    "org.kde.haruna",
+    "io.github.celluloid_player.celluloid",
+    "discord",
+    "com.discordapp.discord",
+    "vesktop",
+    "dev.vencord.vesktop",
+    "obs",
+    "com.obsproject.studio",
+    // Big Picture covers the screen; the games it opens are other windows.
+    "steam",
 ];
 
 /// Whether a program in the foreground may be a game.
@@ -146,6 +182,7 @@ pub fn is_fullscreen(window: Rect, monitor: Rect, maximized: bool, captioned: bo
 }
 
 /// The program's file name from its full path.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn exe_name(path: &str) -> String {
     path.rsplit(['\\', '/'])
         .next()
@@ -160,11 +197,25 @@ pub struct GameOverlay {
     /// The game's window, to give it the focus back after the interactive mode.
     game: AtomicIsize,
     shortcuts: Mutex<Vec<Shortcut>>,
+    /// The shortcuts bound through the portal (Wayland).
+    #[cfg(target_os = "linux")]
+    portal: Mutex<Option<crate::ptt::portal::Binding>>,
+    /// Increments on every bind and unbind through the portal: a dialog
+    /// still open for an older bind is closed.
+    #[cfg(target_os = "linux")]
+    portal_generation: std::sync::Arc<AtomicU64>,
 }
 
 impl GameOverlay {
     fn shortcuts(&self) -> std::sync::MutexGuard<'_, Vec<Shortcut>> {
         self.shortcuts
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    #[cfg(target_os = "linux")]
+    fn portal(&self) -> std::sync::MutexGuard<'_, Option<crate::ptt::portal::Binding>> {
+        self.portal
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
@@ -197,13 +248,15 @@ pub fn game_watch_start<R: Runtime>(
     std::thread::Builder::new()
         .name("noxxie-game-watch".into())
         .spawn(move || {
+            // Dropped when this thread ends: the watch stops with it.
+            let follower = native::Watch::start(&app);
             let mut last: Option<Option<Foreground>> = None;
             loop {
                 let watch = &app.state::<GameOverlay>().watch;
                 if watch.load(Ordering::SeqCst) != generation {
                     return;
                 }
-                if let Some(now) = native::foreground(&app) {
+                if let Some(now) = native::foreground(&app, &follower) {
                     if last.as_ref() != Some(&now) {
                         // The window to give the focus back to after the interactive mode.
                         if now.is_some() {
@@ -280,6 +333,10 @@ pub async fn game_overlay_bind<R: Runtime>(
     on_event: Channel<String>,
 ) -> Result<(), String> {
     let parsed = parse_shortcuts(&shortcuts)?;
+    #[cfg(target_os = "linux")]
+    if crate::ptt::wayland() {
+        return bind_portal(app, shortcuts, on_event).await;
+    }
     let state = app.state::<GameOverlay>();
     release(&app, &state);
     for (action, shortcut) in parsed {
@@ -301,10 +358,102 @@ pub async fn game_overlay_bind<R: Runtime>(
     Ok(())
 }
 
+/// Wayland lets no app read the keyboard of the others: the shortcuts
+/// (already checked) are bound through the GlobalShortcuts portal, which may
+/// let the user pick other keys in the system settings.
+#[cfg(target_os = "linux")]
+async fn bind_portal<R: Runtime>(
+    app: AppHandle<R>,
+    shortcuts: OverlayShortcuts,
+    on_event: Channel<String>,
+) -> Result<(), String> {
+    use crate::ptt::portal;
+    let state = app.state::<GameOverlay>();
+    let generation = state.portal_generation.fetch_add(1, Ordering::SeqCst) + 1;
+    let previous = state.portal().take();
+    let requests: Vec<portal::Request> = [
+        ("interactive", shortcuts.interactive),
+        ("toggle", shortcuts.toggle),
+    ]
+    .into_iter()
+    .filter_map(|(action, accelerator)| {
+        Some(portal::Request {
+            id: portal_id(action),
+            description: match action {
+                "toggle" => "Ativar ou desativar o overlay nos jogos",
+                _ => "Mover ou ocultar o overlay nos jogos",
+            },
+            accelerator: accelerator?,
+        })
+    })
+    .collect();
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        // Closing a session waits on D-Bus: here, not on the IPC thread.
+        drop(previous);
+        if requests.is_empty() {
+            return Ok(());
+        }
+        let state = handle.state::<GameOverlay>();
+        let counter = state.portal_generation.clone();
+        let cancelled = move || counter.load(Ordering::SeqCst) != generation;
+        let (binding, _) = portal::bind(
+            requests,
+            handle.config().identifier.clone(),
+            Box::new(cancelled),
+            Box::new(move |id, pressed| {
+                if let (true, Some(action)) = (pressed, portal_action(id)) {
+                    let _ = on_event.send(action.to_string());
+                }
+            }),
+            "overlay-keys",
+        )
+        .map_err(|error| {
+            eprintln!("noxxie: overlay shortcuts: {error}");
+            "shortcut_register_failed".to_string()
+        })?;
+        let mut current = state.portal();
+        // Unbound (or bound again) meanwhile: this one is dropped.
+        if state.portal_generation.load(Ordering::SeqCst) != generation {
+            return Err("shortcut_replaced".to_string());
+        }
+        *current = Some(binding);
+        Ok(())
+    })
+    .await
+    .map_err(|_| "shortcut_register_failed".to_string())?
+}
+
+/// The portal's id of an overlay action, kept stable: the system remembers
+/// the key the user picked by it.
+#[cfg(target_os = "linux")]
+fn portal_id(action: &str) -> &'static str {
+    match action {
+        "toggle" => "game-overlay-toggle",
+        _ => "game-overlay-interactive",
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn portal_action(id: &str) -> Option<&'static str> {
+    match id {
+        "game-overlay-toggle" => Some("toggle"),
+        "game-overlay-interactive" => Some("interactive"),
+        _ => None,
+    }
+}
+
 /// Releases the overlay's shortcuts.
 #[tauri::command]
 pub fn game_overlay_unbind<R: Runtime>(app: AppHandle<R>, state: State<'_, GameOverlay>) {
     release(&app, &state);
+    #[cfg(target_os = "linux")]
+    {
+        state.portal_generation.fetch_add(1, Ordering::SeqCst);
+        let bound = state.portal().take();
+        // Closing a portal session waits on D-Bus: not on the IPC thread.
+        std::thread::spawn(move || drop(bound));
+    }
 }
 
 #[cfg(windows)]
@@ -430,10 +579,28 @@ pub mod native {
             .collect()
     }
 
+    /// The overlay over games works on every supported Windows.
+    #[tauri::command]
+    pub fn game_overlay_supported() -> bool {
+        true
+    }
+
+    /// Nothing to start on Windows: each look at the foreground asks the system.
+    pub struct Watch;
+
+    impl Watch {
+        pub fn start<R: Runtime>(_app: &AppHandle<R>) -> Self {
+            Watch
+        }
+    }
+
     /// What is in the foreground: `None` when unchanged for our purposes (the
     /// overlay itself took the focus, in the interactive mode), `Some(None)`
     /// for nothing worth an overlay.
-    pub fn foreground<R: Runtime>(app: &AppHandle<R>) -> Option<Option<Foreground>> {
+    pub fn foreground<R: Runtime>(
+        app: &AppHandle<R>,
+        _watch: &Watch,
+    ) -> Option<Option<Foreground>> {
         // SAFETY: plain queries on the foreground window, which may be null
         // or gone meanwhile; every call then just fails.
         unsafe {
@@ -626,44 +793,585 @@ pub mod native {
     }
 }
 
-/// Elsewhere there is no game overlay; the page doesn't offer it.
-#[cfg(not(windows))]
+/// What KWin reports about the windows (Linux), and how it becomes the
+/// foreground the page follows. Kept apart from the window code to be tested.
+#[cfg(target_os = "linux")]
+mod kde {
+    use super::{can_add, is_fullscreen, maybe_game, Foreground, Rect, MAX_TITLE};
+    use serde::Deserialize;
+
+    /// Follows the active window and reports it, and every change of its
+    /// title, size, monitor or fullscreen state that matters.
+    ///
+    /// The overlay is a layer-shell surface: KWin lists it as a window with
+    /// no class nor title, and may give it the focus as it appears, taking
+    /// the keyboard from the game. Such a window of this app (`__APP_ID__`'s
+    /// process) is reported as `other`, and right after it appears (not
+    /// later: the interactive mode takes the keyboard on purpose) the focus
+    /// goes back to the window that had it.
+    pub const WATCH_SCRIPT: &str = r#"
+const SERVICE = __SERVICE__, PATH = __PATH__, IFACE = __INTERFACE__, APP_ID = __APP_ID__;
+const GRACE_MS = 3000;
+const seen = {};
+function windows() {
+  return workspace.windowList ? workspace.windowList() : workspace.clientList();
+}
+function key(w) {
+  return String(w.internalId);
+}
+function ourPid() {
+  for (const w of windows()) {
+    if (w.resourceClass === APP_ID || w.desktopFileName === APP_ID) return w.pid;
+  }
+  return -1;
+}
+function anonymous(w) {
+  return !w.resourceClass && !w.desktopFileName;
+}
+function isOverlay(w) {
+  return !!w && anonymous(w) && w.pid > 0 && w.pid === ourPid();
+}
+function setActive(w) {
+  if (workspace.activeWindow !== undefined) workspace.activeWindow = w;
+  else workspace.activeClient = w;
+}
+(workspace.windowAdded || workspace.clientAdded).connect(w => {
+  if (anonymous(w)) seen[key(w)] = Date.now();
+});
+(workspace.windowRemoved || workspace.clientRemoved).connect(w => {
+  delete seen[key(w)];
+});
+function rect(r) {
+  return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) };
+}
+function describe(w) {
+  if (!w || w.desktopWindow) return { kind: "none" };
+  if (!w.normalWindow || isOverlay(w)) return { kind: "other" };
+  return {
+    kind: "window",
+    class: String(w.resourceClass || ""),
+    desktopFile: String(w.desktopFileName || ""),
+    title: String(w.caption || ""),
+    pid: w.pid || 0,
+    fullScreen: !!w.fullScreen,
+    noBorder: !!w.noBorder,
+    frame: rect(w.frameGeometry),
+    monitor: rect(workspace.clientArea(KWin.FullScreenArea, w)),
+  };
+}
+let current = null;
+let last = "";
+const SIGNALS = ["fullScreenChanged", "captionChanged", "frameGeometryChanged", "outputChanged", "screenChanged"];
+function report() {
+  const json = JSON.stringify(describe(current));
+  if (json === last) return;
+  last = json;
+  callDBus(SERVICE, PATH, IFACE, "Report", json);
+}
+function follow(w) {
+  if (isOverlay(w)) {
+    const appeared = seen[key(w)];
+    if (appeared !== undefined && Date.now() - appeared < GRACE_MS && current && !isOverlay(current)) {
+      setActive(current);
+      return;
+    }
+  }
+  if (current) {
+    for (const name of SIGNALS) {
+      try { if (current[name]) current[name].disconnect(report); } catch (e) {}
+    }
+  }
+  current = w || null;
+  if (current) {
+    for (const name of SIGNALS) {
+      if (current[name]) current[name].connect(report);
+    }
+  }
+  report();
+}
+(workspace.windowActivated || workspace.clientActivated).connect(follow);
+follow(workspace.activeWindow !== undefined ? workspace.activeWindow : workspace.activeClient);
+"#;
+
+    /// Reports once the windows open, as the taskbar lists them.
+    pub const LIST_SCRIPT: &str = r#"
+const windows = workspace.windowList ? workspace.windowList() : workspace.clientList();
+const apps = [];
+for (const w of windows) {
+  if (!w.normalWindow || w.skipTaskbar) continue;
+  apps.push({
+    class: String(w.resourceClass || ""),
+    desktopFile: String(w.desktopFileName || ""),
+    title: String(w.caption || ""),
+    pid: w.pid || 0,
+  });
+}
+callDBus(__SERVICE__, __PATH__, __INTERFACE__, "Report", JSON.stringify(apps));
+"#;
+
+    /// The watch script for the app with this identifier (its main window's class).
+    pub fn watch_script(identifier: &str) -> String {
+        let quoted = serde_json::to_string(identifier).unwrap_or_else(|_| "\"\"".into());
+        WATCH_SCRIPT.replace("__APP_ID__", &quoted)
+    }
+
+    /// Longest program name kept.
+    const MAX_PROGRAM: usize = 128;
+
+    #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+    #[serde(tag = "kind", rename_all = "lowercase")]
+    pub enum Report {
+        /// No window, or the desktop.
+        None,
+        /// A panel, a popup, a layer surface (the overlay itself): nothing changes.
+        Other,
+        Window(Window),
+    }
+
+    #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+    #[serde(rename_all = "camelCase")]
+    pub struct Window {
+        pub class: String,
+        pub desktop_file: String,
+        pub title: String,
+        pub pid: u32,
+        pub full_screen: bool,
+        pub no_border: bool,
+        pub frame: Rect,
+        pub monitor: Rect,
+    }
+
+    /// A window of the list of open apps.
+    #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+    #[serde(rename_all = "camelCase")]
+    pub struct App {
+        pub class: String,
+        pub desktop_file: String,
+        pub title: String,
+        pub pid: u32,
+    }
+
+    /// The program of a window, lowercase: its class (`steam_app_1245620`,
+    /// `org.mozilla.firefox`), else its desktop file.
+    pub fn program(class: &str, desktop_file: &str) -> String {
+        let name = if class.trim().is_empty() {
+            desktop_file
+        } else {
+            class
+        };
+        name.trim()
+            .to_lowercase()
+            .chars()
+            .take(MAX_PROGRAM)
+            .collect()
+    }
+
+    /// This app, to never take it for a game.
+    pub struct Own {
+        pub ids: Vec<String>,
+        pub pid: u32,
+    }
+
+    impl Own {
+        pub fn new(identifier: &str) -> Self {
+            Own {
+                ids: vec![identifier.to_lowercase(), "noxxie".into()],
+                pid: std::process::id(),
+            }
+        }
+
+        /// By its program, or its process outside the Flatpak (inside, KWin
+        /// sees another pid than ours).
+        pub fn owns(&self, class: &str, desktop_file: &str, pid: u32) -> bool {
+            pid == self.pid
+                || [class, desktop_file]
+                    .iter()
+                    .any(|name| self.ids.contains(&name.trim().to_lowercase()))
+        }
+    }
+
+    /// What is in the foreground, as `native::foreground` says it.
+    pub fn foreground(report: &Report, own: &Own) -> Option<Option<Foreground>> {
+        let window = match report {
+            Report::None => return Some(None),
+            Report::Other => return None,
+            Report::Window(window) => window,
+        };
+        if own.owns(&window.class, &window.desktop_file, window.pid) || !window.monitor.sane() {
+            return Some(None);
+        }
+        let exe = program(&window.class, &window.desktop_file);
+        // No class nor desktop file: a layer surface (the overlay itself, if
+        // the script missed it), never a game; nothing changes.
+        if exe.is_empty() {
+            return None;
+        }
+        if !can_add(&exe) {
+            return Some(None);
+        }
+        let fullscreen = maybe_game(&exe)
+            && (window.full_screen
+                || is_fullscreen(window.frame, window.monitor, false, !window.no_border));
+        Some(Some(Foreground {
+            exe,
+            title: window.title.trim().chars().take(MAX_TITLE).collect(),
+            monitor: window.monitor,
+            fullscreen,
+        }))
+    }
+
+    /// The open apps from the list KWin reported, without this one.
+    pub fn apps(json: &str, own: &Own) -> Vec<(String, String)> {
+        serde_json::from_str::<Vec<App>>(json)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|app| !own.owns(&app.class, &app.desktop_file, app.pid))
+            .map(|app| (program(&app.class, &app.desktop_file), app.title))
+            .collect()
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        const MONITOR: Rect = Rect {
+            x: 0,
+            y: 0,
+            width: 2560,
+            height: 1440,
+        };
+
+        fn own() -> Own {
+            Own {
+                ids: vec!["dev.noxxie.desktop".into(), "noxxie".into()],
+                pid: 4242,
+            }
+        }
+
+        fn window(class: &str, full_screen: bool, no_border: bool, frame: Rect) -> Report {
+            Report::Window(Window {
+                class: class.into(),
+                desktop_file: String::new(),
+                title: " Elden Ring ".into(),
+                pid: 99,
+                full_screen,
+                no_border,
+                frame,
+                monitor: MONITOR,
+            })
+        }
+
+        #[test]
+        fn reports_parse_from_the_script() {
+            let json = r#"{"kind":"window","class":"steam_app_1245620","desktopFile":"","title":"ELDEN RING","pid":7,"fullScreen":true,"noBorder":true,"frame":{"x":0,"y":0,"width":2560,"height":1440},"monitor":{"x":0,"y":0,"width":2560,"height":1440}}"#;
+            let report: Report = serde_json::from_str(json).unwrap();
+            assert!(
+                matches!(&report, Report::Window(w) if w.full_screen && w.class == "steam_app_1245620")
+            );
+            assert_eq!(
+                serde_json::from_str::<Report>(r#"{"kind":"none"}"#).unwrap(),
+                Report::None
+            );
+            assert_eq!(
+                serde_json::from_str::<Report>(r#"{"kind":"other"}"#).unwrap(),
+                Report::Other
+            );
+        }
+
+        #[test]
+        fn fullscreen_games_count() {
+            let game = foreground(&window("steam_app_1245620", true, true, MONITOR), &own());
+            let game = game.unwrap().unwrap();
+            assert!(game.fullscreen);
+            assert_eq!(game.exe, "steam_app_1245620");
+            assert_eq!(game.title, "Elden Ring");
+            assert_eq!(game.monitor, MONITOR);
+            // Borderless over the whole monitor, without the fullscreen state.
+            let borderless = foreground(&window("factorio", false, true, MONITOR), &own());
+            assert!(borderless.unwrap().unwrap().fullscreen);
+        }
+
+        #[test]
+        fn windows_browsers_and_this_app_do_not() {
+            let small = Rect {
+                x: 10,
+                y: 10,
+                width: 800,
+                height: 600,
+            };
+            let windowed = foreground(&window("factorio", false, false, small), &own());
+            assert!(!windowed.unwrap().unwrap().fullscreen);
+            let video = foreground(&window("org.mozilla.firefox", true, true, MONITOR), &own());
+            assert!(!video.unwrap().unwrap().fullscreen);
+            assert_eq!(
+                foreground(&window("plasmashell", true, true, MONITOR), &own()),
+                Some(None)
+            );
+            assert_eq!(
+                foreground(&window("dev.noxxie.desktop", true, true, MONITOR), &own()),
+                Some(None)
+            );
+            // The overlay or a panel took the focus: nothing changes.
+            assert_eq!(foreground(&Report::Other, &own()), None);
+            assert_eq!(foreground(&Report::None, &own()), Some(None));
+            // A window without class nor desktop file (the overlay's layer
+            // surface, as KWin lists it): nothing changes either, or the
+            // overlay would close as soon as it gets the focus, and open again.
+            assert_eq!(foreground(&window("", false, false, MONITOR), &own()), None);
+        }
+
+        #[test]
+        fn the_watch_script_knows_this_app() {
+            let script = watch_script("dev.noxxie.desktop.test");
+            assert!(script.contains(r#"APP_ID = "dev.noxxie.desktop.test""#));
+            assert!(!script.contains("__APP_ID__"));
+        }
+
+        #[test]
+        fn programs_come_from_the_class_or_the_desktop_file() {
+            assert_eq!(program("Steam_App_1", "x"), "steam_app_1");
+            assert_eq!(program(" ", "org.kde.Dolphin"), "org.kde.dolphin");
+        }
+
+        #[test]
+        fn the_list_leaves_this_app_out() {
+            let json = r#"[{"class":"noxxie","desktopFile":"","title":"noxxie","pid":1},{"class":"steam_app_1","desktopFile":"","title":"Game","pid":2}]"#;
+            assert_eq!(
+                apps(json, &own()),
+                vec![("steam_app_1".to_string(), "Game".to_string())]
+            );
+            assert!(apps("not json", &own()).is_empty());
+        }
+    }
+}
+
+/// On Linux, in KDE Plasma's Wayland session: KWin says what is in front
+/// (kwin.rs) and the overlay is a layer-shell surface over the game's
+/// monitor (layer_shell.rs). The window commands are synchronous: GTK only
+/// runs on its main thread, where Tauri runs those.
+#[cfg(target_os = "linux")]
 pub mod native {
-    use super::{Foreground, Rect, RunningApp};
-    use tauri::{AppHandle, Runtime};
+    use super::{kde, running_apps, Foreground, Rect, RunningApp, LABEL};
+    use crate::kwin;
+    use crate::layer_shell::{self, is_wayland, Keyboard, LayerShell};
+    use crate::overlay::{pick_monitor, Target};
+    use gtk::prelude::*;
+    use std::sync::{Arc, Mutex, OnceLock};
+    use std::time::Duration;
+    use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder};
 
     pub fn foreground_hwnd() -> Option<isize> {
         None
     }
 
+    /// Plasma's Wayland session with layer-shell: elsewhere nothing says which
+    /// window is in front, or the overlay can't stay above it.
     #[tauri::command]
-    pub async fn game_list_apps() -> Vec<RunningApp> {
-        Vec::new()
+    pub fn game_overlay_supported() -> bool {
+        static SUPPORTED: OnceLock<bool> = OnceLock::new();
+        *SUPPORTED.get_or_init(|| {
+            gtk::gdk::Display::default().is_some_and(|display| is_wayland(&display))
+                && LayerShell::get().is_some_and(LayerShell::supported)
+                && kwin::available()
+        })
     }
 
-    pub fn foreground<R: Runtime>(_app: &AppHandle<R>) -> Option<Option<Foreground>> {
-        Some(None)
+    /// The script's name in KWin: apart for each build of the app (test builds
+    /// have their own identifier).
+    fn script_name<R: Runtime>(app: &AppHandle<R>, what: &str) -> String {
+        format!("{}-{what}", app.config().identifier)
     }
 
-    #[tauri::command]
-    pub async fn game_overlay_show<R: Runtime>(
-        _app: AppHandle<R>,
-        _monitor: Rect,
-    ) -> Result<(), String> {
-        Err("game_overlay_unsupported".into())
+    /// The KWin script following the active window, while the watch runs.
+    pub struct Watch {
+        latest: Arc<Mutex<Option<kde::Report>>>,
+        own: kde::Own,
+        _script: Option<kwin::Script>,
     }
 
+    impl Watch {
+        pub fn start<R: Runtime>(app: &AppHandle<R>) -> Self {
+            let latest = Arc::new(Mutex::new(None));
+            let sink = latest.clone();
+            let script = kwin::start(
+                script_name(app, "game-watch"),
+                kde::watch_script(&app.config().identifier),
+                Box::new(
+                    move |json| match serde_json::from_str::<kde::Report>(&json) {
+                        Ok(report) => {
+                            *sink.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) =
+                                Some(report);
+                        }
+                        Err(error) => eprintln!("noxxie: game watch: {error}"),
+                    },
+                ),
+            )
+            .map_err(|error| eprintln!("noxxie: game watch: {error}"))
+            .ok();
+            Watch {
+                latest,
+                own: kde::Own::new(&app.config().identifier),
+                _script: script,
+            }
+        }
+    }
+
+    /// What is in the foreground: `None` when unchanged for our purposes (the
+    /// overlay itself took the focus, in the interactive mode), `Some(None)`
+    /// for nothing worth an overlay.
+    pub fn foreground<R: Runtime>(
+        _app: &AppHandle<R>,
+        watch: &Watch,
+    ) -> Option<Option<Foreground>> {
+        let latest = watch
+            .latest
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone();
+        match latest {
+            Some(report) => kde::foreground(&report, &watch.own),
+            None => Some(None),
+        }
+    }
+
+    /// The apps with a window open, to add one by hand as a game.
     #[tauri::command]
-    pub async fn game_overlay_hide<R: Runtime>(_app: AppHandle<R>) -> Result<(), String> {
+    pub async fn game_list_apps<R: Runtime>(app: AppHandle<R>) -> Vec<RunningApp> {
+        let name = script_name(&app, "app-list");
+        let own = kde::Own::new(&app.config().identifier);
+        tauri::async_runtime::spawn_blocking(move || {
+            match kwin::ask(name, kde::LIST_SCRIPT.into(), Duration::from_secs(3)) {
+                Ok(json) => running_apps(kde::apps(&json, &own)),
+                Err(error) => {
+                    eprintln!("noxxie: open apps: {error}");
+                    Vec::new()
+                }
+            }
+        })
+        .await
+        .unwrap_or_default()
+    }
+
+    /// The desktop's monitor at `rect` (KWin's geometry, in logical pixels).
+    fn gdk_monitor(rect: Rect) -> Option<gtk::gdk::Monitor> {
+        let monitors = layer_shell::monitors();
+        let geometry: Vec<_> = monitors.iter().map(|(_, geometry)| *geometry).collect();
+        let target = Target {
+            x: Some(rect.x),
+            y: Some(rect.y),
+            width: rect.width as u32,
+            height: rect.height as u32,
+        };
+        let index = pick_monitor(&geometry, target)?;
+        monitors.into_iter().nth(index).map(|(monitor, _)| monitor)
+    }
+
+    /// Shows the overlay over `monitor` (the game's), or moves it there.
+    #[tauri::command]
+    pub fn game_overlay_show<R: Runtime>(app: AppHandle<R>, monitor: Rect) -> Result<(), String> {
+        if !monitor.sane() {
+            return Err("monitor_invalid".into());
+        }
+        let shell = LayerShell::get().ok_or("game_overlay_unsupported")?;
+        let gdk_monitor = gdk_monitor(monitor);
+        if let Some(window) = app.get_webview_window(LABEL) {
+            let gtk_window = window.gtk_window().map_err(|error| error.to_string())?;
+            // The surface is mapped again on the other monitor.
+            shell.set_monitor(gtk_window.upcast_ref(), gdk_monitor.as_ref());
+            return Ok(());
+        }
+        let window = WebviewWindowBuilder::new(
+            &app,
+            LABEL,
+            WebviewUrl::App("index.html#game-overlay".into()),
+        )
+        .title("noxxie overlay")
+        .transparent(true)
+        .decorations(false)
+        .shadow(false)
+        .resizable(false)
+        .skip_taskbar(true)
+        .always_on_top(true)
+        .focused(false)
+        .focusable(false)
+        .visible(false)
+        .build()
+        .map_err(|error| error.to_string())?;
+        let gtk_window = match window.gtk_window() {
+            Ok(gtk_window) => gtk_window,
+            Err(error) => {
+                let _ = window.destroy();
+                return Err(error.to_string());
+            }
+        };
+        let layered = is_wayland(&gtk_window.display())
+            && shell.attach(gtk_window.upcast_ref(), gdk_monitor.as_ref());
+        if !layered {
+            let _ = window.destroy();
+            return Err("game_overlay_unsupported".into());
+        }
+        // Clicks go to the game. On the widget, not only its GdkWindow: GTK
+        // restores the window's input region from the widget's on every
+        // resize, like the one the layer surface gets to cover the monitor.
+        gtk_window.input_shape_combine_region(Some(&gtk::cairo::Region::create()));
+        // Never asks for the keyboard while the game is played (the KWin
+        // script also hands the focus back if the desktop gives it anyway).
+        gtk_window.set_accept_focus(false);
+        shell.keyboard(gtk_window.upcast_ref(), Keyboard::None);
+        let shown = (|| -> tauri::Result<()> {
+            window.show()?;
+            window.set_ignore_cursor_events(true)
+        })();
+        if let Err(error) = shown {
+            let _ = window.destroy();
+            return Err(error.to_string());
+        }
         Ok(())
     }
 
+    /// Closes the overlay, if open.
     #[tauri::command]
-    pub async fn game_overlay_interactive<R: Runtime>(
-        _app: AppHandle<R>,
-        _interactive: bool,
+    pub fn game_overlay_hide<R: Runtime>(app: AppHandle<R>) {
+        if let Some(window) = app.get_webview_window(LABEL) {
+            let _ = window.destroy();
+        }
+    }
+
+    /// In the interactive mode the overlay takes the mouse and the keyboard
+    /// (to move or hide the widget); after it, KWin gives the keyboard back
+    /// to the window in front, the game.
+    #[tauri::command]
+    pub fn game_overlay_interactive<R: Runtime>(
+        app: AppHandle<R>,
+        interactive: bool,
     ) -> Result<(), String> {
-        Ok(())
+        let Some(window) = app.get_webview_window(LABEL) else {
+            return Ok(());
+        };
+        let gtk_window = window.gtk_window().map_err(|error| error.to_string())?;
+        // The widget's input region, which GTK keeps across resizes (see game_overlay_show).
+        if interactive {
+            gtk_window.input_shape_combine_region(None);
+        } else {
+            gtk_window.input_shape_combine_region(Some(&gtk::cairo::Region::create()));
+        }
+        if let Some(shell) = LayerShell::get() {
+            let keyboard = if interactive {
+                Keyboard::Exclusive
+            } else {
+                Keyboard::None
+            };
+            shell.keyboard(gtk_window.upcast_ref(), keyboard);
+        }
+        (|| -> tauri::Result<()> {
+            window.set_focusable(interactive)?;
+            window.set_ignore_cursor_events(!interactive)?;
+            if interactive {
+                window.set_focus()?;
+            }
+            Ok(())
+        })()
+        .map_err(|error| error.to_string())
     }
 }
 
