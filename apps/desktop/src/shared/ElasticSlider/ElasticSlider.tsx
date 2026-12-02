@@ -328,7 +328,8 @@ export function ElasticSlider({
 
   const refreshGoal = () => {
     const m = motion.current;
-    m.goal = (m.hovered && settingsRef.current.growOnHover) || m.dragging || m.focused ? 1 : 0;
+    // With less motion it keeps its size: no growing on hover, press or focus.
+    m.goal = prefersReduced() ? 0 : (m.hovered && settingsRef.current.growOnHover) || m.dragging || m.focused ? 1 : 0;
     kick();
   };
 
@@ -457,7 +458,8 @@ export function ElasticSlider({
     const position = along(event);
     const fraction = d.from === null ? position / length : d.from + (position - d.origin) / length;
     const over = fraction < 0 ? -fraction * length : fraction > 1 ? (fraction - 1) * length : 0;
-    if (over > 0 && s.maxStretch > 0) {
+    // With less motion it just stops at the end, without stretching.
+    if (over > 0 && s.maxStretch > 0 && !prefersReduced()) {
       const side = fraction < 0 ? -1 : 1;
       if (!m.held || m.side !== side) pulse(side);
       m.held = true;

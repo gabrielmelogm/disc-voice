@@ -1,9 +1,31 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { StrictMode, useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { setAnimations } from "@/lib/motion";
 import { ElasticSlider } from "./ElasticSlider";
 
+const nextFrame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
 describe("ElasticSlider", () => {
+  afterEach(() => setAnimations(true));
+
+  it("stays still with the app's animations off: no stretch past an end, no growing", async () => {
+    setAnimations(false);
+    const { container } = render(<ElasticSlider defaultValue={50} thickness={6} activeThickness={12} ariaLabel="Volume" />);
+    const root = container.querySelector<HTMLElement>(".elastic-slider")!;
+    const track = container.querySelector<HTMLElement>(".elastic-slider__track")!;
+    const slider = screen.getByRole("slider", { name: "Volume" });
+    fireEvent.pointerEnter(root);
+    // Pulled far past the end (jsdom gives the track no width).
+    fireEvent.pointerDown(slider, { button: 0, pointerId: 1, clientX: 0 });
+    fireEvent.pointerMove(slider, { pointerId: 1, clientX: 300 });
+    await nextFrame();
+    expect(slider).toHaveAttribute("aria-valuenow", "100");
+    expect(track.style.transform).toBe("scale(1.0000, 1.0000)");
+    expect(track.style.height).toBe("6.00px");
+    fireEvent.pointerUp(slider, { pointerId: 1 });
+  });
+
   it("is a slider with its range, value and text", () => {
     render(<ElasticSlider defaultValue={30} maxValue={200} ariaLabel="Volume" formatValue={value => `${value}%`} />);
     const slider = screen.getByRole("slider", { name: "Volume" });
