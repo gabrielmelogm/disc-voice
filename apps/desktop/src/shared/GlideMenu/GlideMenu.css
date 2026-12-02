@@ -3,7 +3,8 @@
 .glide-menu.align-end { transform-origin: bottom right; }
 @keyframes glide-menu-pop { from { opacity: 0; transform: scale(.95); } }
 
-.glide-menu__pill { position: absolute; top: 0; left: 0; z-index: 0; width: 0; height: 0; border-radius: var(--radius-md); background: var(--fill); opacity: 0; pointer-events: none; transition: transform 220ms var(--glide-ease), width 220ms var(--glide-ease), height 220ms var(--glide-ease), opacity 150ms ease; }
+/* The pill sets its own curve: it is also used outside a .glide-menu (the search). */
+.glide-menu__pill { --glide-ease: cubic-bezier(0.23, 1, 0.32, 1); position: absolute; top: 0; left: 0; z-index: 0; width: 0; height: 0; border-radius: var(--radius-md); background: var(--fill); opacity: 0; pointer-events: none; transition: transform 220ms var(--glide-ease), width 220ms var(--glide-ease), height 220ms var(--glide-ease), opacity 150ms ease; }
 .glide-menu__pill[data-danger] { background: var(--danger-soft); }
 .glide-menu > :not(.glide-menu__pill) { position: relative; z-index: 1; }
 

@@ -16,8 +16,8 @@
 .glide-select__chevron { display: inline-flex; flex: none; color: var(--ink-muted); transition: transform 200ms var(--gs-ease-out); }
 .glide-select__trigger[aria-expanded="true"] .glide-select__chevron { transform: rotate(180deg); }
 
-/* In a portal, placed under (or over) the trigger by GlideSelect.tsx. */
-.glide-select__menu { position: fixed; z-index: 1000; max-height: 280px; padding: 4px; overflow-y: auto; border-radius: var(--radius-md); background: var(--surface-raised); box-shadow: var(--shadow-md), 0 0 0 1px var(--line); opacity: 0; transform: scale(.95); transform-origin: top left; transition: opacity 180ms var(--gs-ease-out), transform 180ms var(--gs-ease-out); }
+/* In a portal, placed under (or over) the trigger by GlideSelect.tsx: outside .glide-select, so it sets its own variables. */
+.glide-select__menu { --gs-ease-out: cubic-bezier(0.23, 1, 0.32, 1); --gs-row: 36px; position: fixed; z-index: 1000; max-height: 280px; padding: 4px; overflow-y: auto; border-radius: var(--radius-md); background: var(--surface-raised); box-shadow: var(--shadow-md), 0 0 0 1px var(--line); opacity: 0; transform: scale(.95); transform-origin: top left; transition: opacity 180ms var(--gs-ease-out), transform 180ms var(--gs-ease-out); }
 .glide-select__menu[data-side="top"] { transform-origin: bottom left; }
 .glide-select__menu[data-state="open"] { opacity: 1; transform: none; }
 .glide-select__menu[data-state="closed"] { transition-duration: 120ms; pointer-events: none; }

@@ -90,7 +90,8 @@ export function SearchDialog({ onClose, onPick, servers = [], serverId = null, c
   const searched = useRef("");
   const parsed = useMemo(() => parseQuery(query), [query]);
 
-  useEffect(() => {
+  // Opened before the highlight (a layout effect further down) measures the first result.
+  useLayoutEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
     return () => dialog?.close();
