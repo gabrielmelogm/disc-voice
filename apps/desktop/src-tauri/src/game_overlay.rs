@@ -802,14 +802,51 @@ mod kde {
 
     /// Follows the active window and reports it, and every change of its
     /// title, size, monitor or fullscreen state that matters.
+    ///
+    /// The overlay is a layer-shell surface: KWin lists it as a window with
+    /// no class nor title, and may give it the focus as it appears, taking
+    /// the keyboard from the game. Such a window of this app (`__APP_ID__`'s
+    /// process) is reported as `other`, and right after it appears (not
+    /// later: the interactive mode takes the keyboard on purpose) the focus
+    /// goes back to the window that had it.
     pub const WATCH_SCRIPT: &str = r#"
-const SERVICE = __SERVICE__, PATH = __PATH__, IFACE = __INTERFACE__;
+const SERVICE = __SERVICE__, PATH = __PATH__, IFACE = __INTERFACE__, APP_ID = __APP_ID__;
+const GRACE_MS = 3000;
+const seen = {};
+function windows() {
+  return workspace.windowList ? workspace.windowList() : workspace.clientList();
+}
+function key(w) {
+  return String(w.internalId);
+}
+function ourPid() {
+  for (const w of windows()) {
+    if (w.resourceClass === APP_ID || w.desktopFileName === APP_ID) return w.pid;
+  }
+  return -1;
+}
+function anonymous(w) {
+  return !w.resourceClass && !w.desktopFileName;
+}
+function isOverlay(w) {
+  return !!w && anonymous(w) && w.pid > 0 && w.pid === ourPid();
+}
+function setActive(w) {
+  if (workspace.activeWindow !== undefined) workspace.activeWindow = w;
+  else workspace.activeClient = w;
+}
+(workspace.windowAdded || workspace.clientAdded).connect(w => {
+  if (anonymous(w)) seen[key(w)] = Date.now();
+});
+(workspace.windowRemoved || workspace.clientRemoved).connect(w => {
+  delete seen[key(w)];
+});
 function rect(r) {
   return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) };
 }
 function describe(w) {
   if (!w || w.desktopWindow) return { kind: "none" };
-  if (!w.normalWindow) return { kind: "other" };
+  if (!w.normalWindow || isOverlay(w)) return { kind: "other" };
   return {
     kind: "window",
     class: String(w.resourceClass || ""),
@@ -832,6 +869,13 @@ function report() {
   callDBus(SERVICE, PATH, IFACE, "Report", json);
 }
 function follow(w) {
+  if (isOverlay(w)) {
+    const appeared = seen[key(w)];
+    if (appeared !== undefined && Date.now() - appeared < GRACE_MS && current && !isOverlay(current)) {
+      setActive(current);
+      return;
+    }
+  }
   if (current) {
     for (const name of SIGNALS) {
       try { if (current[name]) current[name].disconnect(report); } catch (e) {}
@@ -864,6 +908,12 @@ for (const w of windows) {
 }
 callDBus(__SERVICE__, __PATH__, __INTERFACE__, "Report", JSON.stringify(apps));
 "#;
+
+    /// The watch script for the app with this identifier (its main window's class).
+    pub fn watch_script(identifier: &str) -> String {
+        let quoted = serde_json::to_string(identifier).unwrap_or_else(|_| "\"\"".into());
+        WATCH_SCRIPT.replace("__APP_ID__", &quoted)
+    }
 
     /// Longest program name kept.
     const MAX_PROGRAM: usize = 128;
@@ -951,6 +1001,11 @@ callDBus(__SERVICE__, __PATH__, __INTERFACE__, "Report", JSON.stringify(apps));
             return Some(None);
         }
         let exe = program(&window.class, &window.desktop_file);
+        // No class nor desktop file: a layer surface (the overlay itself, if
+        // the script missed it), never a game; nothing changes.
+        if exe.is_empty() {
+            return None;
+        }
         if !can_add(&exe) {
             return Some(None);
         }
@@ -1059,6 +1114,17 @@ callDBus(__SERVICE__, __PATH__, __INTERFACE__, "Report", JSON.stringify(apps));
             // The overlay or a panel took the focus: nothing changes.
             assert_eq!(foreground(&Report::Other, &own()), None);
             assert_eq!(foreground(&Report::None, &own()), Some(None));
+            // A window without class nor desktop file (the overlay's layer
+            // surface, as KWin lists it): nothing changes either, or the
+            // overlay would close as soon as it gets the focus, and open again.
+            assert_eq!(foreground(&window("", false, false, MONITOR), &own()), None);
+        }
+
+        #[test]
+        fn the_watch_script_knows_this_app() {
+            let script = watch_script("dev.noxxie.desktop.test");
+            assert!(script.contains(r#"APP_ID = "dev.noxxie.desktop.test""#));
+            assert!(!script.contains("__APP_ID__"));
         }
 
         #[test]
@@ -1129,7 +1195,7 @@ pub mod native {
             let sink = latest.clone();
             let script = kwin::start(
                 script_name(app, "game-watch"),
-                kde::WATCH_SCRIPT.into(),
+                kde::watch_script(&app.config().identifier),
                 Box::new(
                     move |json| match serde_json::from_str::<kde::Report>(&json) {
                         Ok(report) => {
@@ -1252,6 +1318,10 @@ pub mod native {
         // restores the window's input region from the widget's on every
         // resize, like the one the layer surface gets to cover the monitor.
         gtk_window.input_shape_combine_region(Some(&gtk::cairo::Region::create()));
+        // Never asks for the keyboard while the game is played (the KWin
+        // script also hands the focus back if the desktop gives it anyway).
+        gtk_window.set_accept_focus(false);
+        shell.keyboard(gtk_window.upcast_ref(), Keyboard::None);
         let shown = (|| -> tauri::Result<()> {
             window.show()?;
             window.set_ignore_cursor_events(true)
