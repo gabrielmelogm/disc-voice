@@ -22,7 +22,7 @@ describe("ElasticSlider", () => {
     await nextFrame();
     expect(slider).toHaveAttribute("aria-valuenow", "100");
     expect(track.style.transform).toBe("scale(1.0000, 1.0000)");
-    expect(track.style.height).toBe("6.00px");
+    expect(track.style.height).toBe("6px");
     fireEvent.pointerUp(slider, { pointerId: 1 });
   });
 
