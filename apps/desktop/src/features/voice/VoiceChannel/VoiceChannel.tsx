@@ -91,7 +91,7 @@ function useFullscreen(element: RefObject<HTMLElement | null>) {
 
 /**
  * A webcam's picture: a media stream (webview) or JPEG frames from a native engine.
- * A click on its tile puts that camera in the spotlight; in the spotlight, a double click goes full screen.
+ * In the spotlight, a double click on it goes full screen.
  */
 function CameraFrames({ feed, label, mirrored }: { feed: VideoFeed; label: string; mirrored: boolean }) {
   return "pull" in feed
@@ -111,13 +111,16 @@ function cameraOn(participant: VoiceParticipant, state: VoiceState, active: bool
 }
 
 /**
- * Someone's camera in the spotlight, chosen by us with a click on the tile:
- * the picture fills the stage and everyone else (screens included) goes to
- * the strip below. A double click puts it in full screen, as with a screen; the
- * button goes back to the grid (or to the shared screen).
+ * Someone in the spotlight, chosen by us with a click on the tile: their
+ * camera (or, with it off, their avatar) fills the stage and everyone else
+ * (screens included) goes to the strip below. A double click on the camera
+ * puts it in full screen, as with a screen; the button goes back to the grid
+ * (or to the shared screen).
  */
-function CameraStage({ participant, self, feed, speaking, sharing, strip, onExit, end }: {
-  participant: VoiceParticipant; self: boolean; feed: VideoFeed | null | undefined; speaking: boolean;
+function SpotlightStage({ participant, self, camera, feed, speaking, sharing, strip, onExit, end }: {
+  participant: VoiceParticipant; self: boolean; speaking: boolean;
+  /** The camera is on (for us: sending); `feed` is its picture, once it arrives. */
+  camera: boolean; feed: VideoFeed | null | undefined;
   /** A screen is shared in the call: going back shows it again. */
   sharing: boolean;
   strip: ReactNode;
@@ -127,7 +130,9 @@ function CameraStage({ participant, self, feed, speaking, sharing, strip, onExit
   const t = useT(messages);
   const stage = useRef<HTMLElement>(null);
   const [fullscreen, toggleFullscreen] = useFullscreen(stage);
-  const label = self ? t("yourCamera") : t("cameraOf", { name: participant.user.name });
+  const name = participant.user.name;
+  const video = camera && feed;
+  const label = camera ? (self ? t("yourCamera") : t("cameraOf", { name })) : self ? `${name} ${t("youSuffix")}` : name;
   return <>
     <header className={styles.stageHeader}>
       <h1>{label}</h1>
@@ -135,7 +140,7 @@ function CameraStage({ participant, self, feed, speaking, sharing, strip, onExit
         <button type="button" className={styles.pill} onClick={onExit}>
           {sharing ? <MonitorUp size={16} aria-hidden /> : <LayoutGrid size={16} aria-hidden />}{sharing ? t("backToScreen") : t("backToGrid")}
         </button>
-        {feed && <button type="button" className={`${styles.pill} ${styles.pillIcon}`} aria-pressed={fullscreen}
+        {video && <button type="button" className={`${styles.pill} ${styles.pillIcon}`} aria-pressed={fullscreen}
           aria-label={fullscreen ? t("exitFullscreen") : t("fullscreen")} title={fullscreen ? t("exitFullscreenEsc") : t("fullscreen")} onClick={toggleFullscreen}>
           {fullscreen ? <Minimize size={16} /> : <Maximize size={16} />}
         </button>}
@@ -144,11 +149,14 @@ function CameraStage({ participant, self, feed, speaking, sharing, strip, onExit
     </header>
 
     <section ref={stage} className={`${styles.stage} ${speaking ? "is-speaking" : ""}`} aria-label={label}>
-      {feed
+      {video
         ? <div className={styles.stageFrames} onDoubleClick={toggleFullscreen}>
-          <CameraFrames feed={feed} label={label} mirrored={self} />
+          <CameraFrames feed={video} label={label} mirrored={self} />
         </div>
-        : <p className={styles.stageNote} role="status">{t("loadingCamera")}</p>}
+        : <div className={styles.stageAvatar}>
+          <Avatar name={name} src={participant.user.avatar} still={participant.user.avatarStill} size="xl" />
+          {camera && <p className={styles.stageNote} role="status">{t("loadingCamera")}</p>}
+        </div>}
     </section>
 
     <ul className={styles.strip} aria-label={sharing ? t("otherScreens") : t("otherParticipants")}>{strip}</ul>
@@ -440,7 +448,7 @@ function reorderProps(reorder: Reorder, keyTarget: (event: KeyboardEvent<HTMLLIE
 /** Thumbnail of a screen out of focus: click to focus it, the eye to stop receiving it. */
 function ShareThumb({ share, voice, paused, reorder, onFocus }: {
   share: Share; voice: Voice; paused: boolean; reorder: Reorder;
-  /** Also leaves a camera in the spotlight. */
+  /** Also takes whoever is in the spotlight out of it. */
   onFocus?: () => void;
 }) {
   const t = useT(messages);
@@ -530,7 +538,7 @@ const OWN_CLICK = "button, a, input, select, textarea, [role='tooltip'], [tabind
 
 function Tile({ participant, speaking, self, camera, feed, ping, reorder, localMuted = false, actions = [], onSpotlight }: {
   participant: VoiceParticipant; speaking: boolean; self: boolean;
-  /** Puts this camera in (or out of) the spotlight; only while it is on. */
+  /** Puts this person in (or out of) the spotlight; only in the call. */
   onSpotlight?: () => void;
   /** We silenced this person's voice for us. */
   localMuted?: boolean;
@@ -716,15 +724,15 @@ export function VoiceChannel({ channel, voice, state, participants, online, real
   const [order, setOrder] = useState(() => tileOrders.get(channel.id) ?? []);
   useEffect(() => { setOrder(tileOrders.get(channel.id) ?? []); }, [channel.id]);
   const sharing = active && (!!state.localScreen || state.screen === "picking" || participants.some(p => p.screen && p.peerId !== state.peerId));
-  // The camera we put in the spotlight (by peer): only ours to see, and only while it is on.
+  // Who we put in the spotlight (by peer), with the camera on or off: only ours to see.
   const [spotlight, setSpotlight] = useState<string | null>(null);
   useEffect(() => { setSpotlight(null); }, [channel.id]);
-  const spotlit = spotlight ? participants.find(p => p.peerId === spotlight && cameraOn(p, state, active)) : undefined;
-  // A camera turned off (or someone who left) leaves the spotlight for good, even if it comes back.
+  const spotlit = spotlight && active ? participants.find(p => p.peerId === spotlight) : undefined;
+  // Someone who left (or our leaving the call) ends the spotlight for good, even if they come back.
   useEffect(() => { if (spotlight && !spotlit) setSpotlight(null); }, [spotlight, spotlit]);
   const toggleSpotlight = (peerId: string) => setSpotlight(current => current === peerId ? null : peerId);
   // While sharing, the strip holds the screens out of focus too, ordered with the people;
-  // with a camera in the spotlight, every screen (and not that person).
+  // with someone in the spotlight, every screen (and not that person).
   const shares = sharing ? callShares(state, participants) : [];
   const main = mainShare(shares, state.focusedScreen);
   type Item = { key: string; share: Share } | { key: string; participant: VoiceParticipant };
@@ -745,10 +753,10 @@ export function VoiceChannel({ channel, voice, state, participants, online, real
 
   const selfUser = self;
   const voiceActions = useVoiceActions(voice, state, rooms);
-  const actionsFor = (p: VoiceParticipant, isSelf: boolean, camera: boolean): MenuEntry[] => [
-    camera && (spotlight === p.peerId
-      ? { label: t("unspotlightCamera"), icon: PinOff, onSelect: () => setSpotlight(null) }
-      : { label: t("spotlightCamera"), icon: Pin, onSelect: () => setSpotlight(p.peerId) }),
+  const actionsFor = (p: VoiceParticipant, isSelf: boolean): MenuEntry[] => [
+    active && (spotlight === p.peerId
+      ? { label: t("unspotlight"), icon: PinOff, onSelect: () => setSpotlight(null) }
+      : { label: t("spotlight"), icon: Pin, onSelect: () => setSpotlight(p.peerId) }),
     SEPARATOR,
     ...voiceActions.actionsFor(p, channel, isSelf),
   ];
@@ -766,14 +774,14 @@ export function VoiceChannel({ channel, voice, state, participants, online, real
     // Our account on another device counts as us too.
     const isSelf = self || (!!selfUser && p.user.id === selfUser.id);
     return <Tile key={p.peerId} participant={p} speaking={state.speaking.includes(p.peerId)} self={self} camera={camera} feed={feed} ping={ping}
-      localMuted={!isSelf && !!state.voiceVolumes[p.user.id]?.muted} actions={actionsFor(p, isSelf, camera)} reorder={reorderFor(item.key, index)}
-      onSpotlight={camera ? () => toggleSpotlight(p.peerId) : undefined} />;
+      localMuted={!isSelf && !!state.voiceVolumes[p.user.id]?.muted} actions={actionsFor(p, isSelf)} reorder={reorderFor(item.key, index)}
+      onSpotlight={active ? () => toggleSpotlight(p.peerId) : undefined} />;
   });
 
   return <div className={styles.callLayout}>
     <section className={`${styles.callStage} ${sharing || spotlit ? styles.sharing : ""}`} aria-label={t("callIn", { name: channel.name })}>
       {spotlit
-        ? <CameraStage participant={spotlit} self={spotlit.peerId === state.peerId}
+        ? <SpotlightStage participant={spotlit} self={spotlit.peerId === state.peerId} camera={cameraOn(spotlit, state, active)}
           feed={spotlit.peerId === state.peerId ? state.localCamera : state.remoteCameras[spotlit.peerId]}
           speaking={state.speaking.includes(spotlit.peerId)} sharing={sharing} strip={stripElements} onExit={() => setSpotlight(null)} end={openChat} />
         : sharing
