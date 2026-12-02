@@ -566,6 +566,8 @@ export function ElasticSlider({
       } as CSSProperties}
       data-orientation={vertical ? "vertical" : "horizontal"}
       data-disabled={disabled ? "" : undefined}
+      // The slider owns the gesture: a card or list around it (even across a portal) must not start a drag.
+      onPointerDown={event => event.stopPropagation()}
       onPointerEnter={() => {
         motion.current.hovered = true;
         autoInk();

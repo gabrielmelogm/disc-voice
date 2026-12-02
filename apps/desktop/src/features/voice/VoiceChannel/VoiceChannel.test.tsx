@@ -641,6 +641,22 @@ describe("VoiceChannel tile order", () => {
     expect(names()).toEqual(["Bob", "Amigo", "Bia", "Carol"]);
   });
 
+  it("doesn't drag the tile under its menu's volume slider", () => {
+    const room = { ...channel, id: "voice-slider" };
+    render(<VoiceChannel {...chat()} channel={room} voice={voice() as unknown as Voice} state={state({ channel: room })} participants={[self, friend, bob]} online />);
+    const layout = rowLayout();
+    const bobTile = screen.getAllByRole("listitem")[2];
+    fireEvent.contextMenu(bobTile);
+    // The menu lives in a portal, but React events still bubble to the tile.
+    const slider = within(screen.getByRole("menu", { name: "Ações de Bob" })).getByRole("slider");
+    fireEvent.pointerDown(slider, { button: 0, pointerId: 1, clientX: 410, clientY: 10 });
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 10, clientY: 10 });
+    fireEvent.pointerUp(window, { pointerId: 1, clientX: 10, clientY: 10 });
+    expect(bobTile).not.toHaveAttribute("data-dragging");
+    expect(names()).toEqual(["Amigo", "Bia", "Bob"]);
+    layout.restore();
+  });
+
   it("moves the focused tile with Alt and the arrow keys", () => {
     const room = { ...channel, id: "voice-keys" };
     render(<VoiceChannel {...chat()} channel={room} voice={voice() as unknown as Voice} state={state({ channel: room })} participants={[self, friend, bob]} online />);
