@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { Download, ExternalLink, IdCard, Keyboard, KeyRound, Link2, LogOut, Mic, Palette, RefreshCw, Search, Sparkles, Trash2, Upload, UserRound, X, type LucideIcon } from "lucide-react";
+import { Download, ExternalLink, Gamepad2, IdCard, Keyboard, KeyRound, Link2, LogOut, Mic, Palette, RefreshCw, Search, Sparkles, Trash2, Upload, UserRound, X, type LucideIcon } from "lucide-react";
 import type { BannerColor, DiscordStatus, GifChoice, ProfileUpdate, User } from "@noxxie/shared";
 import { DeviceSettings } from "@/features/settings/DeviceSettings";
 import { RestoreAllShortcuts, Shortcuts } from "@/features/settings/Shortcuts";
+import { GameOverlaySettings } from "@/features/settings/GameOverlaySettings";
+import { gameOverlay } from "@/lib/gameOverlay";
 import { version as bundledVersion } from "../../../../package.json";
 import { api, message } from "@/lib/api";
 import { CHANGELOG, releaseDate } from "@/lib/changelog";
@@ -30,7 +32,7 @@ import { updates } from "@/locales/updates";
 import { Avatar, RadioCards, Switch } from "@/shared/ui";
 import styles from "./Settings.module.css";
 
-export type SettingsPage = "overview" | "voice" | "profile" | "connections" | "shortcuts" | "themes" | "whatsnew";
+export type SettingsPage = "overview" | "voice" | "profile" | "connections" | "overlay" | "shortcuts" | "themes" | "whatsnew";
 
 type SettingsMessage = MessageKey<typeof settings.messages["pt-BR"]>;
 
@@ -40,6 +42,7 @@ const pages: { id: SettingsPage; label: SettingsMessage; icon: LucideIcon; keywo
   { id: "profile", label: "pageProfile", icon: IdCard, keywords: "pageProfileKeywords" },
   { id: "connections", label: "pageConnections", icon: Link2, keywords: "pageConnectionsKeywords" },
   { id: "voice", label: "pageVoice", icon: Mic, keywords: "pageVoiceKeywords" },
+  { id: "overlay", label: "pageOverlay", icon: Gamepad2, keywords: "pageOverlayKeywords" },
   { id: "shortcuts", label: "pageShortcuts", icon: Keyboard, keywords: "pageShortcutsKeywords" },
   { id: "themes", label: "pageThemes", icon: Palette, keywords: "pageThemesKeywords" },
   { id: "whatsnew", label: "pageWhatsNew", icon: Sparkles, keywords: "pageWhatsNewKeywords" },
@@ -79,7 +82,8 @@ export function Settings({ user, page, onPage, onClose, onLogout, onDeleteAccoun
   const [filter, setFilter] = useState("");
   const title = t(pages.find(item => item.id === page)!.label);
   const terms = normalize(filter).split(/\s+/).filter(Boolean);
-  const visible = pages.filter(item => terms.every(term => normalize(`${t(item.label)} ${t(item.keywords)}`).includes(term)));
+  // The overlay over games exists only in the Windows app.
+  const visible = pages.filter(item => item.id !== "overlay" || gameOverlay.supported()).filter(item => terms.every(term => normalize(`${t(item.label)} ${t(item.keywords)}`).includes(term)));
 
   useEffect(() => {
     const dialog = ref.current;
@@ -124,6 +128,7 @@ export function Settings({ user, page, onPage, onClose, onLogout, onDeleteAccoun
             {page === "shortcuts" && <p className="lede">{t("shortcutsLede")}</p>}
             {page === "themes" && <p className="lede">{t("themesLede")}</p>}
             {page === "connections" && <p className="lede">{t("connectionsLede")}</p>}
+            {page === "overlay" && <p className="lede">{t("overlayLede")}</p>}
             {page === "whatsnew" && <p className="lede">{t("whatsNewLede")}</p>}
           </header>
           {page === "overview" && <Overview user={user} onUserChange={onUserChange} onEditProfile={() => onPage("profile")} onThemes={() => onPage("themes")}
@@ -131,6 +136,7 @@ export function Settings({ user, page, onPage, onClose, onLogout, onDeleteAccoun
           {page === "voice" && <DeviceSettings inCall={inCall} callDevices={callDevices} userName={user.name} voice={voice} voiceState={voiceState} />}
           {page === "profile" && <Profile key={user.id} user={user} onUserChange={onUserChange} />}
           {page === "connections" && <Connections realtime={realtime} />}
+          {page === "overlay" && <GameOverlaySettings userName={user.name} />}
           {page === "shortcuts" && <Shortcuts />}
           {page === "themes" && <Themes />}
           {page === "whatsnew" && <WhatsNew />}

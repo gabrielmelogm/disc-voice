@@ -1,0 +1,8 @@
+.layoutOption { display: flex; flex-direction: column; gap: 2px; }
+.layoutOption small { color: var(--ink-subtle); font-weight: 500; }
+.previewFigure { margin: 16px 0 0; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.empty { margin: 8px 0 0; color: var(--ink-subtle); }
+.games { display: flex; flex-direction: column; gap: 4px; margin: 8px 0 0; padding: 0; list-style: none; }
+.games li { display: flex; align-items: center; gap: 8px; }
+.game { flex: 1; min-width: 0; }

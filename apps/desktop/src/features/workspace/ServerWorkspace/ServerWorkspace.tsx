@@ -21,6 +21,7 @@ import { useNotifications } from "@/hooks/useNotifications";
 import { useRealtime } from "@/hooks/useRealtime";
 import { useUnread } from "@/hooks/useUnread";
 import { useVoice } from "@/hooks/useVoice";
+import { useGameOverlay } from "@/hooks/useGameOverlay";
 import { useVoiceRings, type IncomingRing } from "@/hooks/useVoiceRings";
 import { AppBar, ScreenAskDialog } from "@/features/workspace/AppBar";
 import { useShortcut } from "@/lib/shortcuts";
@@ -105,6 +106,8 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
   // Pointers and drawings on the monitor we share, wherever we are in the app, unless turned off when sharing.
   useDesktopOverlay(voice.annotations, voiceState.peerId, voiceState.screenInfo,
     voiceState.screen === "live" && !!voiceState.channel && voiceState.screenOverlay, voiceState.participants);
+  // Who is in the room and who speaks, over the game being played (Windows).
+  useGameOverlay(voiceState);
   const [participants, setParticipants] = useState<Record<string, VoiceParticipant[]>>({});
   // Latest profile of each user seen in a profile update, for the profile cards.
   const [profiles, setProfiles] = useState<Record<string, User>>({});

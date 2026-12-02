@@ -1,5 +1,6 @@
 use crate::{
-    browser, call, camera, discord_rpc, notify, overlay, pip, ptt, room_chat, screen, sounds, tray,
+    browser, call, camera, discord_rpc, game_overlay, notify, overlay, pip, ptt, room_chat, screen,
+    sounds, tray,
 };
 use disc_audio::{AudioAction, AudioDevices, AudioEngine, AudioStatus};
 use tauri::Manager;
@@ -256,6 +257,7 @@ pub fn run() {
             screen::manage(app).map_err(std::io::Error::other)?;
             call::manage(app).map_err(std::io::Error::other)?;
             ptt::manage(app);
+            game_overlay::manage(app);
             notify::manage(app);
             discord_rpc::manage(app);
             tray::manage(app);
@@ -295,6 +297,7 @@ pub fn run() {
                 screen::shutdown(window);
                 call::shutdown(window);
                 discord_rpc::shutdown(window);
+                game_overlay::shutdown(window);
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -351,6 +354,13 @@ pub fn run() {
             overlay::native::overlay_hide,
             overlay::native::overlay_interactive,
             room_chat::room_chat_open,
+            game_overlay::native::game_overlay_show,
+            game_overlay::native::game_overlay_hide,
+            game_overlay::native::game_overlay_interactive,
+            game_overlay::game_watch_start,
+            game_overlay::game_watch_stop,
+            game_overlay::game_overlay_bind,
+            game_overlay::game_overlay_unbind,
             pip::set_pip_ready,
             pip::pip_exit,
             tray::tray_supported,

@@ -17,6 +17,8 @@ export default {
   pageConnectionsKeywords: "discord conta vincular atividade jogo jogando música presença privacidade",
   pageVoice: "Voz e vídeo",
   pageVoiceKeywords: "microfone saída áudio câmera webcam tela compartilhar",
+  pageOverlay: "Overlay nos jogos",
+  pageOverlayKeywords: "overlay jogo jogos sobreposição widget quem fala tela cheia",
   pageThemes: "Temas",
   pageThemesKeywords: "cores claro escuro sistema importar aparência",
   pageShortcuts: "Atalhos",
@@ -25,6 +27,7 @@ export default {
   pageWhatsNewKeywords: "novidades changelog atualização versão o que mudou",
   themesLede: "Escolha como o noxxie aparece. O tema muda só as cores; fontes e tamanhos continuam os mesmos.",
   connectionsLede: "Vincule outras contas para trazer o que você já faz nelas para o noxxie.",
+  overlayLede: "Veja quem está na sala de voz e quem fala sem sair do jogo.",
   whatsNewLede: "O que você pode fazer de novo no noxxie a cada versão.",
   shortcutsLede: "Controle a chamada e busque sem tirar as mãos do teclado. Clique num atalho para trocar as teclas.",
 
