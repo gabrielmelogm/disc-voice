@@ -91,7 +91,7 @@ function useFullscreen(element: RefObject<HTMLElement | null>) {
 
 /**
  * A webcam's picture: a media stream (webview) or JPEG frames from a native engine.
- * A double click on it puts that camera in the spotlight, not in full screen.
+ * A click on its tile puts that camera in the spotlight; in the spotlight, a double click goes full screen.
  */
 function CameraFrames({ feed, label, mirrored }: { feed: VideoFeed; label: string; mirrored: boolean }) {
   return "pull" in feed
@@ -111,10 +111,10 @@ function cameraOn(participant: VoiceParticipant, state: VoiceState, active: bool
 }
 
 /**
- * Someone's camera in the spotlight, chosen by us with a double click: the
- * picture fills the stage and everyone else (screens included) goes to the
- * strip below. A double click on it, or the button, goes back to the grid (or
- * to the shared screen).
+ * Someone's camera in the spotlight, chosen by us with a click on the tile:
+ * the picture fills the stage and everyone else (screens included) goes to
+ * the strip below. A double click puts it in full screen, as with a screen; the
+ * button goes back to the grid (or to the shared screen).
  */
 function CameraStage({ participant, self, feed, speaking, sharing, strip, onExit, end }: {
   participant: VoiceParticipant; self: boolean; feed: VideoFeed | null | undefined; speaking: boolean;
@@ -145,8 +145,7 @@ function CameraStage({ participant, self, feed, speaking, sharing, strip, onExit
 
     <section ref={stage} className={`${styles.stage} ${speaking ? "is-speaking" : ""}`} aria-label={label}>
       {feed
-        // In full screen a double click leaves it; otherwise it takes the camera out of the spotlight.
-        ? <div className={styles.stageFrames} onDoubleClick={fullscreen ? toggleFullscreen : onExit}>
+        ? <div className={styles.stageFrames} onDoubleClick={toggleFullscreen}>
           <CameraFrames feed={feed} label={label} mirrored={self} />
         </div>
         : <p className={styles.stageNote} role="status">{t("loadingCamera")}</p>}
@@ -526,8 +525,8 @@ export function silencedLabel(participant: VoiceParticipant, localMuted: boolean
   return localMuted ? messages.t("mutedForYou") : null;
 }
 
-/** A double click on these, inside a tile, does what they do instead of the spotlight. */
-const OWN_DOUBLE_CLICK = "button, a, input, select, textarea, [role='tooltip']";
+/** A click on these, inside a tile, does what they do instead of the spotlight. */
+const OWN_CLICK = "button, a, input, select, textarea, [role='tooltip'], [tabindex]:not(li)";
 
 function Tile({ participant, speaking, self, camera, feed, ping, reorder, localMuted = false, actions = [], onSpotlight }: {
   participant: VoiceParticipant; speaking: boolean; self: boolean;
@@ -551,11 +550,12 @@ function Tile({ participant, speaking, self, camera, feed, ping, reorder, localM
   // Speaking while we silenced them: the ring blinks red instead of green.
   const classes = [styles.callTile, speaking && "is-speaking", speaking && localMuted && "is-muted-speaking", video && styles.hasVideo];
   const spotlight = onSpotlight && ((event: MouseEvent<HTMLLIElement>) => {
-    if ((event.target as HTMLElement).closest(OWN_DOUBLE_CLICK)) return;
+    // The second click of a double click: the first one already chose.
+    if (event.detail > 1 || (event.target as HTMLElement).closest(OWN_CLICK)) return;
     onSpotlight();
   });
   return <li className={classes.filter(Boolean).join(" ")} tabIndex={0} onContextMenu={event => menu.open(event, participant.user, { actions })}
-    onDoubleClick={spotlight}
+    onClick={spotlight}
     aria-label={t(self ? "tileSelf" : "tile", { name })}
     {...reorderProps(reorder, event => event.target === event.currentTarget)}>
     {video
