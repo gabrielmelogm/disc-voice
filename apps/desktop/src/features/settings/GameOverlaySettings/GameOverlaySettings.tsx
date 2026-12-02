@@ -90,7 +90,7 @@ export function AddGame({ known, onDone }: { known: Record<string, unknown>; onD
   </div>;
 }
 
-/** Settings of the overlay over games (Windows). */
+/** Settings of the overlay over games (Windows, and KDE Plasma on Wayland). */
 export function GameOverlaySettings({ userName, onShortcuts }: { userName: string; onShortcuts?: () => void }) {
   const t = useT(gameOverlayMessages);
   const [prefs, setPrefs] = useGameOverlayPrefs();

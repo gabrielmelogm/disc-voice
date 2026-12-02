@@ -5,7 +5,7 @@ import { nativeCall, type CallEvent } from "./nativeCall";
 import { nativeCamera } from "./nativeCamera";
 import { nativeScreen } from "./nativeScreen";
 import { nativePtt } from "./ptt";
-import { CAMERA_QUALITIES, Voice, roundTripMs, videoSource } from "./voice";
+import { CAMERA_QUALITIES, Voice, audibleScreen, roundTripMs, videoSource } from "./voice";
 import type { Realtime } from "./realtime";
 
 const share = vi.hoisted(() => ({
@@ -462,12 +462,85 @@ describe("screen sharing in a call", () => {
     const [peer] = ScreenPeer.all;
     peer.connectionState = "connected";
     peer.onconnectionstatechange?.();
-    expect(send).toHaveBeenLastCalledWith({ type: "voice.signal", peerId: "remote", data: { screenPaused: true } });
+    expect(send).toHaveBeenCalledWith({ type: "voice.signal", peerId: "remote", data: { screenPaused: true } });
 
     // The screen ended: the next one arrives as usual.
     event({ type: "voice.participants", serverId: "server-1", channelId: channel.id, participants: [participant, { ...sharing, screen: false }] });
     expect(send).toHaveBeenLastCalledWith({ type: "voice.signal", peerId: "remote", data: { screenPaused: false } });
     expect(voice.getSnapshot().pausedScreens).toEqual({});
+    voice.dispose();
+  });
+
+  it("asks whoever shares to stop sending the audio we would not play, and stops playing it", async () => {
+    const elements: HTMLAudioElement[] = [];
+    const RealAudio = window.Audio;
+    vi.stubGlobal("Audio", class extends RealAudio { constructor() { super(); elements.push(this); } });
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+    const { voice, send, event } = await inCall();
+    const bia = { ...participant, peerId: "remote", user: { ...participant.user, id: "user-2", name: "Bia" }, screen: true, screenAudio: true };
+    const caio = { ...participant, peerId: "caio", user: { ...participant.user, id: "user-3", name: "Caio" }, screen: true, screenAudio: true };
+    const asked = (peerId: string) => send.mock.calls.map(([command]) => command)
+      .filter(command => command.type === "voice.signal" && command.peerId === peerId && "screenAudioPaused" in command.data)
+      .map(command => (command as { data: { screenAudioPaused: boolean } }).data.screenAudioPaused);
+    event({ type: "voice.participants", serverId: "server-1", channelId: channel.id, participants: [participant, bia, caio] });
+    // Bia's screen is in focus: only Caio is asked to stop sending his audio.
+    expect(asked("remote")).toEqual([]);
+    expect(asked("caio")).toEqual([true]);
+
+    // Bia's screen audio arrives and plays.
+    const peers = (voice as unknown as { peers: Map<string, { streams: Record<string, string> }> }).peers;
+    peers.get("remote")!.streams = { "{screen}": "screen" };
+    const biaPeer = ScreenPeer.all.find(peer => ScreenPeer.all.indexOf(peer) === [...peers.keys()].indexOf("remote"))!;
+    biaPeer.ontrack!({ track: { kind: "audio" }, streams: [{ id: "{screen}" } as MediaStream] });
+    const screenElement = elements.at(-1)!;
+    expect(screenElement.muted).toBe(false);
+    play.mockClear();
+
+    // The focus moves to Caio: Bia stops sending and her element stops playing; Caio resumes.
+    voice.focusScreen("caio");
+    expect(asked("remote")).toEqual([true]);
+    expect(asked("caio")).toEqual([true, false]);
+    expect(screenElement.muted).toBe(true);
+    expect(pause).toHaveBeenCalled();
+
+    // Back to Bia: asked again, and her audio plays again.
+    voice.focusScreen("remote");
+    expect(asked("remote")).toEqual([true, false]);
+    expect(asked("caio")).toEqual([true, false, true]);
+    expect(screenElement.muted).toBe(false);
+    expect(play).toHaveBeenCalled();
+
+    // Silenced or deafened, nothing is worth sending either.
+    voice.toggleScreenMute("user-2");
+    expect(asked("remote")).toEqual([true, false, true]);
+    voice.toggleScreenMute("user-2");
+    voice.toggleDeafen();
+    expect(asked("remote")).toEqual([true, false, true, false, true]);
+    voice.toggleDeafen();
+    expect(asked("remote").at(-1)).toBe(false);
+
+    // A reconnection on their side forgets it: said again once connected.
+    const caioPeer = ScreenPeer.all.find(peer => ScreenPeer.all.indexOf(peer) === [...peers.keys()].indexOf("caio"))!;
+    caioPeer.connectionState = "connected";
+    caioPeer.onconnectionstatechange?.();
+    expect(asked("caio").at(-1)).toBe(true);
+    voice.dispose();
+  });
+
+  it("stops sending our screen's audio, not its picture, to whoever does not play it", async () => {
+    const { voice, event } = await inCall(true);
+    const viewer = { ...participant, peerId: "remote", user: { ...participant.user, id: "user-2", name: "Bia" } };
+    event({ type: "voice.participants", serverId: "server-1", channelId: channel.id, participants: [participant, viewer] });
+    await voice.startScreen();
+    await vi.waitFor(() => expect(voice.getSnapshot().screenAudio).toBe(true));
+    const peer = ScreenPeer.all.at(-1)!;
+    const [screenSender, audioSender] = peer.senders.slice(-2);
+    event({ type: "voice.signal", channelId: channel.id, peerId: "remote", data: { screenAudioPaused: true } });
+    await vi.waitFor(() => expect(audioSender.replaceTrack).toHaveBeenLastCalledWith(null));
+    expect(screenSender.replaceTrack).not.toHaveBeenCalledWith(null);
+    event({ type: "voice.signal", channelId: channel.id, peerId: "remote", data: { screenAudioPaused: false } });
+    await vi.waitFor(() => expect(audioSender.replaceTrack).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "audio" })));
     voice.dispose();
   });
 
@@ -1200,7 +1273,7 @@ describe("native calls (Linux: WebKitGTK has no WebRTC)", () => {
     vi.spyOn(nativeScreen, "start").mockResolvedValue({ source: "monitor", width: 1920, height: 1080, maxWidth: 1920, maxHeight: 1080, frameRate: 30, cursor: true });
     vi.spyOn(nativeScreen, "stop").mockResolvedValue(undefined);
     const { voice, send, event, engine } = await inNativeCall();
-    const bia = { ...participant, peerId: "remote", user: { ...participant.user, id: "user-2", name: "Bia" } };
+    const bia = { ...participant, peerId: "remote", user: { ...participant.user, id: "user-2", name: "Bia" }, screen: true };
     event({ type: "voice.participants", serverId: "server-1", channelId: channel.id, participants: [participant, bia] });
     expect(engine.setScreenVolume).toHaveBeenLastCalledWith("remote", 1);
     voice.setScreenVolume("user-2", 0.3);
@@ -1220,6 +1293,35 @@ describe("native calls (Linux: WebKitGTK has no WebRTC)", () => {
     await voice.startScreen();
     await vi.waitFor(() => expect(voice.getSnapshot().error).toMatch(/sem servidor/));
     expect(voice.getSnapshot()).toMatchObject({ screen: "live", screenAudio: false });
+    voice.dispose();
+  });
+
+  it("plays only the screen in focus: the audio follows the focus, and each screen keeps its volume", async () => {
+    const { voice, event, engine } = await inNativeCall();
+    const bia = { ...participant, peerId: "remote", user: { ...participant.user, id: "user-2", name: "Bia" }, screen: true, screenAudio: true };
+    const caio = { ...participant, peerId: "caio", user: { ...participant.user, id: "user-3", name: "Caio" }, screen: true, screenAudio: true };
+    event({ type: "voice.participants", serverId: "server-1", channelId: channel.id, participants: [participant, bia, caio] });
+    const volumeOf = (peerId: string) => engine.setScreenVolume.mock.calls.filter(([id]) => id === peerId).at(-1)?.[1];
+    // Nothing chosen: the first screen received is in focus.
+    expect(volumeOf("remote")).toBe(1);
+    expect(volumeOf("caio")).toBe(0);
+
+    voice.focusScreen("caio");
+    expect(volumeOf("remote")).toBe(0);
+    expect(volumeOf("caio")).toBe(1);
+    // Bia's volume, set while out of focus, applies once her screen is back in it.
+    voice.setScreenVolume("user-2", 0.4);
+    expect(volumeOf("remote")).toBe(0);
+    voice.focusScreen("remote");
+    expect(volumeOf("remote")).toBe(0.4);
+    expect(volumeOf("caio")).toBe(0);
+
+    // The screen in focus closes: the audio goes to the one that takes its place.
+    event({ type: "voice.participants", serverId: "server-1", channelId: channel.id, participants: [participant, { ...bia, screen: false }, caio] });
+    expect(volumeOf("remote")).toBe(0);
+    expect(volumeOf("caio")).toBe(1);
+    // Voices are not affected.
+    expect(engine.setVoiceVolume).not.toHaveBeenCalledWith(expect.anything(), 0);
     voice.dispose();
   });
 
@@ -1310,6 +1412,32 @@ describe("native calls (Linux: WebKitGTK has no WebRTC)", () => {
     expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ type: "voice.state", camera: false }));
     test.release();
     voice.dispose();
+  });
+});
+
+describe("audibleScreen", () => {
+  const sharer = (peerId: string) => ({ ...participant, peerId, user: { ...participant.user, id: peerId }, screen: true });
+  const base = { peerId: "self", focusedScreen: null, pausedScreens: {}, localScreen: null, participants: [{ ...participant, peerId: "self" }, sharer("bia"), sharer("caio")] };
+
+  it("is the screen in focus, else the first one we still receive", () => {
+    expect(audibleScreen(base)).toBe("bia");
+    expect(audibleScreen({ ...base, focusedScreen: "caio" })).toBe("caio");
+    expect(audibleScreen({ ...base, pausedScreens: { bia: true } })).toBe("caio");
+    // A screen chosen that is gone gives way to the next one.
+    expect(audibleScreen({ ...base, focusedScreen: "gone" })).toBe("bia");
+    expect(audibleScreen({ ...base, participants: [base.participants[0]] })).toBeNull();
+  });
+
+  it("never is our own share, not even from another device of our account", () => {
+    const otherDevice = { ...sharer("other-device"), user: base.participants[0].user };
+    expect(audibleScreen({ ...base, participants: [base.participants[0], otherDevice], focusedScreen: "other-device" })).toBeNull();
+  });
+
+  it("is no one while our own screen is in focus", () => {
+    const self = { ...base, participants: [{ ...base.participants[0], screen: true }, sharer("bia")], localScreen: {} as MediaStream, focusedScreen: "self" };
+    expect(audibleScreen(self)).toBeNull();
+    // Without our share, the focus on it falls back to the others'.
+    expect(audibleScreen({ ...self, localScreen: null })).toBe("bia");
   });
 });
 

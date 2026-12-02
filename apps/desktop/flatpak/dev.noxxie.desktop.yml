@@ -12,7 +12,10 @@
 # gtk-layer-shell are built here.
 id: dev.noxxie.desktop
 runtime: org.gnome.Platform
-runtime-version: '51'
+# Not 51: its GTK 3 finds no EGL config, so WebKit draws without the GPU, and a
+# transparent view (the overlays over games and over a shared screen) then
+# shows only the area that changed last: the overlay blinked, half drawn.
+runtime-version: '50'
 sdk: org.gnome.Sdk
 command: noxxie
 finish-args:
@@ -32,6 +35,9 @@ finish-args:
   # (src-tauri/src/discord_rpc.rs).
   - --filesystem=xdg-run/discord-ipc-0
   - --filesystem=xdg-run/app/com.discordapp.Discord
+  # The overlay over games asks KDE Plasma's window manager which window is in
+  # front, through a script it runs (src-tauri/src/kwin.rs).
+  - --talk-name=org.kde.KWin
   # The camera and the screen go through the XDG portals (disc-video), links
   # through the OpenURI portal: no permission needed.
 modules:

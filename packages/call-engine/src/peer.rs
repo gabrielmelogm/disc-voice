@@ -12,7 +12,9 @@
 //! so starting and stopping never needs a renegotiation from this side.
 //! Peers learn what is on from the API's participant list, not from tracks.
 //! A peer that stops receiving our screen says so (`screenPaused`), and its
-//! screen tracks are left unwritten until it resumes.
+//! screen tracks are left unwritten until it resumes. One that only stops
+//! playing our screen's audio (another screen is in focus there) says
+//! `screenAudioPaused`, and the audio alone is left unwritten.
 //!
 //! Browser clients cannot name their streams, so their `voice.signal`
 //! descriptions carry `streams: { [streamId]: "screen" | "camera" }`; ours
@@ -351,6 +353,8 @@ struct Peer {
     /// The peer stopped receiving our screen (to save its connection):
     /// neither the picture nor its audio is written for it.
     screen_paused: bool,
+    /// The peer does not play our screen's audio: it is not written for it.
+    screen_audio_paused: bool,
     receivers: Vec<JoinHandle<()>>,
 }
 
@@ -358,6 +362,12 @@ struct Peer {
 /// (`false`) receiving our screen.
 fn screen_paused(data: &Value) -> Option<bool> {
     data.get("screenPaused").and_then(Value::as_bool)
+}
+
+/// `screenAudioPaused` in a peer's signal: it stops (`true`) or resumes
+/// (`false`) playing our screen's audio, so we stop or resume sending it.
+fn screen_audio_paused(data: &Value) -> Option<bool> {
+    data.get("screenAudioPaused").and_then(Value::as_bool)
 }
 
 /// The `streams` a browser client sends with its descriptions.
@@ -419,6 +429,13 @@ impl Peer {
                     // Back to receiving: a picture right away, not at the next keyframe.
                     self.shared.screen_keyframe.store(true, Ordering::Relaxed);
                 }
+            }
+            return Ok(());
+        }
+        if let Some(paused) = screen_audio_paused(&data) {
+            if paused != self.screen_audio_paused {
+                self.screen_audio_paused = paused;
+                self.refresh_sinks().await;
             }
             return Ok(());
         }
@@ -509,7 +526,7 @@ impl Peer {
                 false => self.conn.screen.sink().await,
             },
             camera: self.conn.camera.sink().await,
-            screen_audio: match self.screen_paused {
+            screen_audio: match self.screen_paused || self.screen_audio_paused {
                 true => None,
                 false => self.conn.screen_audio.sink().await,
             },
@@ -626,21 +643,33 @@ async fn receive_audio(peer: String, track: Arc<dyn TrackRemote>, shared: Arc<Sh
 }
 
 /// The audio of a peer's shared screen: played at its own local volume, and
-/// never counted as the peer speaking.
+/// never counted as the peer speaking. While it would not be heard (another
+/// screen in focus, silenced, or deafened) it is not even decoded: newer peers
+/// stop sending it then, older ones keep sending it for nothing.
 async fn receive_screen_audio(peer: String, track: Arc<dyn TrackRemote>, shared: Arc<Shared>) {
     let Ok(mut decoder) = Decoder::new() else {
         return;
     };
+    let mut skipped = false;
     while let Some(event) = track.poll().await {
         match event {
             TrackRemoteEvent::OnRtpPacket(packet) => {
                 if packet.payload.is_empty() {
                     continue;
                 }
+                if shared.deafened.load(Ordering::Relaxed) || shared.screen_mixer.silent(&peer) {
+                    skipped = true;
+                    continue;
+                }
+                if std::mem::take(&mut skipped) {
+                    // Back after a gap: a fresh decoder, not one expecting the packets skipped.
+                    let Ok(fresh) = Decoder::new() else {
+                        break;
+                    };
+                    decoder = fresh;
+                }
                 if let Some(pcm) = decoder.decode(&packet.payload) {
-                    if !shared.deafened.load(Ordering::Relaxed) {
-                        shared.screen_mixer.push(&peer, pcm);
-                    }
+                    shared.screen_mixer.push(&peer, pcm);
                 }
             }
             TrackRemoteEvent::OnEnded => break,
@@ -679,6 +708,7 @@ async fn run(
         candidates: Vec::new(),
         streams: HashMap::new(),
         screen_paused: false,
+        screen_audio_paused: false,
         receivers: Vec::new(),
     };
     // The negotiation-needed event of the tracks just added waits in the
@@ -763,6 +793,11 @@ mod tests {
         );
         assert_eq!(screen_paused(&json!({ "screenPaused": "yes" })), None);
         assert_eq!(screen_paused(&json!({ "candidate": {} })), None);
+        assert_eq!(
+            screen_audio_paused(&json!({ "screenAudioPaused": true })),
+            Some(true)
+        );
+        assert_eq!(screen_audio_paused(&json!({ "screenPaused": true })), None);
     }
 
     #[test]
@@ -1015,27 +1050,37 @@ mod tests {
             let mut stereo =
                 opus::Encoder::new(48_000, opus::Channels::Stereo, opus::Application::Audio).unwrap();
             let music: Vec<f32> = tone.iter().flat_map(|&value| [value, value]).collect();
+            let mut send_music = || {
+                let size = stereo.encode_float(&music, &mut packet).unwrap();
+                let _ = frames_a.send(EncodedFrame {
+                    kind: Kind::ScreenAudio,
+                    data: Bytes::copy_from_slice(&packet[..size]),
+                    duration: Duration::from_millis(20),
+                });
+            };
+            // Muted (or out of focus) on b, it is not even decoded: nothing
+            // is buffered for when the volume comes back.
             b.screen_mixer.set_gain("a", 0.0, 1.0);
-            let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
             let mut ticker = tokio::time::interval(Duration::from_millis(20));
+            for _ in 0..50 {
+                ticker.tick().await;
+                send_music();
+            }
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            b.screen_mixer.set_gain("a", 1.0, 1.0);
+            let mut out = [0.0_f32; 480];
+            b.screen_mixer.mix(&mut out);
+            assert!(
+                out.iter().all(|&sample| sample == 0.0),
+                "b decoded a's screen audio while it was muted"
+            );
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
             loop {
                 tokio::select! {
                     _ = ticker.tick() => {
-                        let size = stereo.encode_float(&music, &mut packet).unwrap();
-                        let _ = frames_a.send(EncodedFrame {
-                            kind: Kind::ScreenAudio,
-                            data: Bytes::copy_from_slice(&packet[..size]),
-                            duration: Duration::from_millis(20),
-                        });
-                        let mut muted = [0.0_f32; 480];
-                        b.screen_mixer.mix(&mut muted);
-                        if muted.iter().any(|&sample| sample != 0.0) {
-                            panic!("a's screen played although b muted it");
-                        }
-                        b.screen_mixer.set_gain("a", 1.0, 1.0);
+                        send_music();
                         let mut out = [0.0_f32; 480];
                         b.screen_mixer.mix(&mut out);
-                        b.screen_mixer.set_gain("a", 0.0, 1.0);
                         if out.iter().any(|&sample| sample.abs() > 0.01) {
                             break;
                         }

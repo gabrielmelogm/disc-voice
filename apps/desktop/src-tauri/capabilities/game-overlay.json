@@ -3,6 +3,6 @@
   "identifier": "game-overlay",
   "description": "A janela transparente sobre o jogo recebe quem está na sala de voz e devolve onde a pessoa moveu ou escondeu o widget",
   "windows": ["game-overlay"],
-  "platforms": ["windows"],
+  "platforms": ["windows", "linux"],
   "permissions": ["core:event:allow-listen", "core:event:allow-unlisten", "core:event:allow-emit", "core:event:allow-emit-to"]
 }

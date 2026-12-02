@@ -12,7 +12,7 @@ export default {
   overlayConflictCommand: "{keys} is already used by {command}. Pick another shortcut.",
   overlayConflictOther: "{keys} is already used by {command}. Pick another shortcut.",
   overlayConflictPtt: "{keys} is already the push-to-talk shortcut. Pick another one.",
-  overlayFailed: "Windows didn't allow this shortcut; another app may be using it. Pick another one.",
+  overlayFailed: "The system didn't allow this shortcut; another app may be using it. Pick another one.",
   groupGeneral:"General",
   groupGeneralHint: "Work even while you type",
 

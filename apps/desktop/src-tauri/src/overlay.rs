@@ -4,10 +4,9 @@
 //! the main window sends it (`overlay-state`).
 //!
 //! On Wayland a normal window can't stay on top, so the window becomes a
-//! layer-shell surface in the overlay layer of that monitor, through
-//! `libgtk-layer-shell` loaded at run time (KDE, Sway, Hyprland and other
-//! wlroots desktops; GNOME has no layer-shell). Without it, the window is
-//! only kept above others where the desktop allows it (X11).
+//! layer-shell surface in the overlay layer of that monitor (layer_shell.rs).
+//! Without it, the window is only kept above others where the desktop allows
+//! it (X11).
 //!
 //! There the overlay is part of the shared picture, so who watches sees it
 //! too. On Windows it is kept out of every capture (`WDA_EXCLUDEFROMCAPTURE`):
@@ -45,120 +44,17 @@ pub fn pick_monitor(monitors: &[(i32, i32, i32, i32)], target: Target) -> Option
 #[cfg(target_os = "linux")]
 pub mod native {
     use super::{pick_monitor, Target, LABEL};
-    use gtk::glib::translate::ToGlibPtr;
+    use crate::layer_shell::{self, is_wayland, LayerShell};
     use gtk::prelude::*;
-    use libloading::Library;
-    use std::ffi::{c_char, c_int, CStr};
-    use std::sync::OnceLock;
     use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
-
-    type Window = *mut gtk::ffi::GtkWindow;
-
-    /// The few functions of `libgtk-layer-shell` the overlay needs.
-    struct LayerShell {
-        _library: Library,
-        is_supported: Option<unsafe extern "C" fn() -> c_int>,
-        init_for_window: unsafe extern "C" fn(Window),
-        set_namespace: unsafe extern "C" fn(Window, *const c_char),
-        set_layer: unsafe extern "C" fn(Window, c_int),
-        set_anchor: unsafe extern "C" fn(Window, c_int, c_int),
-        set_exclusive_zone: unsafe extern "C" fn(Window, c_int),
-        set_keyboard_mode: Option<unsafe extern "C" fn(Window, c_int)>,
-        set_keyboard_interactivity: Option<unsafe extern "C" fn(Window, c_int)>,
-        set_monitor: unsafe extern "C" fn(Window, *mut gtk::gdk::ffi::GdkMonitor),
-    }
-
-    const LAYER_OVERLAY: c_int = 3;
-    const EDGES: [c_int; 4] = [0, 1, 2, 3];
-    const KEYBOARD_NONE: c_int = 0;
-
-    impl LayerShell {
-        fn load() -> Option<Self> {
-            // SAFETY: a plain C library; each symbol is cast to its documented signature.
-            unsafe {
-                let library = Library::new("libgtk-layer-shell.so.0").ok()?;
-                macro_rules! get {
-                    ($name:literal) => {
-                        *library.get($name).ok()?
-                    };
-                }
-                macro_rules! maybe {
-                    ($name:literal) => {
-                        library.get($name).ok().map(|symbol| *symbol)
-                    };
-                }
-                Some(Self {
-                    is_supported: maybe!(b"gtk_layer_is_supported\0"),
-                    init_for_window: get!(b"gtk_layer_init_for_window\0"),
-                    set_namespace: get!(b"gtk_layer_set_namespace\0"),
-                    set_layer: get!(b"gtk_layer_set_layer\0"),
-                    set_anchor: get!(b"gtk_layer_set_anchor\0"),
-                    set_exclusive_zone: get!(b"gtk_layer_set_exclusive_zone\0"),
-                    set_keyboard_mode: maybe!(b"gtk_layer_set_keyboard_mode\0"),
-                    set_keyboard_interactivity: maybe!(b"gtk_layer_set_keyboard_interactivity\0"),
-                    set_monitor: get!(b"gtk_layer_set_monitor\0"),
-                    _library: library,
-                })
-            }
-        }
-
-        fn get() -> Option<&'static Self> {
-            static SHELL: OnceLock<Option<LayerShell>> = OnceLock::new();
-            SHELL.get_or_init(Self::load).as_ref()
-        }
-
-        /// Turns the (not yet shown) window into an overlay of `monitor`.
-        fn attach(&self, window: &gtk::Window, monitor: Option<&gtk::gdk::Monitor>) -> bool {
-            let raw: Window = window.to_glib_none().0;
-            const NAMESPACE: &CStr = c"noxxie-overlay";
-            // SAFETY: `raw` is a live, unrealized GtkWindow owned by Tauri; the
-            // calls run on the GTK main thread (a synchronous command).
-            unsafe {
-                if let Some(is_supported) = self.is_supported {
-                    if is_supported() == 0 {
-                        return false;
-                    }
-                }
-                (self.init_for_window)(raw);
-                (self.set_namespace)(raw, NAMESPACE.as_ptr());
-                (self.set_layer)(raw, LAYER_OVERLAY);
-                for edge in EDGES {
-                    (self.set_anchor)(raw, edge, 1);
-                }
-                // Over panels too, without pushing anything aside.
-                (self.set_exclusive_zone)(raw, -1);
-                match (self.set_keyboard_mode, self.set_keyboard_interactivity) {
-                    (Some(mode), _) => mode(raw, KEYBOARD_NONE),
-                    (None, Some(interactive)) => interactive(raw, 0),
-                    (None, None) => {}
-                }
-                if let Some(monitor) = monitor {
-                    (self.set_monitor)(raw, monitor.to_glib_none().0);
-                }
-            }
-            true
-        }
-    }
-
-    fn is_wayland(display: &gtk::gdk::Display) -> bool {
-        display.type_().name().contains("Wayland")
-    }
 
     /// The desktop's monitor showing `target`, if any matches.
     fn gdk_monitor(target: Option<Target>) -> Option<gtk::gdk::Monitor> {
-        let display = gtk::gdk::Display::default()?;
-        let monitors: Vec<_> = (0..display.n_monitors())
-            .filter_map(|index| display.monitor(index))
-            .collect();
-        let geometry: Vec<_> = monitors
-            .iter()
-            .map(|monitor| {
-                let area = monitor.geometry();
-                (area.x(), area.y(), area.width(), area.height())
-            })
-            .collect();
+        let monitors = layer_shell::monitors();
+        let geometry: Vec<_> = monitors.iter().map(|(_, geometry)| *geometry).collect();
         // Without a target the desktop picks the monitor (the focused one).
-        monitors.get(pick_monitor(&geometry, target?)?).cloned()
+        let index = pick_monitor(&geometry, target?)?;
+        monitors.into_iter().nth(index).map(|(monitor, _)| monitor)
     }
 
     /// Covers the monitor with a window kept above the others, where the

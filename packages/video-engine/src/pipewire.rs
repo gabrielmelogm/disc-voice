@@ -222,6 +222,15 @@ fn max_frame_rate(value: &glib::SendValue) -> Option<gst::Fraction> {
     None
 }
 
+/// Keeps `pipewiresrc`'s buffer pool on. Older PipeWire (Ubuntu 22.04's
+/// 0.3.48, the one inside the AppImage) has no such property and always uses
+/// the pool; setting a missing property would panic.
+fn keep_buffer_pool(source: &gst::Element) {
+    if source.find_property("use-bufferpool").is_some() {
+        source.set_property("use-bufferpool", true);
+    }
+}
+
 pub(crate) fn element(name: &str) -> Result<gst::Element, String> {
     gst::ElementFactory::make(name)
         .build()
@@ -238,13 +247,19 @@ fn build_pipeline(
     let pipeline = gst::Pipeline::new();
     let source = gst::ElementFactory::make("pipewiresrc")
         .property("fd", remote.as_raw_fd())
-        .property("target-object", node)
-        // The pool keeps buffer memory valid while frames are used downstream;
-        // without it pipewiresrc hands out frames that get corrupted.
-        .property("use-bufferpool", true)
         .property("do-timestamp", true)
         .build()
         .map_err(|_| NO_PROVIDER)?;
+    // PipeWire before 0.3.64 (Ubuntu 22.04's, inside the AppImage) has no
+    // `target-object`: there the node goes in `path`, which takes its name too.
+    if source.find_property("target-object").is_some() {
+        source.set_property("target-object", node);
+    } else {
+        source.set_property("path", node);
+    }
+    // The pool keeps buffer memory valid while frames are used downstream;
+    // without it pipewiresrc hands out frames that get corrupted.
+    keep_buffer_pool(&source);
     let rate = gst::Fraction::new(mode.fps_numerator, mode.fps_denominator);
     let caps = match mode.encoding {
         Encoding::Jpeg => gst::Caps::builder("image/jpeg"),

@@ -3,13 +3,14 @@
 //! On Windows the notification plugin only names the app when it runs from an install
 //! (in `tauri dev` the toast says "Windows PowerShell"), so toasts are sent here: the
 //! app ID is registered under HKCU with its display name and icon, and each toast shows
-//! the avatar the page drew. Elsewhere the notification plugin sends them.
+//! the avatar the page drew. On Linux they go straight to the notification server over
+//! D-Bus, since the plugin drops the hints that name the app and show the avatar.
 
 use serde::Deserialize;
-use tauri::{AppHandle, Runtime};
+use std::path::PathBuf;
+use tauri::{AppHandle, Manager, Runtime};
 
 #[derive(Deserialize)]
-#[cfg_attr(not(windows), allow(dead_code))]
 pub struct Avatar {
     /// File name stem: the page derives it from what the image shows.
     key: String,
@@ -35,7 +36,6 @@ pub fn manage<R: Runtime>(app: &tauri::App<R>) {
 }
 
 /// Keeps a file name to letters, digits and dashes so the page cannot pick a path.
-#[cfg_attr(not(windows), allow(dead_code))]
 fn safe_key(key: &str) -> Option<String> {
     let key: String = key
         .chars()
@@ -45,36 +45,55 @@ fn safe_key(key: &str) -> Option<String> {
     (!key.is_empty()).then_some(key)
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
-#[cfg_attr(not(windows), allow(dead_code))]
 const MAX_AVATAR_BYTES: usize = 256 * 1024;
+const ICON: &[u8] = include_bytes!("../icons/128x128@2x.png");
+
+/// Where the app icon and the avatars are saved. In a Flatpak it is under
+/// `~/.var/app/<app id>`, which the notification server outside the sandbox can read.
+fn folder<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+    let dir = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|error| error.to_string())?
+        .join("notifications");
+    std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
+    Ok(dir)
+}
+
+/// Saves the app icon for a notification server that cannot find it by name.
+fn icon_file<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+    let icon = folder(app)?.join("app-icon.png");
+    std::fs::write(&icon, ICON).map_err(|error| error.to_string())?;
+    Ok(icon)
+}
+
+fn avatar_file<R: Runtime>(app: &AppHandle<R>, avatar: Avatar) -> Option<PathBuf> {
+    let key = safe_key(&avatar.key)?;
+    if avatar.png.len() > MAX_AVATAR_BYTES || !avatar.png.starts_with(PNG_SIGNATURE) {
+        return None;
+    }
+    let file = folder(app).ok()?.join(format!("avatar-{key}.png"));
+    // The key names the picture, so a file already there shows the same thing.
+    if !file.exists() {
+        let partial = file.with_extension("tmp");
+        std::fs::write(&partial, &avatar.png).ok()?;
+        std::fs::rename(&partial, &file).ok()?;
+    }
+    Some(file)
+}
 
 #[cfg(windows)]
 mod imp {
-    use super::{safe_key, Avatar, MAX_AVATAR_BYTES, PNG_SIGNATURE};
-    use std::path::PathBuf;
-    use tauri::{AppHandle, Manager, Runtime};
+    use super::{avatar_file, icon_file, Avatar};
+    use tauri::{AppHandle, Runtime};
     use tauri_winrt_notification::{IconCrop, Toast};
     use winreg::{enums::HKEY_CURRENT_USER, RegKey};
-
-    const ICON: &[u8] = include_bytes!("../icons/128x128@2x.png");
-
-    fn folder<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
-        let dir = app
-            .path()
-            .app_local_data_dir()
-            .map_err(|error| error.to_string())?
-            .join("notifications");
-        std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
-        Ok(dir)
-    }
 
     /// Names the app ID (the same one the installer gives its shortcut) and sets its icon.
     pub fn register<R: Runtime>(app: &AppHandle<R>) {
         let result = (|| -> Result<(), String> {
-            let icon = folder(app)?.join("app-icon.png");
-            std::fs::write(&icon, ICON).map_err(|error| error.to_string())?;
+            let icon = icon_file(app)?;
             let path = format!(
                 r"Software\Classes\AppUserModelId\{}",
                 app.config().identifier
@@ -96,21 +115,6 @@ mod imp {
         if let Err(error) = result {
             eprintln!("Não foi possível registrar as notificações: {error}");
         }
-    }
-
-    fn avatar_file<R: Runtime>(app: &AppHandle<R>, avatar: Avatar) -> Option<PathBuf> {
-        let key = safe_key(&avatar.key)?;
-        if avatar.png.len() > MAX_AVATAR_BYTES || !avatar.png.starts_with(PNG_SIGNATURE) {
-            return None;
-        }
-        let file = folder(app).ok()?.join(format!("avatar-{key}.png"));
-        // The key names the picture, so a file already there shows the same thing.
-        if !file.exists() {
-            let partial = file.with_extension("tmp");
-            std::fs::write(&partial, &avatar.png).ok()?;
-            std::fs::rename(&partial, &file).ok()?;
-        }
-        Some(file)
     }
 
     pub fn show<R: Runtime>(
@@ -140,22 +144,108 @@ mod imp {
 
 #[cfg(not(windows))]
 mod imp {
-    use super::Avatar;
+    use super::{avatar_file, icon_file, Avatar};
+    use gio::glib::{ToVariant, Variant, VariantTy};
+    use gio::prelude::FileExt;
+    use std::collections::HashMap;
+    use std::sync::OnceLock;
     use tauri::{AppHandle, Runtime};
     use tauri_plugin_notification::NotificationExt;
 
-    pub fn register<R: Runtime>(_app: &AppHandle<R>) {}
+    /// The app's icon: a theme icon name, or the path of a PNG.
+    static ICON: OnceLock<String> = OnceLock::new();
+
+    /// The name of the app's desktop file and theme icon: the app ID in a Flatpak (its
+    /// manifest renames them, and test builds have IDs of their own), the product name
+    /// in the .deb and .rpm.
+    fn desktop_entry<R: Runtime>(app: &AppHandle<R>) -> String {
+        std::env::var("FLATPAK_ID").unwrap_or_else(|_| {
+            app.config()
+                .product_name
+                .clone()
+                .unwrap_or_else(|| "noxxie".into())
+        })
+    }
+
+    /// An AppImage puts no icon in the theme, so it gets the PNG's path.
+    pub fn register<R: Runtime>(app: &AppHandle<R>) {
+        let icon = std::env::var_os("APPIMAGE")
+            .and_then(|_| icon_file(app).ok())
+            .map(|file| file.display().to_string())
+            .unwrap_or_else(|| desktop_entry(app));
+        let _ = ICON.set(icon);
+    }
+
+    fn icon<R: Runtime>(app: &AppHandle<R>) -> String {
+        ICON.get().cloned().unwrap_or_else(|| desktop_entry(app))
+    }
+
+    /// GNOME takes a notification away once the connection that sent it closes, so they
+    /// all go on one session bus connection kept for the whole run.
+    fn bus() -> Result<&'static gio::DBusConnection, String> {
+        static BUS: OnceLock<gio::DBusConnection> = OnceLock::new();
+        if let Some(bus) = BUS.get() {
+            return Ok(bus);
+        }
+        let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
+            .map_err(|error| error.to_string())?;
+        Ok(BUS.get_or_init(|| bus))
+    }
+
+    /// Sends the notification to the server of the Desktop Notifications Specification.
+    fn notify<R: Runtime>(
+        app: &AppHandle<R>,
+        title: &str,
+        body: &str,
+        avatar: Option<Avatar>,
+    ) -> Result<(), String> {
+        let mut hints: HashMap<String, Variant> = HashMap::new();
+        // Lets the shell show the app's name and icon and open the app on a click.
+        hints.insert("desktop-entry".into(), desktop_entry(app).to_variant());
+        // The page plays the app's own sound.
+        hints.insert("suppress-sound".into(), true.to_variant());
+        if let Some(file) = avatar.and_then(|avatar| avatar_file(app, avatar)) {
+            let uri = gio::File::for_path(file).uri().to_string();
+            hints.insert("image-path".into(), uri.to_variant());
+        }
+        let name = app
+            .config()
+            .product_name
+            .clone()
+            .unwrap_or_else(|| "noxxie".into());
+        let actions: Vec<String> = Vec::new();
+        let args = (name, 0u32, icon(app), title, body, actions, hints, -1i32).to_variant();
+        bus()?
+            .call_sync(
+                Some("org.freedesktop.Notifications"),
+                "/org/freedesktop/Notifications",
+                "org.freedesktop.Notifications",
+                "Notify",
+                Some(&args),
+                VariantTy::new("(u)").ok(),
+                gio::DBusCallFlags::NONE,
+                5000,
+                gio::Cancellable::NONE,
+            )
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    }
 
     pub fn show<R: Runtime>(
         app: &AppHandle<R>,
         title: &str,
         body: &str,
-        _avatar: Option<Avatar>,
+        avatar: Option<Avatar>,
     ) -> Result<(), String> {
+        let Err(error) = notify(app, title, body, avatar) else {
+            return Ok(());
+        };
+        eprintln!("Não foi possível mostrar a notificação pelo D-Bus: {error}");
         app.notification()
             .builder()
             .title(title)
             .body(body)
+            .icon(icon(app))
             .show()
             .map_err(|error| error.to_string())
     }

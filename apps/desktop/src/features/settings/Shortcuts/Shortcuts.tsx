@@ -9,9 +9,9 @@ import {
   setShortcut, shortcutText, useBindings, type Bindings, type Command, type CommandGroup, type CommandId, type ShortcutProblem,
 } from "@/lib/shortcuts";
 import { acceleratorFrom, inputSettings } from "@/lib/voiceInput";
-import { gameOverlay, type OverlayAction } from "@/lib/gameOverlay";
+import type { OverlayAction } from "@/lib/gameOverlay";
 import { defaultGameOverlayPrefs, setGameOverlayPrefs, useGameOverlayPrefs, type GameOverlayPrefs } from "@/lib/gameOverlayPrefs";
-import { useOverlayShortcutProblems } from "@/hooks/useGameOverlay";
+import { useGameOverlaySupported, useOverlayShortcutProblems } from "@/hooks/useGameOverlay";
 import { Keys } from "@/shared/ShortcutHint";
 import styles from "./Shortcuts.module.css";
 
@@ -57,7 +57,7 @@ export function RestoreAllShortcuts() {
   const t = useT(messages);
   const bindings = useBindings();
   const [prefs] = useGameOverlayPrefs();
-  const overlay = gameOverlay.supported();
+  const overlay = useGameOverlaySupported();
   const changed = COMMANDS.some(command => !isDefault(command.id, bindings)) || (overlay && overlayChanged(prefs));
   const restore = () => {
     resetAllShortcuts();
@@ -73,6 +73,7 @@ export function Shortcuts() {
   const t = useT(messages);
   const [recording, setRecording] = useState<Recording | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const overlay = useGameOverlaySupported();
 
   function recorded(id: CommandId, slot: number, accelerator: string) {
     setRecording(null);
@@ -103,7 +104,7 @@ export function Shortcuts() {
           onDismiss={() => setOutcome(null)} />)}
       </ul>
     </section>)}
-    {gameOverlay.supported() && <OverlaySection />}
+    {overlay && <OverlaySection />}
     <p className={styles.footer}><Info size={18} aria-hidden />{t("footer")}</p>
   </>;
 }
