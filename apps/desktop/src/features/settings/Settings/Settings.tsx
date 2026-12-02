@@ -136,7 +136,7 @@ export function Settings({ user, page, onPage, onClose, onLogout, onDeleteAccoun
           {page === "voice" && <DeviceSettings inCall={inCall} callDevices={callDevices} userName={user.name} voice={voice} voiceState={voiceState} />}
           {page === "profile" && <Profile key={user.id} user={user} onUserChange={onUserChange} />}
           {page === "connections" && <Connections realtime={realtime} />}
-          {page === "overlay" && <GameOverlaySettings userName={user.name} />}
+          {page === "overlay" && <GameOverlaySettings userName={user.name} onShortcuts={() => onPage("shortcuts")} />}
           {page === "shortcuts" && <Shortcuts />}
           {page === "themes" && <Themes />}
           {page === "whatsnew" && <WhatsNew />}

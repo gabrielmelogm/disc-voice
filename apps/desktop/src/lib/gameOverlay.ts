@@ -42,6 +42,8 @@ export type GameOverlayInput =
   | { type: "move"; layout: GameOverlayLayout; at: OverlayPoint }
   | { type: "layout"; layout: GameOverlayLayout }
   | { type: "hidden"; hidden: boolean }
+  /** The widget back where its layout puts it. */
+  | { type: "reset" }
   /** "Concluir" or Esc: back to letting clicks through. */
   | { type: "done" };
 
@@ -61,6 +63,15 @@ export interface ForegroundApp {
   monitor: ScreenRect;
   /** It covers its monitor without a title bar, as games do. */
   fullscreen: boolean;
+}
+
+/** What an overlay shortcut does: the interactive mode, or turning the overlay on or off. */
+export type OverlayAction = "interactive" | "toggle";
+
+/** An app with a window open. */
+export interface RunningApp {
+  exe: string;
+  title: string;
 }
 
 const STATE = "game-overlay-state";
@@ -125,11 +136,13 @@ export const gameOverlay = {
     return invoke<void>("game_watch_start", { onEvent: channel });
   },
   unwatch: () => invoke<void>("game_watch_stop"),
-  /** Binds the shortcut that toggles the interactive mode. */
-  bind: (shortcut: string, onPress: () => void) => {
-    const channel = new Channel<null>();
-    channel.onmessage = () => onPress();
-    return invoke<void>("game_overlay_bind", { shortcut, onEvent: channel });
+  /** Binds the overlay's global shortcuts; each press says what it does. */
+  bind: (shortcuts: { interactive: string | null; toggle: string | null }, onPress: (action: OverlayAction) => void) => {
+    const channel = new Channel<string>();
+    channel.onmessage = action => { if (action === "interactive" || action === "toggle") onPress(action); };
+    return invoke<void>("game_overlay_bind", { shortcuts, onEvent: channel });
   },
+  /** The apps with a window open, to add one by hand as a game. */
+  apps: () => invoke<RunningApp[]>("game_list_apps"),
   unbind: () => invoke<void>("game_overlay_unbind"),
 };

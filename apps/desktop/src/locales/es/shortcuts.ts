@@ -5,7 +5,15 @@ import type pt from "../pt-BR/shortcuts";
 export default {
   groupCall: "Llamada",
   groupCallHint: "Solo funcionan durante una llamada",
-  groupGeneral: "General",
+  groupOverlay: "Overlay en los juegos",
+  groupOverlayHint: "Funcionan dentro del juego, durante una llamada",
+  overlayInteractive: "Mover u ocultar el overlay",
+  overlayToggle: "Activar o desactivar el overlay",
+  overlayConflictCommand: "{keys} ya se usa en {command}. Elige otro atajo.",
+  overlayConflictOther: "{keys} ya se usa en {command}. Elige otro atajo.",
+  overlayConflictPtt: "{keys} ya es el atajo de pulsar para hablar. Elige otro.",
+  overlayFailed: "Windows no permitió este atajo; puede que otra app lo esté usando. Elige otro.",
+  groupGeneral:"General",
   groupGeneralHint: "Funcionan incluso mientras escribes",
 
   mute: "Silenciar / activar micrófono",

@@ -1,5 +1,37 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { DEFAULT_POSITIONS, MAX_GAMES, defaultGameOverlayPrefs, gameOverlayPrefs, parseGameOverlayPrefs, rememberGame, setGameOverlayPrefs } from "./gameOverlayPrefs";
+import {
+  DEFAULT_POSITIONS, MAX_GAMES, addGame, chooseLayout, defaultGameOverlayPrefs, gameOverlayPrefs, parseGameOverlayPrefs, rememberGame,
+  resetOverlayPosition, setGameOverlayPrefs,
+} from "./gameOverlayPrefs";
+
+describe("positions and shortcuts", () => {
+  it("moves B from its old default to the new centered one, and keeps the toggle shortcut", () => {
+    const prefs = parseGameOverlayPrefs(JSON.stringify({ positions: { avatars: { x: 0.008, y: 0.4 } }, toggleShortcut: "Alt+KeyO" }));
+    expect(prefs.positions.avatars).toEqual(DEFAULT_POSITIONS.avatars);
+    expect(prefs.toggleShortcut).toBe("Alt+KeyO");
+    expect(parseGameOverlayPrefs(JSON.stringify({ positions: { avatars: { x: 0.2, y: 0.7 } } })).positions.avatars).toEqual({ x: 0.2, y: 0.7 });
+    expect(parseGameOverlayPrefs(null).toggleShortcut).toBe("Control+Shift+Backquote");
+  });
+
+  it("picking a layout or resetting puts the widget back in its place", () => {
+    setGameOverlayPrefs({ layout: "list", positions: { list: { x: 0.5, y: 0.5 }, avatars: { x: 0.3, y: 0.3 }, pill: { x: 0.1, y: 0.9 } }, hidden: true });
+    chooseLayout("pill");
+    expect(gameOverlayPrefs().layout).toBe("pill");
+    expect(gameOverlayPrefs().positions.pill).toEqual(DEFAULT_POSITIONS.pill);
+    setGameOverlayPrefs({ layout: "avatars" });
+    resetOverlayPosition();
+    expect(gameOverlayPrefs().positions.avatars).toEqual(DEFAULT_POSITIONS.avatars);
+    expect(gameOverlayPrefs().hidden).toBe(false);
+    // The other layouts keep where they were.
+    expect(gameOverlayPrefs().positions.list).toEqual({ x: 0.5, y: 0.5 });
+  });
+
+  it("adds a game by hand, enabled", () => {
+    setGameOverlayPrefs({ games: { "web.exe": { name: "Web", enabled: false } } });
+    addGame("web.exe", "Jogo no navegador");
+    expect(gameOverlayPrefs().games["web.exe"]).toEqual({ name: "Jogo no navegador", enabled: true });
+  });
+});
 
 describe("parseGameOverlayPrefs", () => {
   it("uses the defaults for nothing or garbage", () => {

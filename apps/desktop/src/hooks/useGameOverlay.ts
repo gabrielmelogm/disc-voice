@@ -1,22 +1,32 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { VoiceState } from "@/lib/voice";
-import { gameOverlay, overlayPeople, type ForegroundApp, type GameOverlayInput, type GameOverlayState } from "@/lib/gameOverlay";
-import { rememberGame, setGameOverlayPrefs, useGameOverlayPrefs, type GameOverlayPrefs } from "@/lib/gameOverlayPrefs";
+import { gameOverlay, overlayPeople, type ForegroundApp, type GameOverlayInput, type GameOverlayState, type OverlayAction } from "@/lib/gameOverlay";
+import {
+  chooseLayout, rememberGame, resetOverlayPosition, setGameOverlayPrefs, useGameOverlayPrefs, type GameOverlayPrefs,
+} from "@/lib/gameOverlayPrefs";
 
-/** Why the overlay's shortcut isn't bound, for the settings: a clash with push-to-talk, or the system refused it. */
+/** Why an overlay shortcut isn't bound, for the settings: a clash with push-to-talk, or the system refused it. */
 export type ShortcutProblem = "conflict" | "failed" | null;
-let shortcutProblem: ShortcutProblem = null;
+export type ShortcutProblems = Record<OverlayAction, ShortcutProblem>;
+const NO_PROBLEMS: ShortcutProblems = { interactive: null, toggle: null };
+let shortcutProblems = NO_PROBLEMS;
 const problemListeners = new Set<() => void>();
-function setShortcutProblem(next: ShortcutProblem) {
-  if (next === shortcutProblem) return;
-  shortcutProblem = next;
+function setShortcutProblems(next: ShortcutProblems) {
+  if (next.interactive === shortcutProblems.interactive && next.toggle === shortcutProblems.toggle) return;
+  shortcutProblems = next;
   problemListeners.forEach(listener => listener());
 }
-export function useOverlayShortcutProblem() {
+export function useOverlayShortcutProblems() {
   return useSyncExternalStore(listener => {
     problemListeners.add(listener);
     return () => { problemListeners.delete(listener); };
-  }, () => shortcutProblem);
+  }, () => shortcutProblems);
+}
+
+/** What a press of an overlay shortcut does: the interactive mode only over a game, the switch always. */
+export function runOverlayAction(action: OverlayAction, open: boolean, toggleInteractive: () => void) {
+  if (action === "toggle") setGameOverlayPrefs(prefs => ({ enabled: !prefs.enabled }));
+  else if (open) toggleInteractive();
 }
 
 /** Whether the overlay should show over `app`: a game the person didn't turn off. */
@@ -31,10 +41,13 @@ export function applyOverlayInput(input: GameOverlayInput, stopInteractive: () =
       setGameOverlayPrefs(prefs => ({ positions: { ...prefs.positions, [input.layout]: input.at } }));
       break;
     case "layout":
-      setGameOverlayPrefs({ layout: input.layout });
+      chooseLayout(input.layout);
       break;
     case "hidden":
       setGameOverlayPrefs({ hidden: input.hidden });
+      break;
+    case "reset":
+      resetOverlayPosition();
       break;
     case "done":
       stopInteractive();
@@ -92,23 +105,33 @@ export function useGameOverlay(state: VoiceState) {
     void gameOverlay.hide().catch(() => {});
   }, [monitorKey]);
 
-  // The shortcut of the interactive mode, unless push-to-talk already uses it.
+  // The overlay's shortcuts, while in a room, even with the overlay off: one
+  // of them turns it back on. Not one push-to-talk already uses.
   const pttShortcut = state.input.mode === "ptt" ? state.input.shortcut : null;
+  const bound = supported && inRoom;
   useEffect(() => {
-    if (!active) { setShortcutProblem(null); return; }
-    if (prefs.shortcut === pttShortcut) { setShortcutProblem("conflict"); return; }
+    if (!bound) { setShortcutProblems(NO_PROBLEMS); return; }
+    const free = (accelerator: string) => accelerator !== pttShortcut;
+    const shortcuts = {
+      interactive: free(prefs.shortcut) ? prefs.shortcut : null,
+      toggle: free(prefs.toggleShortcut) ? prefs.toggleShortcut : null,
+    };
+    const clash: ShortcutProblems = {
+      interactive: shortcuts.interactive ? null : "conflict",
+      toggle: shortcuts.toggle ? null : "conflict",
+    };
     let gone = false;
-    void gameOverlay.bind(prefs.shortcut, () => { if (openRef.current) setInteractive(on => !on); })
-      .then(() => { if (!gone) setShortcutProblem(null); })
+    void gameOverlay.bind(shortcuts, action => runOverlayAction(action, openRef.current, () => setInteractive(on => !on)))
+      .then(() => { if (!gone) setShortcutProblems(clash); })
       .catch(error => {
-        console.warn("Não foi possível registrar o atalho do overlay:", error);
-        if (!gone) setShortcutProblem("failed");
+        console.warn("Não foi possível registrar os atalhos do overlay:", error);
+        if (!gone) setShortcutProblems({ interactive: clash.interactive ?? "failed", toggle: clash.toggle ?? "failed" });
       });
     return () => {
       gone = true;
       void gameOverlay.unbind().catch(() => {});
     };
-  }, [active, prefs.shortcut, pttShortcut]);
+  }, [bound, prefs.shortcut, prefs.toggleShortcut, pttShortcut]);
 
   useEffect(() => {
     if (!open) return;

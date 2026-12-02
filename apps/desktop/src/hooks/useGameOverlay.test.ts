@@ -1,6 +1,33 @@
 import { describe, expect, it, vi } from "vitest";
-import { gameOverlayPrefs, setGameOverlayPrefs } from "@/lib/gameOverlayPrefs";
-import { applyOverlayInput, overlayGame } from "./useGameOverlay";
+import { DEFAULT_POSITIONS, gameOverlayPrefs, setGameOverlayPrefs } from "@/lib/gameOverlayPrefs";
+import { applyOverlayInput, overlayGame, runOverlayAction } from "./useGameOverlay";
+
+describe("runOverlayAction", () => {
+  it("the switch turns the overlay on or off; the interactive mode needs it open", () => {
+    const toggle = vi.fn();
+    setGameOverlayPrefs({ enabled: true });
+    runOverlayAction("toggle", false, toggle);
+    expect(gameOverlayPrefs().enabled).toBe(false);
+    runOverlayAction("toggle", false, toggle);
+    expect(gameOverlayPrefs().enabled).toBe(true);
+    runOverlayAction("interactive", false, toggle);
+    expect(toggle).not.toHaveBeenCalled();
+    runOverlayAction("interactive", true, toggle);
+    expect(toggle).toHaveBeenCalledOnce();
+  });
+});
+
+describe("layout and reset from the overlay", () => {
+  it("go back to the layout's place", () => {
+    setGameOverlayPrefs({ positions: { ...DEFAULT_POSITIONS, pill: { x: 0.2, y: 0.8 }, list: { x: 0.6, y: 0.6 } } });
+    applyOverlayInput({ type: "layout", layout: "pill" }, vi.fn());
+    expect(gameOverlayPrefs().positions.pill).toEqual(DEFAULT_POSITIONS.pill);
+    setGameOverlayPrefs({ layout: "list", hidden: true });
+    applyOverlayInput({ type: "reset" }, vi.fn());
+    expect(gameOverlayPrefs().positions.list).toEqual(DEFAULT_POSITIONS.list);
+    expect(gameOverlayPrefs().hidden).toBe(false);
+  });
+});
 
 const app = { exe: "game.exe", title: "Game", fullscreen: true, monitor: { x: 0, y: 0, width: 1920, height: 1080 } };
 
