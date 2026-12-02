@@ -14,6 +14,7 @@ import { Avatar, Badge, unreadLabel } from "@/shared/ui";
 import { GlideMenu } from "@/shared/GlideMenu";
 import { ShortcutHint, useAriaShortcuts } from "@/shared/ShortcutHint";
 import { WarmTooltip, WarmTooltipGroup } from "@/shared/WarmTooltip";
+import { PulseIcon } from "@/shared/PulseIcon";
 import { useT } from "@/i18n";
 import { workspace } from "@/locales/workspace";
 import styles from "./AppBar.module.css";
@@ -41,7 +42,7 @@ export function ScreenButton({ voice, state, onAsk }: {
     <ShortcutHint command="screen" label={label}>
       <button className={`bar-button ${state.screen === "live" ? "current" : ""}`} aria-label={label} aria-pressed={active}
         disabled={!active && state.status !== "connected"} onClick={() => (active ? voice.stopScreen() : onAsk ? onAsk() : setAsking(true))}>
-        {active ? <MonitorOff size={20} /> : <MonitorUp size={20} />}
+        <PulseIcon>{active ? <MonitorOff size={20} /> : <MonitorUp size={20} />}</PulseIcon>
       </button>
     </ShortcutHint>
     {asking && <ScreenAskDialog voice={voice} state={state} onClose={() => setAsking(false)} />}
@@ -96,7 +97,7 @@ export function CameraButton({ voice, state, menuOpen, onMenu, onPicked }: {
   const button = <button className={`bar-button ${off ? "off" : ""} ${unavailable ? "unavailable" : ""}`} aria-label={label} aria-pressed={on}
     aria-disabled={unavailable || undefined} aria-describedby={notice ? "camera-notice" : undefined}
     disabled={!on && state.status !== "connected"} onClick={toggle}>
-    {state.camera === "starting" ? <LoaderCircle size={20} className="spin" /> : on ? <Video size={20} /> : <VideoOff size={20} />}
+    <PulseIcon>{state.camera === "starting" ? <LoaderCircle size={20} className="spin" /> : on ? <Video size={20} /> : <VideoOff size={20} />}</PulseIcon>
   </button>;
   return <div className={styles.splitButton}>
     {notice
@@ -154,7 +155,7 @@ export function MicButton({ voice, state, menuOpen, onMenu, onPicked, onVoiceSet
   return <div className={styles.splitButton}>
     <ShortcutHint command="mute" label={label} anchorClassName={styles.barTipAnchor}>
       <button className={`bar-button ${silent ? "off" : ""}`} aria-pressed={state.muted} aria-label={label} onClick={voice.toggleMute}>
-        {silent ? <MicOff size={20} /> : <Mic size={20} />}
+        <PulseIcon>{silent ? <MicOff size={20} /> : <Mic size={20} />}</PulseIcon>
       </button>
     </ShortcutHint>
     <div className="menu-anchor">
@@ -187,7 +188,7 @@ export function DeafenButton({ voice, state }: { voice: Voice; state: VoiceState
   const label = state.deafened ? t("undeafen") : t("deafen");
   return <ShortcutHint command="deafen" label={label}>
     <button className={`bar-button ${state.deafened ? "off" : ""}`} aria-pressed={state.deafened} aria-label={label} onClick={voice.toggleDeafen}>
-      {state.deafened ? <HeadphoneOff size={20} /> : <Headphones size={20} />}
+      <PulseIcon>{state.deafened ? <HeadphoneOff size={20} /> : <Headphones size={20} />}</PulseIcon>
     </button>
   </ShortcutHint>;
 }
