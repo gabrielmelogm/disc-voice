@@ -11,6 +11,9 @@
 //! being played, and on which monitor) and the global shortcut that lets the
 //! overlay take the mouse to move or hide the widget.
 
+// The game detection helpers only run on Windows; elsewhere only their tests use them.
+#![cfg_attr(not(windows), allow(dead_code))]
+
 use serde::{Deserialize, Serialize};
 use std::sync::{
     atomic::{AtomicIsize, AtomicU64, Ordering},
