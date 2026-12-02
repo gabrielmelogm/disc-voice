@@ -1,27 +1,22 @@
-//! Linux screen capture: the ScreenCast portal plus PipeWire, through
+//! Linux screen capture: the ScreenCast portal plus PipeWire, processed by
 //! GStreamer.
 //!
 //! The portal shows the desktop's own picker (GNOME, KDE, wlroots...) and
 //! works the same on X11, Wayland and inside a Flatpak sandbox. Its session
-//! hands out a PipeWire node that `pipewiresrc` reads with the buffer pool
-//! on, the setting that keeps camera frames valid (see `pipewire.rs`).
-//! Frames are scaled down, rate limited and encoded to JPEG for the UI.
+//! hands out a PipeWire node, read through the system's libpipewire (see
+//! `pw_stream.rs`) into an `appsrc`. Frames are rate limited, scaled down
+//! and encoded to JPEG for the UI.
 
 use crate::backend::FrameSink;
 use crate::pipewire::{element, init};
 use crate::portal::{self, Outcome};
-use crate::screen::{
-    fit, CancelToken, ScreenBackend, ScreenRequest, ScreenSource, SourceKind, Throttle,
-};
+use crate::pw_stream::VideoStream;
+use crate::screen::{fit, CancelToken, ScreenBackend, ScreenRequest, ScreenSource, SourceKind};
 use gio::{glib, prelude::*};
 use gstreamer as gst;
 use gstreamer::prelude::*;
 use gstreamer_app as gst_app;
-use std::{
-    os::fd::{AsRawFd, OwnedFd},
-    sync::Mutex,
-    time::{Duration, Instant},
-};
+use std::{os::fd::OwnedFd, time::Duration};
 
 const SCREENCAST_INTERFACE: &str = "org.freedesktop.portal.ScreenCast";
 /// `types` bits of `SelectSources`.
@@ -45,10 +40,8 @@ const NO_PORTAL: &str = "O portal de compartilhamento de tela do sistema não es
 const DENIED: &str = "O sistema recusou o compartilhamento de tela.";
 const NO_ANSWER: &str = "O sistema não respondeu ao pedido de compartilhamento de tela.";
 const NOTHING_PICKED: &str = "Nenhuma tela ou janela foi selecionada.";
-const NO_PROVIDER: &str = "O suporte do GStreamer ao PipeWire não está instalado \
-                           (pacote pipewire-gstreamer).";
 const BUILD_FAILED: &str = "Não foi possível montar a captura da tela.";
-const ENDED: &str = "O compartilhamento de tela foi encerrado.";
+pub(crate) const ENDED: &str = "O compartilhamento de tela foi encerrado.";
 
 /// Stateless: every capture runs its own portal session, so the user picks
 /// what to share each time.
@@ -86,24 +79,42 @@ impl ScreenBackend for ScreenCastBackend {
         let remote =
             portal::open_pipewire_remote(&connection, SCREENCAST_INTERFACE, &[session.handle()?])
                 .map_err(|error| format!("{DENIED} ({error})"))?;
-        let pipeline = build_pipeline(Some(&remote), stream.node_id, request, sink)?;
+        let (pipeline, appsrc) = build_pipeline(request, sink.clone())?;
+        let video = pipeline
+            .set_state(gst::State::Playing)
+            .map_err(|_| "Não foi possível iniciar a captura da tela.".to_string())
+            .and_then(|_| {
+                VideoStream::connect(
+                    Some(&remote),
+                    stream.node_id,
+                    request.frame_rate,
+                    appsrc,
+                    sink,
+                )
+            });
+        let video = match video {
+            Ok(video) => video,
+            Err(error) => {
+                let _ = pipeline.set_state(gst::State::Null);
+                return Err(error);
+            }
+        };
         let capture = ScreenCastStream {
+            _video: video,
             pipeline,
             _remote: remote,
             _session: session,
         };
-        capture
-            .pipeline
-            .set_state(gst::State::Playing)
-            .map_err(|_| "Não foi possível iniciar a captura da tela.".to_string())?;
         Ok(Some((capture, stream.source)))
     }
 }
 
-/// A running capture. Fields drop in order: the pipeline stops (in `Drop`)
-/// before its PipeWire remote closes, and the portal session ends last,
-/// which also removes the desktop's sharing indicator.
+/// A running capture. The pipeline stops first (in `Drop`), then fields
+/// drop in order: the PipeWire stream disconnects before its remote closes,
+/// and the portal session ends last, which also removes the desktop's
+/// sharing indicator.
 pub struct ScreenCastStream {
+    _video: VideoStream,
     pipeline: gst::Pipeline,
     _remote: OwnedFd,
     _session: Session,
@@ -295,8 +306,7 @@ fn parse_streams(streams: &glib::Variant) -> Vec<PortalStream> {
         .collect()
 }
 
-/// Fixed output caps for a source of `size`. The size filter must be fixed:
-/// with a range, `pipewiresrc` negotiates a 1 x 1 stream and fails.
+/// Fixed output caps for a source of `size`.
 fn scaled_caps(size: (u32, u32), request: &ScreenRequest) -> gst::Caps {
     let (width, height) = fit(size, (request.max_width, request.max_height));
     gst::Caps::builder("video/x-raw")
@@ -306,37 +316,24 @@ fn scaled_caps(size: (u32, u32), request: &ScreenRequest) -> gst::Caps {
         .build()
 }
 
-/// `remote` is the portal's PipeWire connection; `None` uses the default
-/// PipeWire daemon (only for tests against a local node).
+/// The processing half of a capture: frames pushed into the returned
+/// `appsrc` (by `VideoStream`) come out as JPEG previews and raw I420
+/// frames for the call.
 fn build_pipeline(
-    remote: Option<&OwnedFd>,
-    node_id: u32,
     request: &ScreenRequest,
     sink: FrameSink,
-) -> Result<gst::Pipeline, String> {
+) -> Result<(gst::Pipeline, gst_app::AppSrc), String> {
     let pipeline = gst::Pipeline::new();
-    let mut source = gst::ElementFactory::make("pipewiresrc")
-        // Portal streams are addressed by node ID.
-        .property("path", node_id.to_string())
-        .property("use-bufferpool", true)
-        .property("do-timestamp", true);
-    if let Some(remote) = remote {
-        source = source.property("fd", remote.as_raw_fd());
-    }
-    let source = source.build().map_err(|_| NO_PROVIDER)?;
-    // Stopping the cast from the desktop removes the node; turn that into a
-    // bus error so the UI learns that sharing ended.
-    if source.find_property("on-disconnect").is_some() {
-        source.set_property_from_str("on-disconnect", "error");
-    }
-    // System memory only: DMA-BUF frames would need a GPU download step.
-    let memory = gst::ElementFactory::make("capsfilter")
-        .property("caps", gst::Caps::builder("video/x-raw").build())
-        .build()
-        .map_err(|_| BUILD_FAILED)?;
-    // Decouples the source from scaling and encoding: the source thread
-    // only throttles, and a frame still waiting when the next one arrives is
-    // replaced, so slow encoding lowers the rate instead of adding latency.
+    // Live, timestamped on arrival; caps come with the first frame and again
+    // whenever the stream's size changes.
+    let source = gst_app::AppSrc::builder()
+        .is_live(true)
+        .do_timestamp(true)
+        .format(gst::Format::Time)
+        .build();
+    // Decouples PipeWire's thread from scaling and encoding: a frame still
+    // waiting when the next one arrives is replaced, so slow encoding lowers
+    // the rate instead of adding latency.
     let queue = gst::ElementFactory::make("queue")
         .property("max-size-buffers", 1u32)
         .property("max-size-bytes", 0u32)
@@ -391,8 +388,7 @@ fn build_pipeline(
     let (appsink, raw_sink) = (sink_element(), sink_element());
 
     let chain = [
-        source,
-        memory.clone(),
+        source.clone().upcast(),
         queue,
         scale,
         size.clone(),
@@ -416,8 +412,9 @@ fn build_pipeline(
     // before the caps reach the scaler.
     let request_size = request.clone();
     let size_filter = size;
-    let source_side = memory.static_pad("src").ok_or(BUILD_FAILED)?;
-    source_side
+    source
+        .static_pad("src")
+        .ok_or(BUILD_FAILED)?
         .add_probe(gst::PadProbeType::EVENT_DOWNSTREAM, move |_, info| {
             if let Some(gst::EventView::Caps(event)) = info.event().map(|event| event.view()) {
                 let source_size = event.caps().structure(0).and_then(|structure| {
@@ -430,32 +427,6 @@ fn build_pipeline(
                 }
             }
             gst::PadProbeReturn::Ok
-        })
-        .ok_or(BUILD_FAILED)?;
-    // Changing the size filter asks upstream to renegotiate. The scaler and
-    // converter absorb any change, but `pipewiresrc` would renegotiate the
-    // PipeWire stream and fail ("all buffers have been removed"), so the
-    // request stops here.
-    source_side
-        .add_probe(gst::PadProbeType::EVENT_UPSTREAM, |_, info| {
-            match info.event().map(|event| event.type_()) {
-                Some(gst::EventType::Reconfigure) => gst::PadProbeReturn::Drop,
-                _ => gst::PadProbeReturn::Ok,
-            }
-        })
-        .ok_or(BUILD_FAILED)?;
-
-    // On the source thread, timed by arrival, before any processing, so
-    // skipped frames cost nothing.
-    let throttle = Mutex::new(Throttle::new(request.frame_rate));
-    source_side
-        .add_probe(gst::PadProbeType::BUFFER, move |_, _| {
-            let mut throttle = throttle.lock().unwrap_or_else(|error| error.into_inner());
-            if throttle.admit(Instant::now()) {
-                gst::PadProbeReturn::Ok
-            } else {
-                gst::PadProbeReturn::Drop
-            }
         })
         .ok_or(BUILD_FAILED)?;
 
@@ -506,7 +477,7 @@ fn build_pipeline(
             }
             gst::BusSyncReply::Drop
         });
-    Ok(pipeline)
+    Ok((pipeline, source))
 }
 
 /// An I420 sample's planes without the row padding GStreamer may add.
@@ -538,6 +509,7 @@ pub(crate) fn packed_i420(sample: &gst::Sample) -> Option<(u32, u32, Vec<u8>)> {
 mod tests {
     use super::*;
     use crate::{format, ScreenEngine};
+    use std::time::Instant;
 
     fn stream_variant(node: u32, properties: &[(&str, glib::Variant)]) -> glib::Variant {
         glib::Variant::tuple_from_iter([node.to_variant(), portal::dict(properties)])
@@ -592,8 +564,9 @@ mod tests {
 
     /// Reads a local PipeWire video node through the real pipeline, e.g.
     /// `gst-launch-1.0 videotestsrc is-live=true !
-    /// video/x-raw,width=2560,height=1440,framerate=60/1 ! pipewiresink
-    /// mode=provide` and its node ID (from `pw-dump`) in NOXXIE_TEST_NODE.
+    /// video/x-raw,format=BGRx,width=2560,height=1440,framerate=60/1 !
+    /// pipewiresink mode=provide` and its node ID (from `pw-dump`) in
+    /// NOXXIE_TEST_NODE.
     #[test]
     #[ignore = "needs a PipeWire video node in NOXXIE_TEST_NODE"]
     fn scales_and_throttles_a_pipewire_node() {
@@ -614,8 +587,10 @@ mod tests {
             frame_rate,
             ..ScreenRequest::default()
         };
-        let pipeline = build_pipeline(None, node, &request, frames.begin()).unwrap();
+        let sink = frames.begin();
+        let (pipeline, appsrc) = build_pipeline(&request, sink.clone()).unwrap();
         pipeline.set_state(gst::State::Playing).unwrap();
+        let video = VideoStream::connect(None, node, frame_rate, appsrc, sink).unwrap();
         // Timed from the first frame, so start-up does not count.
         let mut last = frames.next(Duration::from_secs(5)).unwrap();
         assert!(last.is_some(), "no frame in 5 s");
@@ -632,6 +607,7 @@ mod tests {
                 raw = Some(frame);
             }
         }
+        drop(video);
         pipeline.set_state(gst::State::Null).unwrap();
         let fps = f64::from(count) / started.elapsed().as_secs_f64();
         let frame = last.unwrap();
@@ -654,6 +630,40 @@ mod tests {
             (expected * 0.8..=expected * 1.1).contains(&fps),
             "{fps:.1} fps"
         );
+    }
+
+    /// Like the desktop stopping a cast: stop the process that provides
+    /// the node in NOXXIE_TEST_NODE while this waits, and the capture must
+    /// report that sharing ended.
+    #[test]
+    #[ignore = "needs a PipeWire video node in NOXXIE_TEST_NODE, stopped by hand"]
+    fn reports_the_end_when_the_node_goes_away() {
+        use crate::backend::Frames;
+        use std::sync::Arc;
+
+        let node: u32 = std::env::var("NOXXIE_TEST_NODE")
+            .expect("NOXXIE_TEST_NODE")
+            .parse()
+            .unwrap();
+        init().unwrap();
+        let frames = Arc::new(Frames::default());
+        let request = ScreenRequest::default();
+        let sink = frames.begin();
+        let (pipeline, appsrc) = build_pipeline(&request, sink.clone()).unwrap();
+        pipeline.set_state(gst::State::Playing).unwrap();
+        let video = VideoStream::connect(None, node, request.frame_rate, appsrc, sink).unwrap();
+        assert!(frames.next(Duration::from_secs(5)).unwrap().is_some());
+        println!("streaming; stop the node's provider now");
+        let started = Instant::now();
+        let ended = loop {
+            match frames.next(Duration::from_millis(500)) {
+                Err(error) => break error,
+                Ok(_) => assert!(started.elapsed() < Duration::from_secs(60), "never ended"),
+            }
+        };
+        assert_eq!(ended, ENDED);
+        drop(video);
+        pipeline.set_state(gst::State::Null).unwrap();
     }
 
     /// Width and height from a JPEG's baseline/progressive SOF segment.
