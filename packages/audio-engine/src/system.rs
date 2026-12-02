@@ -277,6 +277,8 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     /// Needs a real audio system: `cargo test -p disc-audio -- --ignored`.
+    /// macOS captures the computer's audio in the screen's stream instead.
+    #[cfg(any(windows, target_os = "linux"))]
     #[test]
     #[ignore]
     fn captures_the_computer_audio() {
