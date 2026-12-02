@@ -150,7 +150,8 @@ export function callShares(state: VoiceState, participants: VoiceParticipant[]):
 
 /**
  * The share in focus: the one chosen, while it lasts; else the first one
- * received we still get, else any.
+ * received we still get, else any. Only its audio plays: `audibleScreen`
+ * (in `lib/voice.ts`) follows the same rule.
  */
 export function mainShare(shares: Share[], chosen: string | null): Share | undefined {
   return shares.find(s => s.peerId === chosen) ?? shares.find(s => !s.mine && !s.paused) ?? shares[0];

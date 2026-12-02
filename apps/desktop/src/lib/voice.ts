@@ -283,6 +283,20 @@ export function effectiveVolume(setting: ScreenVolume = DEFAULT_SCREEN_VOLUME) {
 }
 
 /**
+ * The peer whose screen audio we hear: the screen in focus in the call view
+ * (the same rule as `mainShare` there), so that with several screens shared
+ * only the one being watched plays. The others, and every screen while ours
+ * is in focus, stay silent; a person's voice is never affected.
+ */
+export function audibleScreen(state: Pick<VoiceState, "participants" | "peerId" | "focusedScreen" | "pausedScreens" | "localScreen">): string | null {
+  const remote = state.participants.filter(p => p.screen && p.peerId !== state.peerId).map(p => p.peerId);
+  const chosen = state.focusedScreen;
+  if (chosen && remote.includes(chosen)) return chosen;
+  if (chosen && chosen === state.peerId && state.localScreen) return null;
+  return remote.find(peerId => !state.pausedScreens[peerId]) ?? null;
+}
+
+/**
  * Whether a peer's audio track is its screen's audio rather than its voice:
  * it travels in the screen's stream, which webview peers name in signaling
  * and native peers call `disc-call-screen`. Voice streams are never named.
@@ -446,7 +460,11 @@ export class Voice {
     return () => { this.changes.delete(listener); };
   };
   private update(next: Partial<VoiceState>) {
+    const heard = audibleScreen(this.state);
     this.state = { ...this.state, ...next };
+    // The focus moved to another screen (or it ended): its audio follows at once.
+    const now = audibleScreen(this.state);
+    if (now !== heard) for (const peerId of [heard, now]) if (peerId) this.applyScreenVolume(peerId);
     this.changes.forEach(listener => listener());
   }
 
@@ -896,7 +914,9 @@ export class Voice {
   private applyScreenVolume(peerId: string) {
     const userId = this.state.participants.find(p => p.peerId === peerId)?.user.id;
     // Older clients keep sending a screen we stopped receiving: keep it silent.
-    const volume = this.state.pausedScreens[peerId] ? 0 : effectiveVolume(userId ? this.state.screenVolumes[userId] : undefined);
+    // Only the screen in focus plays; the others keep their volume for when they return to it.
+    const silent = this.state.pausedScreens[peerId] || audibleScreen(this.state) !== peerId;
+    const volume = silent ? 0 : effectiveVolume(userId ? this.state.screenVolumes[userId] : undefined);
     if (this.nativeId !== undefined) {
       if (this.nativeStates.has(peerId)) void nativeCall.setScreenVolume(peerId, volume).catch(() => {});
       return;
