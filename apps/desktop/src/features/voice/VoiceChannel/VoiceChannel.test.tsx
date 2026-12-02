@@ -218,11 +218,10 @@ describe("VoiceChannel screen sharing", () => {
     expect(order()).toEqual(["tela Caio Lima", "Amigo", "Bia", "Caio"]);
 
     const [thumb, , , last] = within(strip).getAllByRole("listitem");
-    fireEvent.dragStart(thumb);
-    fireEvent.dragEnter(last);
-    expect(last).toHaveClass("drop-target");
-    fireEvent.drop(last);
+    const layout = rowLayout();
+    dragOnto(thumb, last);
     expect(order()).toEqual(["Amigo", "Bia", "Caio", "tela Caio Lima"]);
+    layout.restore();
 
     fireEvent.keyDown(within(strip).getByRole("button", { name: /^Colocar em destaque a tela de Caio Lima\./ }), { key: "ArrowLeft", altKey: true });
     expect(order()).toEqual(["Amigo", "Bia", "tela Caio Lima", "Caio"]);
@@ -589,6 +588,29 @@ describe("VoiceChannel ping", () => {
   });
 });
 
+/**
+ * jsdom lays nothing out: puts the items of each list in a row, 188 px wide
+ * every 200 px, so the pointer can be dragged from one to another.
+ */
+function rowLayout() {
+  const index = (el: HTMLElement) => el.parentElement ? Array.from(el.parentElement.children).indexOf(el) : 0;
+  const spies = [
+    vi.spyOn(HTMLElement.prototype, "offsetParent", "get").mockImplementation(function (this: HTMLElement) { return this.parentElement; }),
+    vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function (this: HTMLElement) { return index(this) * 200; }),
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(188),
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(106),
+  ];
+  return { restore: () => spies.forEach(spy => spy.mockRestore()) };
+}
+
+/** Drags `item` by the pointer until its center is over `over`, and drops it. */
+function dragOnto(item: HTMLElement, over: HTMLElement) {
+  const x = (el: HTMLElement) => el.offsetLeft + 10;
+  fireEvent.pointerDown(item, { button: 0, pointerId: 1, clientX: x(item), clientY: 10 });
+  fireEvent.pointerMove(window, { pointerId: 1, clientX: x(over), clientY: 10 });
+  fireEvent.pointerUp(window, { pointerId: 1, clientX: x(over), clientY: 10 });
+}
+
 describe("VoiceChannel tile order", () => {
   const bob = { ...friend, peerId: "bob", screen: false, user: { ...user, id: "user-3", name: "Bob" } };
   const names = () => screen.getAllByRole("listitem").map(tile => tile.getAttribute("aria-label")!.split(/[ .]/)[0]);
@@ -598,11 +620,20 @@ describe("VoiceChannel tile order", () => {
     const view = render(<VoiceChannel {...chat()} channel={room} voice={voice() as unknown as Voice} state={state({ channel: room })} participants={[self, friend, bob]} online />);
     expect(names()).toEqual(["Amigo", "Bia", "Bob"]);
     const [first, , last] = screen.getAllByRole("listitem");
-    fireEvent.dragStart(last);
-    fireEvent.dragEnter(first);
-    expect(first).toHaveClass("drop-target");
-    fireEvent.drop(first);
+    const layout = rowLayout();
+    // A press that doesn't move is not a drag.
+    fireEvent.pointerDown(last, { button: 0, pointerId: 1, clientX: 410, clientY: 10 });
+    fireEvent.pointerUp(window, { pointerId: 1, clientX: 412, clientY: 10 });
+    expect(names()).toEqual(["Amigo", "Bia", "Bob"]);
+    // The others make room while it is held; Esc puts it back.
+    fireEvent.pointerDown(last, { button: 0, pointerId: 1, clientX: 410, clientY: 10 });
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 10, clientY: 10 });
     expect(names()).toEqual(["Bob", "Amigo", "Bia"]);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(names()).toEqual(["Amigo", "Bia", "Bob"]);
+    dragOnto(last, first);
+    expect(names()).toEqual(["Bob", "Amigo", "Bia"]);
+    layout.restore();
     // Leaving the channel view and coming back keeps it; newcomers go last.
     view.unmount();
     const carol = { ...bob, peerId: "carol", user: { ...user, id: "user-4", name: "Carol" } };
