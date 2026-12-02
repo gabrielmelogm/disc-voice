@@ -19,6 +19,8 @@ export default {
   pageConnectionsKeywords: "discord account link activity game playing music presence privacy",
   pageVoice: "Voice & video",
   pageVoiceKeywords: "microphone output audio camera webcam screen share",
+  pageOverlay: "In-game overlay",
+  pageOverlayKeywords: "overlay game games widget who speaks fullscreen",
   pageThemes: "Themes",
   pageThemesKeywords: "colors light dark system import appearance",
   pageShortcuts: "Shortcuts",
@@ -27,6 +29,7 @@ export default {
   pageWhatsNewKeywords: "news changelog update version what changed",
   themesLede: "Choose how noxxie looks. A theme only changes the colors; fonts and sizes stay the same.",
   connectionsLede: "Link other accounts to bring what you already do there into noxxie.",
+  overlayLede: "See who is in the voice room and who speaks without leaving the game.",
   whatsNewLede: "What you can do in noxxie with each new version.",
   shortcutsLede: "Control the call and search without leaving the keyboard. Click a shortcut to change its keys.",
 

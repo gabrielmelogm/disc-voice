@@ -15,6 +15,8 @@ import { TitleBar } from "./shared/TitleBar";
 import { DesktopOverlay } from "./features/voice/ScreenAnnotations";
 import { preventDefaultContextMenu } from "./lib/contextMenu";
 import { isOverlayWindow } from "./lib/desktopOverlay";
+import { isGameOverlayWindow } from "./lib/gameOverlay";
+import { GameOverlay } from "./features/voice/GameOverlay";
 import { roomChatTarget } from "./lib/roomChatWindow";
 import { RoomChatWindow } from "./features/voice/RoomChatWindow";
 import { preventFileNavigation } from "./lib/files";
@@ -23,7 +25,13 @@ import { applyAppearance } from "./lib/theme";
 const root = ReactDOM.createRoot(document.getElementById("root")!);
 // A voice room's chat popped out into a window of its own.
 const roomChat = roomChatTarget();
-if (isOverlayWindow()) {
+if (isGameOverlayWindow()) {
+  // The transparent window over a game: only the voice widget, on the dark
+  // theme's colors whatever the app's theme (it sits over the game).
+  document.documentElement.classList.add("overlay-window");
+  document.documentElement.dataset.theme = "dark";
+  root.render(<React.StrictMode><GameOverlay /></React.StrictMode>);
+} else if (isOverlayWindow()) {
   // The transparent window over the shared monitor: only the drawings. Clear
   // before the first paint, or the whole monitor would flash the app's background.
   document.documentElement.classList.add("overlay-window");

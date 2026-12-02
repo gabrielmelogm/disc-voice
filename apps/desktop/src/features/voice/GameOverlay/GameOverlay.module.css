@@ -1,0 +1,62 @@
+/* The overlay over games: the voice widget in its three layouts and the bar of the interactive mode. */
+.root { position: fixed; inset: 0; overflow: hidden; pointer-events: none; color: #fff; font-family: var(--font-sans); }
+.root.interactive { pointer-events: auto; background: rgba(8, 8, 14, .35); }
+
+.widget { position: absolute; transition: opacity .15s ease; }
+.widget.centered { transform: translateX(-50%); }
+.interactive .widget { cursor: grab; outline: 1px dashed rgba(255, 255, 255, .55); outline-offset: 6px; border-radius: 12px; }
+.interactive .widget.dragging { cursor: grabbing; }
+.widget.hiddenWidget { opacity: .3 !important; }
+
+/* Shared pieces. */
+.avatar { display: inline-flex; flex: none; position: relative; }
+.avatar :global(.avatar) { background: var(--tint); color: #1b1b1b; font-weight: 800; box-shadow: 0 0 0 2px rgba(20, 20, 30, .7); }
+.avatar :global(.avatar.is-speaking) { box-shadow: 0 0 0 2px rgba(20, 20, 30, .85), 0 0 0 4px var(--speaking); }
+.avatar :global(.avatar.is-speaking.is-muted-speaking) { box-shadow: 0 0 0 2px rgba(20, 20, 30, .85), 0 0 0 4px var(--danger); }
+.name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; text-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
+.off { flex: none; color: #ff8a8f; }
+.quiet { opacity: .62; }
+.speaking { opacity: 1; }
+.root :global(.live-tag), .preview :global(.live-tag) { flex: none; height: 15px; padding: 0 5px; gap: 3px; font-size: 8px; letter-spacing: .02em; }
+.root :global(.live-dot), .preview :global(.live-dot) { width: 4px; height: 4px; }
+
+/* A: a list of pills with names. */
+.list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.row { display: flex; align-items: center; gap: 8px; width: 208px; height: 34px; padding: 0 10px 0 4px; border-radius: var(--radius-full); background: rgba(40, 40, 62, .62); font-size: 15px; }
+.row.speaking { background: rgba(16, 16, 26, .9); }
+.list.large .row { width: 240px; height: 42px; font-size: 16px; }
+
+/* B: a column of avatars; the name shows while speaking. */
+.column { display: flex; flex-direction: column; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.columnPerson { display: flex; align-items: center; gap: 10px; }
+.columnAvatar { position: relative; display: inline-flex; }
+.badge { position: absolute; right: -6px; bottom: -4px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: rgba(60, 60, 70, .95); }
+.badge .off { width: 11px; height: 11px; }
+.columnLive { position: absolute; left: 50%; bottom: -9px; transform: translateX(-50%); }
+.label { padding: 4px 10px; border-radius: var(--radius-full); background: rgba(16, 16, 26, .82); font-size: 15px; font-weight: 700; white-space: nowrap; }
+.column.large { gap: 18px; }
+
+/* C: one pill at the top, with the room's name. */
+.pill { display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 12px 0 4px; border-radius: var(--radius-full); background: rgba(16, 16, 26, .78); font-size: 15px; white-space: nowrap; }
+.pill.large { height: 46px; font-size: 16px; }
+.pillPerson { display: inline-flex; align-items: center; gap: 6px; padding: 2px; border-radius: var(--radius-full); }
+.pillPerson.speaking { padding-right: 8px; background: rgba(60, 60, 84, .7); }
+.divider { width: 1px; height: 16px; margin: 0 4px; background: rgba(255, 255, 255, .3); }
+.room { display: inline-flex; align-items: center; gap: 6px; color: rgba(255, 255, 255, .85); font-weight: 700; }
+.roomDot { width: 7px; height: 7px; border-radius: 50%; background: var(--speaking); }
+
+/* The bar of the interactive mode, at the bottom like in the references. */
+.bar { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 6px; border-radius: var(--radius-full); background: rgba(16, 16, 26, .92); box-shadow: 0 8px 24px rgba(0, 0, 0, .45); font-size: 14px; white-space: nowrap; }
+.bar button { height: 34px; padding: 0 14px; border: 0; border-radius: var(--radius-full); background: transparent; color: rgba(255, 255, 255, .78); font: inherit; font-weight: 700; cursor: pointer; }
+.bar button:hover { background: rgba(255, 255, 255, .1); color: #fff; }
+.bar button[aria-pressed="true"] { background: rgba(255, 255, 255, .16); color: #fff; }
+.bar button:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.bar .primary { background: var(--brand); color: var(--on-brand); }
+.bar .primary:hover { background: var(--brand-hover); color: var(--on-brand); }
+.hint { padding: 0 8px; color: rgba(255, 255, 255, .55); }
+.notice { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); padding: 6px 12px; border-radius: var(--radius-full); background: rgba(16, 16, 26, .85); font-size: 13px; }
+
+/* The preview in the settings: a game-like backdrop. */
+.preview { position: relative; min-height: 220px; padding: 16px; border-radius: var(--radius-lg); overflow: hidden; color: #fff; background: linear-gradient(180deg, #2e3a66 0%, #6b5a96 48%, #d98a7a 70%, #2d2540 71%, #2d2540 100%); }
+.previewTop { display: flex; justify-content: center; }
+.previewSide { display: flex; align-items: center; min-height: 188px; }

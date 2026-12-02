@@ -10,6 +10,8 @@ mod call;
 mod camera;
 #[cfg(any(windows, target_os = "linux"))]
 mod discord_rpc;
+#[cfg(any(windows, target_os = "linux"))]
+mod game_overlay;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(any(windows, target_os = "linux"))]

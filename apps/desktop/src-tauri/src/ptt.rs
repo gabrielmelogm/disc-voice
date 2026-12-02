@@ -69,7 +69,7 @@ fn wayland() -> bool {
 
 /// Accelerators as the UI builds them: modifiers and a key code joined by
 /// `+` ("Control+Shift+KeyV", "F8", "Backquote").
-fn valid(shortcut: &str) -> bool {
+pub(crate) fn valid(shortcut: &str) -> bool {
     !shortcut.is_empty()
         && shortcut.len() <= MAX_SHORTCUT
         && shortcut

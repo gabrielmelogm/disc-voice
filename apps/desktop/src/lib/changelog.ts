@@ -28,6 +28,11 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-01",
     added: [
       {
+        "pt-BR": "No Windows, um overlay mostra sobre o jogo quem está na sala de voz e quem está falando. Escolha o layout em Configurações → Overlay nos jogos e use Ctrl + ` para mover ou ocultar.",
+        en: "On Windows, an overlay shows over your game who is in the voice room and who is speaking. Pick the layout in Settings → In-game overlay and use Ctrl + ` to move or hide it.",
+        es: "En Windows, un overlay muestra sobre el juego quién está en la sala de voz y quién habla. Elige el diseño en Configuración → Overlay en los juegos y usa Ctrl + ` para moverlo u ocultarlo.",
+      },
+      {
         "pt-BR": "Agora você pode chamar pessoas para a sala de voz em que está. Os donos de servidor podem escolher quais cargos têm essa permissão.",
         en: "You can now invite people to the voice room you're in. Server owners can choose which roles have this permission.",
         es: "Ahora puedes llamar a otras personas a la sala de voz en la que estás. Los dueños de servidores pueden elegir qué roles tienen este permiso.",
