@@ -82,6 +82,7 @@ export default {
   backToChannels: "Voltar para os canais",
   backToConversations: "Voltar para as conversas",
   searchMenu: "Buscar",
+  moreCallControls: "Mais controles da chamada",
   showDetails: "Mostrar detalhes",
   channelOptionsSoon: "Opções do canal (em breve)",
   channelOptionsSoonTitle: "Opções do canal em breve",

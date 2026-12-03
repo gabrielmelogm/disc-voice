@@ -25,25 +25,28 @@
 .bar-tip span { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
 .bar-tip-anchor:hover .bar-tip, .bar-tip-anchor:focus-within .bar-tip { opacity: 1; visibility: visible; }
 .bar-avatar { display: grid; place-items: center; width: 44px; height: 44px; flex: none; padding: 0; border: 0; border-radius: var(--radius-full); background: none; }
-/* Phone: the bar spans the width and its buttons shrink to fit it, never past the screen. Search and
-   files live in the account menu (see `compact`); the device arrows give way to Configurações → Voz. */
-@media (max-width: 720px) {
-  .app-bar { display: flex; gap: 4px; width: 100%; padding: 4px; }
-  .app-bar > *, .bar-group { min-width: 0; }
-  /* The call controls take the middle; the switcher and the account stay at the ends. */
-  .bar-group { flex: 1 1 auto; justify-content: center; gap: 4px; }
-  .bar-divider { display: none; }
-  .server-switch { flex: none; gap: 2px; height: 40px; padding: 0 4px; }
-  .server-switch-name { display: none; }
-  .app-bar :global(.bar-button), .bar-avatar { flex: 0 1 40px; width: auto; min-width: 32px; height: 40px; }
-  .app-bar :global(.bar-button).wide { flex-basis: 48px; }
-  .bar-group > :global(.call-mark-host), .bar-group > .bar-tip-anchor, .bar-group > :global(.warm-tooltip-anchor) { flex: 0 1 40px; min-width: 32px; }
-  .split-button { flex: 0 1 40px; min-width: 32px; }
-  .split-button > :global(.menu-anchor) { display: none; }
-  .split-button > :global(.bar-button), .split-button > .bar-tip-anchor > :global(.bar-button) { width: 100%; padding: 0; border-radius: var(--radius-full); }
-  .split-button > .bar-tip-anchor { flex: 1; }
-  .bar-tip { display: none; }
-}
+/* Steps the bar takes when it runs out of room (`FIT` and `useBarFit` in AppBar.tsx). */
+.no-name .server-switch-name { display: none; }
+.no-name .server-switch { gap: 4px; padding-right: 8px; }
+.no-arrows .split-button > :global(.menu-anchor) { display: none; }
+.no-arrows .split-button > :global(.bar-button), .no-arrows .split-button > .bar-tip-anchor > :global(.bar-button) { width: 44px; padding: 0; border-radius: var(--radius-full); }
+/* Dense: the bar spans the width, the call controls in the middle and the switcher and account at the ends. */
+.app-bar.dense { display: flex; gap: 4px; width: 100%; padding: 4px; }
+.dense .bar-group { flex: 1 1 auto; justify-content: center; gap: 4px; }
+.dense .bar-divider { display: none; }
+.dense .server-switch { flex: none; gap: 2px; height: 40px; padding: 0 4px; }
+.dense :global(.bar-button), .dense .bar-avatar,
+.dense .split-button > :global(.bar-button), .dense .split-button > .bar-tip-anchor > :global(.bar-button) { width: 40px; height: 40px; }
+.dense :global(.bar-button).wide { width: 48px; }
+/* Last resort: the buttons shrink, down to a size still easy to tap. */
+.squeeze > *, .squeeze .bar-group, .squeeze .bar-group > * { min-width: 0; }
+.squeeze :global(.bar-button), .squeeze .bar-avatar, .squeeze .split-button, .squeeze .bar-tip-anchor,
+.squeeze .split-button > :global(.bar-button), .squeeze .split-button > .bar-tip-anchor > :global(.bar-button) { flex: 0 1 40px; width: auto; min-width: 32px; }
+.squeeze :global(.bar-button).wide { flex-basis: 48px; }
+/* The camera and the screen behind "⋯": a short row above the button. */
+.more-controls { position: absolute; left: 50%; bottom: calc(100% + 12px); z-index: 10; display: flex; gap: 6px; padding: 6px; transform: translateX(-50%); border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--shadow-md), 0 0 0 1px var(--line); }
+.more-controls :global(.bar-button), .more-controls .split-button { flex: none; width: 44px; height: 44px; min-width: 0; }
+@media (hover: none) { .bar-tip { display: none; } }
 .bar-badge { position: absolute; top: -4px; right: -4px; display: flex; pointer-events: none; }
 .bar-badge :global(.count-badge) { box-shadow: 0 0 0 2px var(--surface-raised); }
 

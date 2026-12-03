@@ -11,7 +11,7 @@
 html, body, #root { height: 100%; }
 .window-frame { display: flex; flex-direction: column; height: 100%; }
 .window-content { flex: 1; min-height: 0; overflow: auto; }
-body { margin: 0; min-width: 360px; background: var(--surface); color: var(--ink); font-size: 14px; line-height: 1.45; }
+body { margin: 0; min-width: 280px; background: var(--surface); color: var(--ink); font-size: 14px; line-height: 1.45; }
 /* The overlay windows (game overlay, drawings over the shared monitor) sit over other apps: no page background.
    Here and not in a component's sheet, which loads later (or never, in the other overlay) and would leave the solid background. */
 html.overlay-window, html.overlay-window body, html.overlay-window #root { min-width: 0; background: transparent !important; }

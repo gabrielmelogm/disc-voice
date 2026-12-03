@@ -84,6 +84,7 @@ export default {
   backToChannels: "Back to channels",
   backToConversations: "Back to conversations",
   searchMenu: "Search",
+  moreCallControls: "More call controls",
   showDetails: "Show details",
   channelOptionsSoon: "Channel options (coming soon)",
   channelOptionsSoonTitle: "Channel options coming soon",
