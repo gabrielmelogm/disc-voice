@@ -11,7 +11,7 @@ import { api, message } from "@/lib/api";
 import type { Realtime } from "@/lib/realtime";
 import {
   DEFAULT_SCREEN_VOLUME, DEFAULT_VOICE_VOLUME, effectiveVolume, MAX_VOICE_VOLUME, screenLabel, type ScreenFeed, type ScreenVolume, type VideoFeed, type Voice, type VoiceState,
-  type SpeakingSource,
+  type SpeakingSource, type ConnectionRoute,
 } from "@/lib/voice";
 import { useSpeaking } from "@/hooks/useVoice";
 import { NativeFramePreview } from "@/features/voice/NativeFramePreview";
@@ -488,7 +488,13 @@ export function signalLevel(ms: number | null | undefined): { Icon: LucideIcon; 
   return { Icon: SignalLow, tone: "poor" };
 }
 
-/** Connection quality to a participant (to the server, for us); hover for the ping. */
+/** "direct connection (IPv6)", "via TURN (IPv4)"… */
+export function routeLabel(route: ConnectionRoute) {
+  const how = messages.t(route.relay ? "routeRelay" : "routeDirect");
+  return route.family ? `${how} (${route.family === "ipv6" ? "IPv6" : "IPv4"})` : how;
+}
+
+/** Connection quality to a participant (to the server, for us); hover for the ping and the route. */
 function SignalBadge({ voice, peerId, self }: { voice: Voice; peerId: string; self: boolean }) {
   const t = useT(messages);
   // Its own subscription: a new round trip redraws this badge, not the call.
@@ -496,7 +502,8 @@ function SignalBadge({ voice, peerId, self }: { voice: Voice; peerId: string; se
   const ms = self ? latency.server : latency.peers[peerId] ?? null;
   const { Icon, tone } = signalLevel(ms);
   const value = typeof ms === "number" ? `${ms} ms` : t("measuring");
-  const text = self ? t("pingServer", { value }) : t("ping", { value });
+  const route = self ? undefined : latency.routes[peerId];
+  const text = self ? t("pingServer", { value }) : [t("ping", { value }), route && routeLabel(route)].filter(Boolean).join(" · ");
   return <span className={`${styles.tileSignal} ${tone}`} tabIndex={0} aria-label={text}>
     <Icon size={14} aria-hidden />
     <span className={styles.tileTooltip} role="tooltip">{text}</span>

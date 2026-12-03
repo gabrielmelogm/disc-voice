@@ -118,6 +118,22 @@ impl VideoSource {
     }
 }
 
+/// The path of a peer's selected ICE candidate pair, shown on its tile.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct CallRoute {
+    /// `None` when neither candidate carries an IP (an mDNS name).
+    pub family: Option<IpFamily>,
+    /// Either side relays through TURN.
+    pub relay: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum IpFamily {
+    Ipv4,
+    Ipv6,
+}
+
 /// What the engine tells the UI. Peer IDs are the API's call peer IDs.
 #[derive(Clone, Debug, Serialize)]
 #[serde(
@@ -137,6 +153,12 @@ pub enum CallEvent {
     /// Round trip to a peer in milliseconds, when it changes; `None` until
     /// measured.
     Latency { peer_id: String, ms: Option<u32> },
+    /// How the media reaches a peer, when it changes; `None` until ICE
+    /// selects a candidate pair.
+    Route {
+        peer_id: String,
+        route: Option<CallRoute>,
+    },
     /// Who is speaking now; includes our own peer ID while unmuted.
     Speaking { peer_ids: Vec<String> },
     /// A peer's screen or camera started (first picture decoded) or ended.

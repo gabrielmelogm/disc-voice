@@ -5,7 +5,7 @@ import { nativeCall, type CallEvent } from "./nativeCall";
 import { nativeCamera } from "./nativeCamera";
 import { nativeScreen } from "./nativeScreen";
 import { nativePtt } from "./ptt";
-import { CAMERA_QUALITIES, Voice, audibleScreen, roundTripMs, videoSource } from "./voice";
+import { CAMERA_QUALITIES, Voice, audibleScreen, connectionRoute, roundTripMs, videoSource } from "./voice";
 import type { Realtime } from "./realtime";
 
 const share = vi.hoisted(() => ({
@@ -1513,5 +1513,22 @@ describe("round trip from WebRTC stats", () => {
       { id: "R2", type: "remote-inbound-rtp", roundTripTime: 0.15 },
     ))).toBe(150);
     expect(roundTripMs(report({ id: "A", type: "candidate-pair", nominated: true, state: "succeeded" }))).toBeNull();
+  });
+
+  it("describes the route of the selected ICE pair", () => {
+    const pair = (local: Record<string, unknown>, remote: Record<string, unknown>) => report(
+      { id: "T", type: "transport", selectedCandidatePairId: "P" },
+      { id: "P", type: "candidate-pair", localCandidateId: "L", remoteCandidateId: "R" },
+      { id: "L", type: "local-candidate", ...local },
+      { id: "R", type: "remote-candidate", ...remote },
+    );
+    expect(connectionRoute(pair({ address: "2804:14c::1", candidateType: "host" }, { address: "2804:7f0::9", candidateType: "srflx" })))
+      .toEqual({ family: "ipv6", relay: false });
+    expect(connectionRoute(pair({ address: "203.0.113.7", candidateType: "srflx" }, { address: "198.51.100.2", candidateType: "relay" })))
+      .toEqual({ family: "ipv4", relay: true });
+    // A peer behind an mDNS name, and an old browser with `ip` only.
+    expect(connectionRoute(pair({ ip: "192.168.0.5", candidateType: "host" }, { address: "f1c2.local", candidateType: "host" })))
+      .toEqual({ family: "ipv4", relay: false });
+    expect(connectionRoute(report({ id: "T", type: "transport" }))).toBeNull();
   });
 });

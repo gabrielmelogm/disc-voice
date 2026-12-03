@@ -51,7 +51,8 @@ function chat() {
   return { realtime: realtime().client, revision: 1 };
 }
 
-function voice(latency: CallLatency = { peers: {}, server: null }, speaking: string[] = []) {
+function voice(partial: Partial<CallLatency> = {}, speaking: string[] = []) {
+  const latency: CallLatency = { peers: {}, server: null, routes: {}, ...partial };
   return {
     getLatency: () => latency, subscribeLatency: () => () => {}, ...speakingStore(speaking),
     startScreen: vi.fn().mockResolvedValue(undefined), stopScreen: vi.fn(), focusScreen: vi.fn(), setScreenPaused: vi.fn(), watchOwnScreen: vi.fn(), join: vi.fn(), leave: vi.fn(), hangUp: vi.fn(), toggleMute: vi.fn(), toggleDeafen: vi.fn(),
@@ -727,6 +728,13 @@ describe("VoiceChannel ping", () => {
     expect(within(signal).getByRole("tooltip", { hidden: true })).toHaveTextContent("Ping: 212 ms");
     const ours = within(screen.getByRole("listitem", { name: /^Amigo \(você\)/ })).getByLabelText("Ping com o servidor: 34 ms");
     expect(ours).toHaveClass("good");
+  });
+
+  it("tells a direct connection from one relayed through TURN", () => {
+    const view = render(<VoiceChannel {...chat()} channel={channel} voice={voice({ peers: { friend: 30 }, routes: { friend: { family: "ipv6", relay: false } } }) as unknown as Voice} state={state()} participants={[self, friend]} online />);
+    expect(screen.getByLabelText("Ping: 30 ms · conexão direta (IPv6)")).toBeInTheDocument();
+    view.rerender(<VoiceChannel {...chat()} channel={channel} voice={voice({ peers: { friend: 90 }, routes: { friend: { family: "ipv4", relay: true } } }) as unknown as Voice} state={state()} participants={[self, friend]} online />);
+    expect(screen.getByLabelText("Ping: 90 ms · via TURN (IPv4)")).toBeInTheDocument();
   });
 
   it("says it is measuring until a ping arrives, and hides it outside the call", () => {

@@ -22,7 +22,7 @@
 
 use crate::{
     audio::Decoder,
-    engine::{CallEvent, Shared, VideoSource},
+    engine::{CallEvent, CallRoute, IpFamily, Shared, VideoSource},
     frames,
     hub::{PeerSinks, Sink},
     keyframes::{asks_keyframe, KeyframeRequests, UNKNOWN_RTT},
@@ -31,7 +31,7 @@ use crate::{
 use rtc::{
     interceptor::Slot,
     media_stream::MediaStreamTrack,
-    peer_connection::transport::RTCDtlsRole,
+    peer_connection::transport::{RTCDtlsRole, RTCIceCandidate, RTCIceCandidateType},
     rtp_transceiver::rtp_sender::{
         RTCPFeedback, RTCRtpCodec, RTCRtpCodecParameters, RTCRtpCodingParameters,
         RTCRtpEncodingParameters, RtpCodecKind,
@@ -283,7 +283,7 @@ async fn connect(
         .with_media_engine(media)
         .with_interceptor_registry(registry)
         .with_handler(Arc::new(Handler { commands }))
-        .with_udp_addrs(vec!["0.0.0.0:0".to_owned()])
+        .with_udp_addrs(udp_addrs(has_ipv6_route()))
         .build()
         .await?;
     let pc: Arc<dyn PeerConnection> = Arc::new(pc);
@@ -299,6 +299,64 @@ async fn connect(
         screen_audio,
         rtt,
     })
+}
+
+/// Local UDP addresses for ICE. webrtc-rs expands each wildcard into one
+/// socket per usable interface of that family (skipping loopback and
+/// link-local), and again on every ICE restart.
+///
+/// IPv6 matters on home fiber: IPv4 there is often behind carrier-grade NAT,
+/// where two homes cannot reach each other without TURN, while each device
+/// has a public IPv6 address that only needs the routers' outbound state.
+/// It is left out without an IPv6 route, since webrtc-rs would then bind
+/// `[::]` itself and announce `::`, which no peer can reach.
+fn udp_addrs(ipv6: bool) -> Vec<String> {
+    let mut addrs = vec!["0.0.0.0:0".to_owned()];
+    if ipv6 {
+        addrs.push("[::]:0".to_owned());
+    }
+    addrs
+}
+
+/// Whether the machine can route to the IPv6 internet. Connecting a UDP
+/// socket only consults the routing table: nothing is sent.
+fn has_ipv6_route() -> bool {
+    let Ok(socket) = std::net::UdpSocket::bind("[::]:0") else {
+        return false;
+    };
+    // Any global address works; this one is Google's public DNS.
+    socket.connect("[2001:4860:4860::8888]:53").is_ok()
+        && socket
+            .local_addr()
+            .is_ok_and(|addr| !addr.ip().is_unspecified() && !addr.ip().is_loopback())
+}
+
+/// The route of the selected ICE pair; `None` until ICE selects one.
+async fn selected_route(sender: &Arc<dyn RtpSender>) -> Option<CallRoute> {
+    let transport = sender.transport().await.ok()??;
+    let pair = transport
+        .ice_transport()
+        .get_selected_candidate_pair()
+        .await
+        .ok()??;
+    Some(route_of(pair.local(), pair.remote()))
+}
+
+fn route_of(local: &RTCIceCandidate, remote: &RTCIceCandidate) -> CallRoute {
+    let family = |candidate: &RTCIceCandidate| {
+        candidate
+            .address
+            .parse::<std::net::IpAddr>()
+            .ok()
+            .map(|ip| match ip {
+                std::net::IpAddr::V4(_) => IpFamily::Ipv4,
+                std::net::IpAddr::V6(_) => IpFamily::Ipv6,
+            })
+    };
+    CallRoute {
+        family: family(local).or_else(|| family(remote)),
+        relay: local.typ == RTCIceCandidateType::Relay || remote.typ == RTCIceCandidateType::Relay,
+    }
 }
 
 fn state_name(state: RTCPeerConnectionState) -> &'static str {
@@ -790,12 +848,14 @@ async fn run(
             }
         }));
     }
-    // The UI shows the round trip on the peer's tile.
+    // The UI shows the round trip and the route on the peer's tile.
     {
         let (rtt, shared, id) = (peer.conn.rtt.clone(), peer.shared.clone(), peer.id.clone());
+        let sender = peer.conn.audio.sender.clone();
         peer.receivers.push(tokio::spawn(async move {
             let mut interval = tokio::time::interval(LATENCY_EVERY);
             let mut previous = UNKNOWN_RTT;
+            let mut previous_route = None;
             loop {
                 interval.tick().await;
                 let now = rtt.load(Ordering::Relaxed);
@@ -804,6 +864,14 @@ async fn run(
                     shared.emit(CallEvent::Latency {
                         peer_id: id.clone(),
                         ms: (now != UNKNOWN_RTT).then_some(now),
+                    });
+                }
+                let route = selected_route(&sender).await;
+                if route != previous_route {
+                    previous_route = route;
+                    shared.emit(CallEvent::Route {
+                        peer_id: id.clone(),
+                        route,
                     });
                 }
             }
@@ -925,6 +993,38 @@ mod tests {
     }
 
     #[test]
+    fn describes_the_route_of_a_candidate_pair() {
+        let candidate = |address: &str, typ| RTCIceCandidate {
+            address: address.to_owned(),
+            typ,
+            ..Default::default()
+        };
+        let host6 = candidate("2804:14c::1", RTCIceCandidateType::Host);
+        let srflx4 = candidate("203.0.113.7", RTCIceCandidateType::Srflx);
+        let relay4 = candidate("198.51.100.2", RTCIceCandidateType::Relay);
+        let mdns = candidate("f1c2.local", RTCIceCandidateType::Host);
+        let route = |family, relay| CallRoute { family, relay };
+        assert_eq!(route_of(&host6, &host6), route(Some(IpFamily::Ipv6), false));
+        assert_eq!(
+            route_of(&srflx4, &relay4),
+            route(Some(IpFamily::Ipv4), true)
+        );
+        assert_eq!(
+            route_of(&relay4, &srflx4),
+            route(Some(IpFamily::Ipv4), true)
+        );
+        // A peer behind an mDNS name: the family comes from our side.
+        assert_eq!(route_of(&mdns, &srflx4), route(Some(IpFamily::Ipv4), false));
+        assert_eq!(route_of(&mdns, &mdns), route(None, false));
+    }
+
+    #[test]
+    fn binds_ipv6_only_with_a_route() {
+        assert_eq!(udp_addrs(false), vec!["0.0.0.0:0"]);
+        assert_eq!(udp_addrs(true), vec!["0.0.0.0:0", "[::]:0"]);
+    }
+
+    #[test]
     fn reads_the_ice_username_fragment() {
         assert_eq!(
             ufrag("v=0\r\na=ice-ufrag:Xy12\r\na=ice-pwd:p\r\n"),
@@ -939,6 +1039,21 @@ mod tests {
 
     /// Two native peers in one process, signaling through each other's
     /// events exactly as the UI relays them over the socket.
+    /// Keeps a's round trip to b from any event that goes by.
+    fn note_round_trip(round_trip: &mut Option<u32>, from: &str, event: &CallEvent) {
+        if let (
+            "a",
+            CallEvent::Latency {
+                peer_id,
+                ms: Some(ms),
+            },
+        ) = (from, event)
+        {
+            assert_eq!(peer_id, "b");
+            *round_trip = Some(*ms);
+        }
+    }
+
     #[test]
     fn two_native_peers_connect_and_exchange_voice_screen_and_camera() {
         let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -970,22 +1085,28 @@ mod tests {
 
             let mut connected = (false, false);
             let mut descriptions = 0;
+            // The engine reports the round trip only when it changes, and on
+            // loopback it settles at once: it may arrive during any step.
+            let mut round_trip = None;
             let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
             let mut ticker = tokio::time::interval(Duration::from_millis(20));
             loop {
                 tokio::select! {
-                    Some((from, event)) = events.recv() => match (from, event) {
-                        (_, CallEvent::Signal { ref data, .. }) if data.get("description").is_some() => {
-                            descriptions += 1;
-                            let data = data.clone();
-                            if from == "a" { peer_b.send(PeerCommand::Remote(data)) } else { peer_a.send(PeerCommand::Remote(data)) }
+                    Some((from, event)) = events.recv() => {
+                        note_round_trip(&mut round_trip, from, &event);
+                        match (from, event) {
+                            (_, CallEvent::Signal { ref data, .. }) if data.get("description").is_some() => {
+                                descriptions += 1;
+                                let data = data.clone();
+                                if from == "a" { peer_b.send(PeerCommand::Remote(data)) } else { peer_a.send(PeerCommand::Remote(data)) }
+                            }
+                            ("a", CallEvent::Signal { data, .. }) => peer_b.send(PeerCommand::Remote(data)),
+                            ("b", CallEvent::Signal { data, .. }) => peer_a.send(PeerCommand::Remote(data)),
+                            ("a", CallEvent::PeerState { state, .. }) => connected.0 |= state == "connected",
+                            ("b", CallEvent::PeerState { state, .. }) => connected.1 |= state == "connected",
+                            (_, CallEvent::Error { message }) => panic!("call error: {message}"),
+                            _ => {}
                         }
-                        ("a", CallEvent::Signal { data, .. }) => peer_b.send(PeerCommand::Remote(data)),
-                        ("b", CallEvent::Signal { data, .. }) => peer_a.send(PeerCommand::Remote(data)),
-                        ("a", CallEvent::PeerState { state, .. }) => connected.0 |= state == "connected",
-                        ("b", CallEvent::PeerState { state, .. }) => connected.1 |= state == "connected",
-                        (_, CallEvent::Error { message }) => panic!("call error: {message}"),
-                        _ => {}
                     },
                     _ = ticker.tick() => {
                         let size = encoder.encode_float(&tone, &mut packet).unwrap();
@@ -1027,6 +1148,7 @@ mod tests {
                 loop {
                     tokio::select! {
                         Some((from, event)) = events.recv() => {
+                            note_round_trip(&mut round_trip, from, &event);
                             if let ("b", CallEvent::Video { peer_id, source: got, active: true }) = (from, event) {
                                 assert_eq!(peer_id, "a");
                                 assert_eq!(got, source, "video arrived as the wrong source");
@@ -1080,6 +1202,7 @@ mod tests {
             loop {
                 tokio::select! {
                     Some((from, event)) = events.recv() => {
+                        note_round_trip(&mut round_trip, from, &event);
                         if let ("b", CallEvent::Video { active: false, .. }) = (from, event) {
                             panic!("b turned a's paused screen off");
                         }
@@ -1152,15 +1275,9 @@ mod tests {
             // the round trip, which is tiny on loopback.
             let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
             let mut ticker = tokio::time::interval(Duration::from_millis(20));
-            loop {
+            while round_trip.is_none() {
                 tokio::select! {
-                    Some((from, event)) = events.recv() => {
-                        if let ("a", CallEvent::Latency { peer_id, ms: Some(ms) }) = (from, event) {
-                            assert_eq!(peer_id, "b");
-                            assert!(ms < 200, "{ms} ms on loopback");
-                            break;
-                        }
-                    },
+                    Some((from, event)) = events.recv() => note_round_trip(&mut round_trip, from, &event),
                     _ = ticker.tick() => {
                         let size = encoder.encode_float(&tone, &mut packet).unwrap();
                         let _ = frames_a.send(EncodedFrame {
@@ -1172,6 +1289,8 @@ mod tests {
                     _ = tokio::time::sleep_until(deadline) => panic!("a never measured the round trip to b"),
                 }
             }
+            let ms = round_trip.unwrap();
+            assert!(ms < 200, "{ms} ms on loopback");
 
             peer_a.send(PeerCommand::Close);
             peer_b.send(PeerCommand::Close);
