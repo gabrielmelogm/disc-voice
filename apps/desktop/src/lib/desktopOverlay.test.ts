@@ -1,7 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RealtimeCommand, ScreenInfo, User, VoiceParticipant } from "@noxxie/shared";
 import { ScreenAnnotations } from "./annotations";
-import { desktopDrawing, overlayTarget } from "./desktopOverlay";
+import { desktopDrawing, OVERLAY_EVERY_MS, overlaySender, overlayTarget } from "./desktopOverlay";
 import { applyOverlayInput, overlayState } from "@/features/voice/ScreenAnnotations/DesktopOverlay";
 
 const info = (overrides: Partial<ScreenInfo>): ScreenInfo =>
@@ -57,5 +57,66 @@ describe("drawing over the shared screen", () => {
     desktopDrawing.set({ open: false });
     expect(desktopDrawing.get()).toEqual({ open: false, drawing: false });
     vi.useRealTimers();
+  });
+});
+
+describe("updates of the overlay", () => {
+  // The main window is minimized or in the tray while we share: no animation
+  // frames there, and a hidden page's timers run only once a second.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    vi.stubGlobal("requestAnimationFrame", () => 0);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+  const tick = () => Promise.resolve();
+
+  it("sends the first change right away, once for a burst, without animation frames", async () => {
+    const send = vi.fn();
+    const sender = overlaySender(send);
+    sender.schedule();
+    sender.schedule();
+    sender.schedule();
+    await tick();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds a change made too soon for a timer, or sends it with the next change once on time", async () => {
+    const send = vi.fn();
+    const sender = overlaySender(send);
+    sender.schedule();
+    await tick();
+    sender.schedule();
+    await tick();
+    expect(send).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(OVERLAY_EVERY_MS);
+    expect(send).toHaveBeenCalledTimes(2);
+
+    // The timer is late (a hidden page): the next change on time goes now and replaces it.
+    sender.schedule();
+    await tick();
+    expect(send).toHaveBeenCalledTimes(2);
+    vi.setSystemTime(Date.now() + OVERLAY_EVERY_MS);
+    sender.schedule();
+    await tick();
+    expect(send).toHaveBeenCalledTimes(3);
+    vi.advanceTimersByTime(1_000);
+    expect(send).toHaveBeenCalledTimes(3);
+  });
+
+  it("sends nothing once stopped", async () => {
+    const send = vi.fn();
+    const sender = overlaySender(send);
+    sender.schedule();
+    await tick();
+    sender.schedule();
+    sender.stop();
+    await tick();
+    vi.advanceTimersByTime(1_000);
+    sender.schedule();
+    await tick();
+    expect(send).toHaveBeenCalledTimes(1);
   });
 });

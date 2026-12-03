@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { DrawColor, DrawTool, ScreenInfo, ScreenPoint, VoiceParticipant } from "@noxxie/shared";
 import { pointerColor, toPoint, type ScreenAnnotations } from "@/lib/annotations";
-import { desktopDrawing, desktopOverlay, overlayTarget, type OverlayInput, type OverlayState, type OverlayTarget } from "@/lib/desktopOverlay";
+import { desktopDrawing, desktopOverlay, overlaySender, overlayTarget, type OverlayInput, type OverlayState, type OverlayTarget } from "@/lib/desktopOverlay";
 import { Cursor, Drawings, DrawToolbar } from "./ScreenAnnotations";
 import styles from "./ScreenAnnotations.module.css";
 
@@ -134,16 +134,16 @@ export function useDesktopOverlay(store: ScreenAnnotations, peerId: string, scre
   useEffect(() => {
     if (!key || !desktopOverlay.supported()) return;
     const target = JSON.parse(key) as OverlayTarget;
-    let frame = 0;
     let gone = false;
     let interactive = false;
-    const send = () => {
-      frame = 0;
+    // About once a frame at most, however fast the pointers move, but not on
+    // animation frames: they stop while this window is minimized or hidden,
+    // which is how it usually is while we share (see `overlaySender`).
+    const sender = overlaySender(() => {
       const { peerId, participants } = latest.current;
       void desktopOverlay.send(overlayState(store, peerId, participants, desktopDrawing.get().drawing)).catch(() => {});
-    };
-    // At most once a frame, however fast the pointers move.
-    const schedule = () => { if (!frame) frame = requestAnimationFrame(send); };
+    });
+    const schedule = sender.schedule;
     const offStore = store.subscribe(schedule);
     const offDrawing = desktopDrawing.subscribe(() => {
       const { drawing } = desktopDrawing.get();
@@ -162,7 +162,7 @@ export function useDesktopOverlay(store: ScreenAnnotations, peerId: string, scre
       .catch(error => console.warn("Não foi possível desenhar sobre a tela:", error));
     return () => {
       gone = true;
-      cancelAnimationFrame(frame);
+      sender.stop();
       offStore();
       offDrawing();
       unlisteners.forEach(unlisten => unlisten());
