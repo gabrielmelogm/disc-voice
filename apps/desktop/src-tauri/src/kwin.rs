@@ -72,12 +72,16 @@ pub fn available() -> bool {
 /// A script loaded in KWin; dropping it unloads it.
 pub struct Script {
     stop: Arc<AtomicBool>,
+    /// The thread's own context, to wake it up when the script drops.
+    context: glib::MainContext,
     thread: Option<JoinHandle<()>>,
 }
 
 impl Drop for Script {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
+        // Also stops a thread that has not blocked yet: its next wait returns at once.
+        self.context.wakeup();
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
@@ -93,13 +97,16 @@ type OnReport = Box<dyn Fn(String) + Send>;
 pub fn start(name: String, source: String, on_report: OnReport) -> Result<Script, String> {
     let stop = Arc::new(AtomicBool::new(false));
     let flag = stop.clone();
+    let context = glib::MainContext::new();
+    let own = context.clone();
     let (ready_tx, ready_rx) = mpsc::sync_channel(1);
     let thread = thread::Builder::new()
         .name("noxxie-kwin".into())
-        .spawn(move || run(name, source, on_report, flag, ready_tx))
+        .spawn(move || run(name, source, on_report, flag, own, ready_tx))
         .map_err(|error| error.to_string())?;
     let mut script = Script {
         stop,
+        context,
         thread: Some(thread),
     };
     match ready_rx.recv() {
@@ -131,9 +138,9 @@ fn run(
     source: String,
     on_report: OnReport,
     stop: Arc<AtomicBool>,
+    context: glib::MainContext,
     ready: mpsc::SyncSender<Result<(), String>>,
 ) {
-    let context = glib::MainContext::new();
     let _ = context.with_thread_default(|| {
         let loaded = match load(&name, &source, on_report) {
             Ok(loaded) => loaded,
@@ -144,10 +151,10 @@ fn run(
             }
         };
         let _ = ready.send(Ok(()));
+        // Sleeps until a D-Bus message or the wakeup from `Drop`, instead of
+        // polling every few milliseconds.
         while !stop.load(Ordering::Relaxed) {
-            if !context.iteration(false) {
-                thread::sleep(Duration::from_millis(5));
-            }
+            context.iteration(true);
         }
         unload(&loaded.connection, &name);
         loaded

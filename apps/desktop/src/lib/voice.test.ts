@@ -1048,18 +1048,24 @@ describe("webcam in a call (webview)", () => {
 
   it("reads each peer's round trip every few seconds and forgets it when they leave", async () => {
     const { voice, event, serverLatency } = await inCall();
-    expect(voice.getSnapshot().serverLatency).toBe(30);
+    expect(voice.getLatency().server).toBe(30);
+    // A heartbeat redraws only what shows the round trip, never the whole app.
+    const app = vi.fn(), tiles = vi.fn();
+    const offApp = voice.subscribe(app), offTiles = voice.subscribeLatency(tiles);
     serverLatency(55);
-    expect(voice.getSnapshot().serverLatency).toBe(55);
+    expect(voice.getLatency().server).toBe(55);
+    expect(app).not.toHaveBeenCalled();
+    expect(tiles).toHaveBeenCalledTimes(1);
+    offApp(); offTiles();
     CameraPeer.all[0].stats = new Map([
       ["T1", { id: "T1", type: "transport", selectedCandidatePairId: "P2" }],
       ["P1", { id: "P1", type: "candidate-pair", currentRoundTripTime: 0.3 }],
       ["P2", { id: "P2", type: "candidate-pair", currentRoundTripTime: 0.0424 }],
     ]);
     await vi.advanceTimersByTimeAsync(2_000);
-    expect(voice.getSnapshot().latency).toEqual({ remote: 42 });
+    expect(voice.getLatency().peers).toEqual({ remote: 42 });
     event({ type: "voice.participants", serverId: "server-1", channelId: channel.id, participants: [{ ...participant, peerId: "a-self" }] });
-    expect(voice.getSnapshot().latency).toEqual({});
+    expect(voice.getLatency().peers).toEqual({});
     voice.dispose();
   });
 
@@ -1365,14 +1371,14 @@ describe("native calls (Linux: WebKitGTK has no WebRTC)", () => {
   it("shows the round trip the engine measures to each peer", async () => {
     const { voice, event, engine } = await inNativeCall();
     engine.emit({ type: "latency", peerId: "remote", ms: 87 });
-    expect(voice.getSnapshot().latency).toEqual({ remote: 87 });
+    expect(voice.getLatency().peers).toEqual({ remote: 87 });
     engine.emit({ type: "latency", peerId: "stranger", ms: 5 });
-    expect(voice.getSnapshot().latency).toEqual({ remote: 87 });
+    expect(voice.getLatency().peers).toEqual({ remote: 87 });
     engine.emit({ type: "latency", peerId: "remote", ms: null });
-    expect(voice.getSnapshot().latency).toEqual({});
+    expect(voice.getLatency().peers).toEqual({});
     engine.emit({ type: "latency", peerId: "remote", ms: 90 });
     event({ type: "voice.participants", serverId: "server-1", channelId: channel.id, participants: [participant] });
-    expect(voice.getSnapshot().latency).toEqual({});
+    expect(voice.getLatency().peers).toEqual({});
     voice.dispose();
   });
 
