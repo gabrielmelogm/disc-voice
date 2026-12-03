@@ -6,4 +6,9 @@
 .floating-panel:hover .floating-panel-handle span, .floating-panel.resizing .floating-panel-handle span, .floating-panel-handle:focus-visible span { opacity: 1; }
 .floating-panel-handle:focus-visible { outline: none; }
 .floating-panel-header { flex: none; display: flex; align-items: center; gap: 4px; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--line); }
+/* Phone: the panel takes the whole screen above the dock, one thing at a time (closing it goes back). */
+@media (max-width: 720px) {
+  .floating-panel { inset: 0; width: auto; padding-bottom: 72px; border-radius: 0; box-shadow: none; }
+  .floating-panel-handle { display: none; }
+}
 .floating-panel-header h2 { flex: 1; min-width: 0; font-size: 17px; line-height: 24px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

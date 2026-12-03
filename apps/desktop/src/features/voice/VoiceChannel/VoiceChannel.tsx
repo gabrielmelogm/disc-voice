@@ -14,6 +14,7 @@ import {
   type SpeakingSource,
 } from "@/lib/voice";
 import { useSpeaking } from "@/hooks/useVoice";
+import { isCompact } from "@/hooks/useCompact";
 import { NativeFramePreview } from "@/features/voice/NativeFramePreview";
 import { AnnotationLayer, DrawPermissions, DrawToolbar, PointersBadge, ToolButton, useAnnotations, type AnnotationTool } from "@/features/voice/ScreenAnnotations";
 import { ProfileButton, useUserMenu } from "@/features/profile/ProfileCard";
@@ -119,7 +120,7 @@ function cameraOn(participant: VoiceParticipant, state: VoiceState, active: bool
  * puts it in full screen, as with a screen; the button goes back to the grid
  * (or to the shared screen).
  */
-function SpotlightStage({ participant, self, camera, feed, speakers, sharing, strip, onExit, end }: {
+function SpotlightStage({ participant, self, camera, feed, speakers, sharing, strip, onExit, end, start }: {
   participant: VoiceParticipant; self: boolean;
   /** Who speaks in our call. */
   speakers: SpeakingSource;
@@ -130,6 +131,7 @@ function SpotlightStage({ participant, self, camera, feed, speakers, sharing, st
   strip: ReactNode;
   onExit: () => void;
   end?: ReactNode;
+  start?: ReactNode;
 }) {
   const t = useT(messages);
   const speaking = useSpeaking(speakers, participant.peerId);
@@ -140,6 +142,7 @@ function SpotlightStage({ participant, self, camera, feed, speakers, sharing, st
   const label = camera ? (self ? t("yourCamera") : t("cameraOf", { name })) : self ? `${name} ${t("youSuffix")}` : name;
   return <>
     <header className={styles.stageHeader}>
+      {start}
       <h1>{label}</h1>
       <span className={styles.callHeaderEnd}>
         <button type="button" className={styles.pill} onClick={onExit}>
@@ -245,7 +248,7 @@ function ShareFrames({ feed, label, paused, thumb = false }: { feed: ScreenFeed;
  * focus on click; its eye stops receiving that screen, which the person
  * sharing stops sending us.
  */
-function ScreenStage({ voice, state, participants, paused, strip, end }: {
+function ScreenStage({ voice, state, participants, paused, strip, end, start }: {
   voice: Voice; state: VoiceState; participants: VoiceParticipant[];
   /** Picture-in-picture draws a screen meanwhile: stop reading frames here. */
   paused: boolean;
@@ -253,6 +256,8 @@ function ScreenStage({ voice, state, participants, paused, strip, end }: {
   strip: ReactNode;
   /** At the end of the header (open chat). */
   end?: ReactNode;
+  /** At the start of the header (on a phone, back to the channel list). */
+  start?: ReactNode;
 }) {
   const t = useT(messages);
   const stage = useRef<HTMLElement>(null);
@@ -274,6 +279,7 @@ function ScreenStage({ voice, state, participants, paused, strip, end }: {
 
   return <>
     <header className={styles.stageHeader}>
+      {start}
       {main && <LiveTag />}
       <h1>{picking && !main ? t("shareScreen") : title}</h1>
       {main && <span className={styles.viewers}><Users size={16} aria-hidden />{t("watching", { count: viewers })}</span>}
@@ -687,7 +693,7 @@ function MoveDialog({ channel, person, rooms, onClose }: { channel: Channel; per
 /** `realtime`, `revision`, `self` and `members` feed the room chat, as in a text channel. */
 const CHAT_MIN = 300;
 const CHAT_MAX = 640;
-export function VoiceChannel({ channel, voice, state, participants, online, realtime, revision, self, members, rooms = [], pip = false, onBack, onPanel }: {
+export function VoiceChannel({ channel, voice, state, participants, online, realtime, revision, self, members, rooms = [], pip = false, onBack, onPanel, back }: {
   channel: Channel; voice: Voice; state: VoiceState; participants: VoiceParticipant[]; online: boolean;
   realtime: Realtime; revision: number; self?: User; members?: User[];
   /** The server's voice rooms, to move someone to. */
@@ -698,15 +704,20 @@ export function VoiceChannel({ channel, voice, state, participants, online, real
   onBack?: () => void;
   /** Width of the open chat panel, or null when closed, so the screen around leaves room for it. */
   onPanel?: (width: number | null) => void;
+  /** On a phone, the way back to the channel list, at the start of the header. */
+  back?: ReactNode;
 }) {
   const t = useT(messages);
   const active = state.channel?.id === channel.id && state.status !== "error";
   // Remembered, so leaving for a text channel and coming back keeps the chat as it was.
+  // On a phone the chat covers the whole room, so it starts closed and isn't remembered.
   const [chatOpen, setChatOpenState] = useState(() => {
+    if (isCompact()) return false;
     try { return localStorage.getItem("noxxie.roomChatOpen") !== "0"; } catch { return true; }
   });
   const setChatOpen = (next: boolean) => {
     setChatOpenState(next);
+    if (isCompact()) return;
     try { localStorage.setItem("noxxie.roomChatOpen", next ? "1" : "0"); } catch { /* Kept for this session only. */ }
   };
   const [chatWidth, setChatWidth] = usePanelWidth("noxxie.roomChatWidth", 360, CHAT_MIN, CHAT_MAX);
@@ -794,12 +805,12 @@ export function VoiceChannel({ channel, voice, state, participants, online, real
       {spotlit
         ? <SpotlightStage participant={spotlit} self={spotlit.peerId === state.peerId} camera={cameraOn(spotlit, state, active)}
           feed={spotlit.peerId === state.peerId ? state.localCamera : state.remoteCameras[spotlit.peerId]}
-          speakers={voice} sharing={sharing} strip={stripElements} onExit={() => setSpotlight(null)} end={openChat} />
+          speakers={voice} sharing={sharing} strip={stripElements} onExit={() => setSpotlight(null)} end={openChat} start={back} />
         : sharing
-        ? <ScreenStage voice={voice} state={state} participants={participants} paused={pip} strip={stripElements} end={openChat} />
+        ? <ScreenStage voice={voice} state={state} participants={participants} paused={pip} strip={stripElements} end={openChat} start={back} />
         : <>
           <header className={styles.callHeader}>
-            <Volume2 size={20} />
+            {back ?? <Volume2 size={20} />}
             <h1>{channel.name}</h1>
             <span>{t("people", { count: participants.length })}</span>
             <span className={styles.callHeaderEnd}>

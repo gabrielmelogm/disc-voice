@@ -204,8 +204,10 @@ function CallMark({ children, on }: { children: ReactNode; on: boolean }) {
  * shrinks them into a green chip anywhere else (`away`). Outside a call
  * (`app`) the mic and headphones stay, so the user can mute before joining.
  */
-export function AppBar({ user, status = "online", chosenStatus = status, onStatus = () => {}, servers, server, view, voice, voiceState, viewingCall = false, onOpenCall, dmUnread = 0, onSelectServer, onCreateServer, onJoinServer, onManageServers, onLeaveServer, onDms, onVoice, onSettings, onVoiceSettings, onSearch, onFiles, onAskScreen }: {
+export function AppBar({ user, status = "online", chosenStatus = status, onStatus = () => {}, servers, server, view, voice, voiceState, viewingCall = false, onOpenCall, dmUnread = 0, onSelectServer, onCreateServer, onJoinServer, onManageServers, onLeaveServer, onDms, onVoice, onSettings, onVoiceSettings, onSearch, onFiles, onAskScreen, compact = false }: {
   user: User;
+  /** Phone-sized window: search and files move into the account menu, so the bar fits the width. */
+  compact?: boolean;
   /** The status others see (an idle "online" shows as idle). */
   status?: ChosenStatus;
   /** The status the user picked. */
@@ -310,7 +312,8 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
         <MicButton voice={voice} state={voiceState} menuOpen={menu === "mic"} onMenu={() => setMenu(menu === "mic" ? null : "mic")} onPicked={() => setMenu(null)} onVoiceSettings={onVoiceSettings} />
         <DeafenButton voice={voice} state={voiceState} />
         <CameraButton voice={voice} state={voiceState} menuOpen={menu === "camera"} onMenu={() => setMenu(menu === "camera" ? null : "camera")} onPicked={() => setMenu(null)} />
-        <ScreenButton voice={voice} state={voiceState} onAsk={onAskScreen} />
+        {/* Phone browsers can't share the screen: the always-dimmed button would only take room. */}
+        {(!compact || voiceState.screenSupported) && <ScreenButton voice={voice} state={voiceState} onAsk={onAskScreen} />}
         <WarmTooltip content={t("leaveCall")}>
           <button className={`bar-button danger ${styles.wide}`} aria-label={t("leaveCall")} onClick={voice.hangUp}><PhoneOff size={20} /></button>
         </WarmTooltip>
@@ -318,10 +321,12 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
     </>}
 
     <span className={styles.barDivider} />
-    <ShortcutHint command="search" label={t("searchHint")}>
-      <button className="bar-button" aria-haspopup="dialog" aria-label={t("searchButton")} onClick={onSearch}><Search size={20} /></button>
-    </ShortcutHint>
-    {onFiles && <button className="bar-button" aria-haspopup="dialog" aria-label={t("filesButton")} title={t("filesButtonTitle")} onClick={onFiles}><Cloud size={20} /></button>}
+    {!compact && <>
+      <ShortcutHint command="search" label={t("searchHint")}>
+        <button className="bar-button" aria-haspopup="dialog" aria-label={t("searchButton")} onClick={onSearch}><Search size={20} /></button>
+      </ShortcutHint>
+      {onFiles && <button className="bar-button" aria-haspopup="dialog" aria-label={t("filesButton")} title={t("filesButtonTitle")} onClick={onFiles}><Cloud size={20} /></button>}
+    </>}
     <button className={`bar-button ${view === "dms" ? "current" : ""}`} aria-current={view === "dms" ? "page" : undefined}
       aria-label={dmUnread > 0 ? t("directMessagesUnread", { unread: unreadLabel(dmUnread) }) : t("directMessages")} title={t("directMessages")} onClick={onDms}>
       <MessageCircle size={20} />{dmUnread > 0 && <span className={styles.barBadge}><Badge count={dmUnread} /></span>}
@@ -339,6 +344,10 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
           {option.value === chosenStatus && <Check size={16} />}
         </button>)}
         <hr />
+        {compact && <>
+          <button role="menuitem" aria-haspopup="dialog" aria-label={t("searchButton")} onClick={pick(onSearch)}><span className="menu-icon"><Search size={16} /></span>{t("searchMenu")}</button>
+          {onFiles && <button role="menuitem" aria-haspopup="dialog" aria-label={t("filesButton")} onClick={pick(onFiles)}><span className="menu-icon"><Cloud size={16} /></span>{t("filesButtonTitle")}</button>}
+        </>}
         <button role="menuitem" aria-keyshortcuts={settingsKeys} onClick={pick(onSettings)}><span className="menu-icon"><Settings2 size={16} /></span>{t("settings")}</button>
       </GlideMenu>}
     </div>

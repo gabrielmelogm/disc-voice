@@ -25,8 +25,24 @@
 .bar-tip span { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
 .bar-tip-anchor:hover .bar-tip, .bar-tip-anchor:focus-within .bar-tip { opacity: 1; visibility: visible; }
 .bar-avatar { display: grid; place-items: center; width: 44px; height: 44px; flex: none; padding: 0; border: 0; border-radius: var(--radius-full); background: none; }
+/* Phone: the bar spans the width and its buttons shrink to fit it, never past the screen. Search and
+   files live in the account menu (see `compact`); the device arrows give way to Configurações → Voz. */
 @media (max-width: 720px) {
+  .app-bar { display: flex; gap: 4px; width: 100%; padding: 4px; }
+  .app-bar > *, .bar-group { min-width: 0; }
+  /* The call controls take the middle; the switcher and the account stay at the ends. */
+  .bar-group { flex: 1 1 auto; justify-content: center; gap: 4px; }
+  .bar-divider { display: none; }
+  .server-switch { flex: none; gap: 2px; height: 40px; padding: 0 4px; }
   .server-switch-name { display: none; }
+  .app-bar :global(.bar-button), .bar-avatar { flex: 0 1 40px; width: auto; min-width: 32px; height: 40px; }
+  .app-bar :global(.bar-button).wide { flex-basis: 48px; }
+  .bar-group > :global(.call-mark-host), .bar-group > .bar-tip-anchor, .bar-group > :global(.warm-tooltip-anchor) { flex: 0 1 40px; min-width: 32px; }
+  .split-button { flex: 0 1 40px; min-width: 32px; }
+  .split-button > :global(.menu-anchor) { display: none; }
+  .split-button > :global(.bar-button), .split-button > .bar-tip-anchor > :global(.bar-button) { width: 100%; padding: 0; border-radius: var(--radius-full); }
+  .split-button > .bar-tip-anchor { flex: 1; }
+  .bar-tip { display: none; }
 }
 .bar-badge { position: absolute; top: -4px; right: -4px; display: flex; pointer-events: none; }
 .bar-badge :global(.count-badge) { box-shadow: 0 0 0 2px var(--surface-raised); }
