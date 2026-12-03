@@ -261,6 +261,11 @@ export const api = {
   finishDiscord: (channelId: string) => request<DiscordImport>(`/discord/imports/${channelId}/finish`, { method: "POST" }),
 };
 
+/** The instance the app talks to, as people know it (`api.noxxie.io`, `localhost:1420`). */
+export function apiHost() {
+  return new URL(baseUrl, window.location.href).host;
+}
+
 /** Absolute URL of an API path such as `/files`. */
 export function apiUrl(path: string) {
   return new URL(`${baseUrl}${path}`, window.location.href).href;

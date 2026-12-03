@@ -1,0 +1,50 @@
+.preloader { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; min-height: 100%; padding: 24px 24px 56px; overflow: hidden; color: var(--ink); background: var(--surface-sunken); }
+
+/* A 1.6s cycle: the two chevrons come together into the "x", send out two waves and part again. */
+.logo { display: grid; place-items: center; width: 160px; height: 160px; }
+.logo svg { overflow: visible; }
+.chevron { fill: none; stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; animation: 1.6s cubic-bezier(.6, 0, .3, 1) infinite; }
+.left { stroke: var(--ink); animation-name: chevron-left; }
+.right { stroke: var(--brand); animation-name: chevron-right; }
+.ring { fill: none; stroke: var(--brand); animation: ring 1.6s ease-out infinite; }
+.late { animation-delay: .18s; }
+@keyframes chevron-left { 0%, 100% { transform: translateX(-7px); opacity: .55; } 38%, 58% { transform: translateX(0); opacity: 1; } }
+@keyframes chevron-right { 0%, 100% { transform: translateX(7px); opacity: .55; } 38%, 58% { transform: translateX(0); opacity: 1; } }
+@keyframes ring { 0%, 36% { r: 4px; opacity: 0; stroke-width: 3; } 40% { r: 6px; opacity: .9; stroke-width: 3; } 100% { r: 30px; opacity: 0; stroke-width: .5; } }
+
+.status { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.title { display: flex; align-items: baseline; margin: 0; font-size: 15px; line-height: 22px; font-weight: 600; color: var(--ink-muted); }
+.dots { display: inline-flex; gap: 2px; margin-left: 2px; }
+.dots span { animation: dot 1.2s ease-in-out infinite; }
+.dots span:nth-child(2) { animation-delay: .2s; }
+.dots span:nth-child(3) { animation-delay: .4s; }
+@keyframes dot { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+
+/* Indeterminate bar: a 40% segment running along a 120px track. */
+.track { position: relative; display: block; width: 120px; height: 2px; border-radius: 9999px; background: var(--fill); overflow: hidden; }
+.bar { position: absolute; inset: 0 auto 0 0; width: 40%; border-radius: 9999px; background: var(--brand); animation: bar 1.4s ease-in-out infinite; }
+@keyframes bar { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+
+.hint { max-width: 340px; margin: 0; font-size: 13px; line-height: 18px; color: var(--ink-subtle); }
+.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 6px; }
+.footer { position: absolute; right: 0; bottom: 20px; left: 0; margin: 0; text-align: center; font-size: 12px; line-height: 16px; color: var(--ink-subtle); }
+
+/* No connection: everything stops and the "x" goes quiet. */
+.offline .chevron { stroke: var(--ink-subtle); animation: none; }
+
+/* Less motion (the system's or Configurações › Aparência): the "x" stands still, no waves, slower
+   dots, a still bar. These beat the global rules in base.css, which would cut every animation to one frame. */
+@media (prefers-reduced-motion: reduce) {
+  .preloader .chevron { animation: none !important; }
+  .preloader .ring { display: none; }
+  .preloader .dots span { animation: dot 2.4s ease-in-out infinite !important; }
+  .preloader .dots span:nth-child(2) { animation-delay: .4s !important; }
+  .preloader .dots span:nth-child(3) { animation-delay: .8s !important; }
+  .preloader .bar { width: 100%; opacity: .4; animation: none !important; }
+}
+:root[data-motion="reduced"] .preloader .chevron { animation: none !important; }
+:root[data-motion="reduced"] .preloader .ring { display: none; }
+:root[data-motion="reduced"] .preloader .dots span { animation: dot 2.4s ease-in-out infinite !important; }
+:root[data-motion="reduced"] .preloader .dots span:nth-child(2) { animation-delay: .4s !important; }
+:root[data-motion="reduced"] .preloader .dots span:nth-child(3) { animation-delay: .8s !important; }
+:root[data-motion="reduced"] .preloader .bar { width: 100%; opacity: .4; animation: none !important; }
