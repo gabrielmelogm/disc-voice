@@ -245,7 +245,17 @@ export const api = {
   /** Declines or cancels a request, or ends a friendship. */
   removeFriend: (userId: string) => request<void>(`/friends/${userId}`, { method: "DELETE" }),
   profile: (userId: string, signal?: AbortSignal) => request<UserProfile>(`/users/${userId}/profile`, { signal }),
-  voiceConfig: () => request<{ iceServers: RTCIceServer[] }>("/voice/config"),
+  // TESTE: TURN desligado. Remove as URLs turn:/turns: para ver quem conecta
+  // só com STUN (conexão direta). Reverter depois do teste.
+  voiceConfig: async () => {
+    const config = await request<{ iceServers: RTCIceServer[] }>("/voice/config");
+    const isTurn = (url: string) => url.startsWith("turn:") || url.startsWith("turns:");
+    const iceServers = config.iceServers.flatMap(server => {
+      const urls = (Array.isArray(server.urls) ? server.urls : [server.urls]).filter(url => !isTurn(url));
+      return urls.length ? [{ urls }] : [];
+    });
+    return { iceServers };
+  },
   /** Silences someone in the server's voice rooms (needs "Silenciar membros"), or lifts it. */
   voiceMute: (channelId: string, userId: string, muted: boolean) =>
     request<void>(`/channels/${channelId}/voice/${userId}/mute`, { method: muted ? "PUT" : "DELETE" }),
