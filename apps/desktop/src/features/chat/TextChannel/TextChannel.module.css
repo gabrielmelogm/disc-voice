@@ -97,6 +97,13 @@
 .pending-files li { display: inline-flex; align-items: center; gap: 6px; }
 
 .chat-message { position: relative; }
+/* Rows out of view skip layout and painting, at the height they had when last
+   laid out: TextChannel marks each one settled after its first layout. Painting
+   is clipped to the row meanwhile, so the toolbar and pickers that stick out of
+   it need it lifted. */
+.chat-message, .system-message { contain-intrinsic-size: auto 60px; }
+.chat-message[data-settled], .system-message[data-settled] { content-visibility: auto; }
+.chat-message:hover, .chat-message:focus-within, .system-message:hover { content-visibility: visible; }
 .chat-message.mentions-me { background: var(--brand-soft); }
 .chat-message.mentions-me:hover { background: color-mix(in srgb, var(--brand-soft) 85%, var(--brand) 15%); }
 .chat-message.is-editing, .chat-message.is-editing:hover { background: var(--surface-sunken); }

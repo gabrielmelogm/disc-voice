@@ -24,6 +24,15 @@ import styles from "./TextChannel.module.css";
 
 const GROUP_WINDOW = 7 * 60_000;
 
+/**
+ * At most this many messages stay loaded. Past it, the end away from the user
+ * is let go (the DOM and the decoded images with it) and loaded again on the
+ * way back.
+ */
+export const MAX_LOADED = 300;
+/** At the bottom of the chat, where most time is spent, fewer are kept: the newest ones. */
+export const KEEP_AT_BOTTOM = 200;
+
 export function mergeMessages(current: ChatMessage[], incoming: ChatMessage[]) {
   const unique = new Map(current.map(item => [item.id, item]));
   incoming.forEach(item => unique.set(item.id, item));
@@ -247,7 +256,8 @@ export const TextChannel = memo(function TextChannel({ channel, realtime, revisi
   const cursor = useRef<string | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const pinBottom = useRef(true);
-  const preserve = useRef<{ height: number; top: number } | null>(null);
+  /** The row to keep in place on the next render, and its distance from the top of the list. */
+  const anchor = useRef<{ id: string; offset: number } | null>(null);
   const olderRequest = useRef<AbortController | null>(null);
   const inFlight = useRef(new Set<string>());
   // Scroll to the focused message once it is rendered.
@@ -303,6 +313,28 @@ export const TextChannel = memo(function TextChannel({ channel, realtime, revisi
       else { seen = rows[middle].dataset.messageId; low = middle + 1; }
     }
     return seen;
+  };
+
+  /** Keeps the first row in view where it is on the next render, while rows come and go around it. */
+  const holdView = () => {
+    const element = list.current;
+    const box = element?.getBoundingClientRect();
+    if (!element || !box) return;
+    const rows = element.querySelectorAll<HTMLElement>("[data-message-id]");
+    let low = 0, high = rows.length - 1, first: HTMLElement | undefined;
+    while (low <= high) {
+      const middle = (low + high) >> 1;
+      if (rows[middle].getBoundingClientRect().bottom > box.top) { first = rows[middle]; high = middle - 1; }
+      else low = middle + 1;
+    }
+    if (first) anchor.current = { id: first.dataset.messageId!, offset: first.getBoundingClientRect().top - box.top };
+  };
+
+  /** At the bottom with more history loaded than it shows: the oldest messages go, back behind "load older". */
+  const trimTop = () => {
+    if (!pinBottom.current || gapRef.current || loaded.current.length <= KEEP_AT_BOTTOM) return;
+    setMessages(current => current.length > KEEP_AT_BOTTOM ? current.slice(-KEEP_AT_BOTTOM) : current);
+    setHasMore(true);
   };
 
   /** Reports what the user has seen as read, when they can actually see the chat. */
@@ -682,9 +714,11 @@ export const TextChannel = memo(function TextChannel({ channel, realtime, revisi
       // Opens where the user left off: the divider near the top of the view.
       pinBottom.current = false;
       element.scrollTop += divider.getBoundingClientRect().top - element.getBoundingClientRect().top - 16;
-    } else if (preserve.current) {
-      element.scrollTop = preserve.current.top + element.scrollHeight - preserve.current.height;
-      preserve.current = null;
+    } else if (anchor.current) {
+      const row = element.querySelector(`[data-message-id="${anchor.current.id}"]`);
+      if (row) element.scrollTop += row.getBoundingClientRect().top - element.getBoundingClientRect().top - anchor.current.offset;
+      anchor.current = null;
+      hold.current = false;
     } else if (hold.current) {
       hold.current = false;
     } else if (pinBottom.current) {
@@ -692,7 +726,21 @@ export const TextChannel = memo(function TextChannel({ channel, realtime, revisi
     }
     updateUnreadBar();
     if (gapRef.current && nearEnd(element)) void loadNewer();
+    trimTop();
   }, [messages, pending]);
+
+  // Each new row is laid out once at its real height, which the browser keeps,
+  // and only then left out of layout while off screen (see the stylesheet):
+  // an estimate would move the rows in view as the real heights came in.
+  useEffect(() => {
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => {
+        list.current?.querySelectorAll<HTMLElement>("[data-message-id]:not([data-settled])").forEach(row => { row.dataset.settled = ""; });
+      });
+    });
+    return () => { cancelAnimationFrame(first); cancelAnimationFrame(second); };
+  }, [messages]);
 
   useEffect(() => {
     newest.current = messages.at(-1)?.id;
@@ -707,8 +755,19 @@ export const TextChannel = memo(function TextChannel({ channel, realtime, revisi
     try {
       const page = await api.messages(channel.id, { before: messages[0].id }, controller.signal);
       if (controller.signal.aborted) return;
-      if (list.current) preserve.current = { height: list.current.scrollHeight, top: list.current.scrollTop };
+      holdView();
+      const merged = mergeMessages(loaded.current, page.messages);
       accept(page.messages);
+      if (merged.length > MAX_LOADED) {
+        // The newest ones go, and come back page by page when the user scrolls down again.
+        const last = BigInt(merged[MAX_LOADED - 1].id);
+        newerRequest.current?.abort();
+        newerRequest.current = null;
+        cursor.current = last.toString();
+        pinBottom.current = false;
+        setGap(true);
+        setMessages(current => current.filter(item => BigInt(item.id) <= last));
+      }
       setHasMore(page.hasMore);
       setError("");
     } catch (cause) { if (!controller.signal.aborted) setError(message(cause)); }
@@ -723,7 +782,15 @@ export const TextChannel = memo(function TextChannel({ channel, realtime, revisi
       const page = await api.messages(channel.id, { after: cursor.current }, controller.signal);
       if (controller.signal.aborted) return;
       hold.current = true;
+      const merged = mergeMessages(loaded.current, page.messages);
       accept(page.messages);
+      if (merged.length > MAX_LOADED) {
+        // The oldest ones go, behind "load older" again; the rows in view stay put.
+        const first = BigInt(merged[merged.length - MAX_LOADED].id);
+        holdView();
+        setMessages(current => current.filter(item => BigInt(item.id) >= first));
+        setHasMore(true);
+      }
       cursor.current = page.messages.at(-1)?.id || cursor.current;
       setGap(page.hasMore);
       setError("");
@@ -932,6 +999,7 @@ export const TextChannel = memo(function TextChannel({ channel, realtime, revisi
   const scrolled = () => {
     updateUnreadBar();
     if (gapRef.current && list.current && nearEnd(list.current)) void loadNewer();
+    trimTop();
   };
   const latest = useRef({ ...handlers, scrolled });
   latest.current = { ...handlers, scrolled };
