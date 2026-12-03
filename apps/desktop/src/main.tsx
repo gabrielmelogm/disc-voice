@@ -34,18 +34,25 @@ if (isGameOverlayWindow()) {
   void Promise.all([import("./features/voice/ScreenAnnotations"), languageReady()]).then(([{ DesktopOverlay }]) =>
     root.render(<React.StrictMode><DesktopOverlay /></React.StrictMode>));
 } else {
+  // Two separate `import()` calls: in one conditional expression, Vite preloads only the
+  // second one's stylesheets, and the popped-out chat would open without its own.
+  const page = async () => {
+    if (roomChat) {
+      const { RoomChatWindow } = await import("./features/voice/RoomChatWindow");
+      return <RoomChatWindow {...roomChat} />;
+    }
+    const { App } = await import("./App");
+    return <App />;
+  };
   void Promise.all([
     import("./lib/theme"), import("./lib/motion"), import("./lib/files"), import("./lib/contextMenu"), import("./shared/TitleBar"),
-    roomChat ? import("./features/voice/RoomChatWindow") : import("./App"),
-    languageReady(),
-  ]).then(([theme, motion, files, contextMenu, { TitleBar }, page]) => {
+    page(), languageReady(),
+  ]).then(([theme, motion, files, contextMenu, { TitleBar }, content]) => {
     theme.applyAppearance();
     motion.applyMotion();
     files.preventFileNavigation();
     // In development the menu stays, for "Inspect".
     if (import.meta.env.PROD) contextMenu.preventDefaultContextMenu();
-    const content = roomChat && "RoomChatWindow" in page ? <page.RoomChatWindow {...roomChat} />
-      : "App" in page ? <page.App /> : null;
     root.render(
       <React.StrictMode>
         <div className="window-frame">

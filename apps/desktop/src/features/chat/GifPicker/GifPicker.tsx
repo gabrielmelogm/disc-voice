@@ -3,7 +3,7 @@ import { ArrowLeft, Pause, Play, Search, X } from "lucide-react";
 import type { Gif, GifChoice, GifPage } from "@noxxie/shared";
 import { useT } from "@/i18n";
 import { api, ApiError, message } from "@/lib/api";
-import { motionSrc, useReducedMotion } from "@/lib/motion";
+import { motionSrc, useStillGifs } from "@/lib/motion";
 import { chat } from "@/locales/chat";
 import { common } from "@/locales/common";
 import styles from "./GifPicker.module.css";
@@ -25,8 +25,8 @@ function gifError(error: unknown) {
 }
 
 /**
- * An animated image that respects reduced motion: it then shows its still frame
- * with a button to play it.
+ * An animated image that respects "Sempre reproduzir os GIFs" (and the system's reduced
+ * motion): off, it shows its still frame, plays under the pointer and has a play button.
  */
 export function GifImage({ url, still, alt, className = "", onError, onOpen, openLabel }: {
   url: string; still?: string | null; alt: string; className?: string; onError?: () => void;
@@ -34,11 +34,12 @@ export function GifImage({ url, still, alt, className = "", onError, onOpen, ope
   onOpen?: () => void; openLabel?: string;
 }) {
   const t = useT(chat);
-  const reduced = useReducedMotion();
+  const reduced = useStillGifs();
   const [playing, setPlaying] = useState(false);
-  const paused = reduced && !!still && !playing;
+  const [hovered, setHovered] = useState(false);
+  const paused = reduced && !!still && !playing && !hovered;
   const image = <img src={motionSrc(url, still, paused)} alt={onOpen ? "" : alt} loading="lazy" referrerPolicy="no-referrer" draggable={false} onError={onError} />;
-  return <span className={`${styles.gifImage} ${className}`}>
+  return <span className={`${styles.gifImage} ${className}`} onPointerEnter={() => setHovered(true)} onPointerLeave={() => setHovered(false)}>
     {onOpen ? <button type="button" className={styles.gifOpen} aria-label={openLabel || alt} onClick={onOpen}>{image}</button> : image}
     {reduced && still && <button type="button" className={styles.gifPlay} aria-pressed={playing} aria-label={playing ? t("pauseName", { name: alt }) : t("playName", { name: alt })}
       title={playing ? t("pause") : t("play")} onClick={event => { event.stopPropagation(); setPlaying(!playing); }}>
@@ -74,7 +75,7 @@ export function GifPicker({ onPick, onClose, confirmLabel, className = "", label
   label?: string;
 }) {
   const t = useT(chat);
-  const reduced = useReducedMotion();
+  const reduced = useStillGifs();
   const [query, setQuery] = useState("");
   // Together, so a new search always starts at the first page.
   const [{ search, page }, setRequest] = useState({ search: "", page: 1 });

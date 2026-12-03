@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { mediaUrl } from "@/lib/api";
 import { initials } from "@/lib/display";
-import { motionSrc, useReducedMotion } from "@/lib/motion";
+import { motionSrc, useStillGifs } from "@/lib/motion";
 import { useT } from "@/i18n";
 import { common } from "@/locales/common";
 import { ui } from "@/locales/ui";
@@ -13,7 +13,7 @@ export function Avatar({ name, src, still, size = "md", status, speaking = false
   name: string;
   /** Profile photo; the initials show while it is missing or fails to load. */
   src?: string | null;
-  /** Still frame of a GIF photo, shown instead when the user prefers reduced motion. */
+  /** Still frame of a GIF photo, shown instead when GIFs are kept still (or the system asks for less motion). */
   still?: string | null;
   size?: "xs" | "sm" | "md" | "lg" | "xl";
   status?: Presence;
@@ -23,10 +23,9 @@ export function Avatar({ name, src, still, size = "md", status, speaking = false
 }) {
   const [failed, setFailed] = useState<string | null>(null);
   const [hovered, setHovered] = useState(false);
-  const reduced = useReducedMotion();
-  // An animated photo keeps every frame decoded and repaints all the time: lists show
-  // its still frame and play it under the pointer; the big one (profile card) plays.
-  const playing = !reduced && (size === "xl" || hovered);
+  const stillGifs = useStillGifs();
+  // With GIFs kept still ("Modo leve"), a photo shows its still frame and plays under the pointer.
+  const playing = !stillGifs || hovered;
   // Images kept by the API (e.g. server icons) come as `/api/files/...`.
   const shown = src ? mediaUrl(motionSrc(src, still, !playing)) : null;
   const photo = shown && failed !== shown ? shown : null;
