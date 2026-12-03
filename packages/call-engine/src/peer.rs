@@ -980,6 +980,21 @@ mod tests {
 
     /// Two native peers in one process, signaling through each other's
     /// events exactly as the UI relays them over the socket.
+    /// Keeps a's round trip to b from any event that goes by.
+    fn note_round_trip(round_trip: &mut Option<u32>, from: &str, event: &CallEvent) {
+        if let (
+            "a",
+            CallEvent::Latency {
+                peer_id,
+                ms: Some(ms),
+            },
+        ) = (from, event)
+        {
+            assert_eq!(peer_id, "b");
+            *round_trip = Some(*ms);
+        }
+    }
+
     #[test]
     fn two_native_peers_connect_and_exchange_voice_screen_and_camera() {
         let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -1011,22 +1026,28 @@ mod tests {
 
             let mut connected = (false, false);
             let mut descriptions = 0;
+            // The engine reports the round trip only when it changes, and on
+            // loopback it settles at once: it may arrive during any step.
+            let mut round_trip = None;
             let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
             let mut ticker = tokio::time::interval(Duration::from_millis(20));
             loop {
                 tokio::select! {
-                    Some((from, event)) = events.recv() => match (from, event) {
-                        (_, CallEvent::Signal { ref data, .. }) if data.get("description").is_some() => {
-                            descriptions += 1;
-                            let data = data.clone();
-                            if from == "a" { peer_b.send(PeerCommand::Remote(data)) } else { peer_a.send(PeerCommand::Remote(data)) }
+                    Some((from, event)) = events.recv() => {
+                        note_round_trip(&mut round_trip, from, &event);
+                        match (from, event) {
+                            (_, CallEvent::Signal { ref data, .. }) if data.get("description").is_some() => {
+                                descriptions += 1;
+                                let data = data.clone();
+                                if from == "a" { peer_b.send(PeerCommand::Remote(data)) } else { peer_a.send(PeerCommand::Remote(data)) }
+                            }
+                            ("a", CallEvent::Signal { data, .. }) => peer_b.send(PeerCommand::Remote(data)),
+                            ("b", CallEvent::Signal { data, .. }) => peer_a.send(PeerCommand::Remote(data)),
+                            ("a", CallEvent::PeerState { state, .. }) => connected.0 |= state == "connected",
+                            ("b", CallEvent::PeerState { state, .. }) => connected.1 |= state == "connected",
+                            (_, CallEvent::Error { message }) => panic!("call error: {message}"),
+                            _ => {}
                         }
-                        ("a", CallEvent::Signal { data, .. }) => peer_b.send(PeerCommand::Remote(data)),
-                        ("b", CallEvent::Signal { data, .. }) => peer_a.send(PeerCommand::Remote(data)),
-                        ("a", CallEvent::PeerState { state, .. }) => connected.0 |= state == "connected",
-                        ("b", CallEvent::PeerState { state, .. }) => connected.1 |= state == "connected",
-                        (_, CallEvent::Error { message }) => panic!("call error: {message}"),
-                        _ => {}
                     },
                     _ = ticker.tick() => {
                         let size = encoder.encode_float(&tone, &mut packet).unwrap();
@@ -1068,6 +1089,7 @@ mod tests {
                 loop {
                     tokio::select! {
                         Some((from, event)) = events.recv() => {
+                            note_round_trip(&mut round_trip, from, &event);
                             if let ("b", CallEvent::Video { peer_id, source: got, active: true }) = (from, event) {
                                 assert_eq!(peer_id, "a");
                                 assert_eq!(got, source, "video arrived as the wrong source");
@@ -1121,6 +1143,7 @@ mod tests {
             loop {
                 tokio::select! {
                     Some((from, event)) = events.recv() => {
+                        note_round_trip(&mut round_trip, from, &event);
                         if let ("b", CallEvent::Video { active: false, .. }) = (from, event) {
                             panic!("b turned a's paused screen off");
                         }
@@ -1193,15 +1216,9 @@ mod tests {
             // the round trip, which is tiny on loopback.
             let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
             let mut ticker = tokio::time::interval(Duration::from_millis(20));
-            loop {
+            while round_trip.is_none() {
                 tokio::select! {
-                    Some((from, event)) = events.recv() => {
-                        if let ("a", CallEvent::Latency { peer_id, ms: Some(ms) }) = (from, event) {
-                            assert_eq!(peer_id, "b");
-                            assert!(ms < 200, "{ms} ms on loopback");
-                            break;
-                        }
-                    },
+                    Some((from, event)) = events.recv() => note_round_trip(&mut round_trip, from, &event),
                     _ = ticker.tick() => {
                         let size = encoder.encode_float(&tone, &mut packet).unwrap();
                         let _ = frames_a.send(EncodedFrame {
@@ -1213,6 +1230,8 @@ mod tests {
                     _ = tokio::time::sleep_until(deadline) => panic!("a never measured the round trip to b"),
                 }
             }
+            let ms = round_trip.unwrap();
+            assert!(ms < 200, "{ms} ms on loopback");
 
             peer_a.send(PeerCommand::Close);
             peer_b.send(PeerCommand::Close);
