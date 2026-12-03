@@ -1,5 +1,6 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import type { GateSettings } from "./micGate";
+import type { AudioProcessing } from "./voice";
 
 /** Which of a participant's videos. */
 export type VideoSource = "screen" | "camera";
@@ -40,6 +41,8 @@ export interface CallConfig {
   muted: boolean;
   deafened: boolean;
   input: GateSettings;
+  /** Echo cancellation, noise suppression and automatic gain on the microphone. */
+  processing: AudioProcessing;
   /** From 0 to 1. */
   outputVolume: number;
 }
@@ -79,6 +82,8 @@ export const nativeCall = {
   setScreenVolume: (peerId: string, volume: number) => invoke<void>("call_screen_volume", { peerId, volume }),
   /** Microphone volume, voice activity threshold and push-to-talk mode. */
   setInputSettings: (settings: GateSettings) => invoke<void>("call_input_settings", { settings }),
+  /** Echo cancellation, noise suppression and automatic gain, from the next 10 ms. */
+  setProcessing: (settings: AudioProcessing) => invoke<void>("call_processing", { settings }),
   /** The push-to-talk shortcut is held. */
   pushToTalk: (held: boolean) => invoke<void>("call_push_to_talk", { held }),
   /** Volume (0 to 1) of everything the call plays. */
