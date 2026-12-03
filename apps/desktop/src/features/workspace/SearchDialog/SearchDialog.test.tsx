@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Channel, Server, User } from "@noxxie/shared";
 import { api, ApiError } from "@/lib/api";
 import type { CommandContext } from "./commands";
-import { SearchDialog } from "./SearchDialog";
+import { SearchDialog, snippet } from "./SearchDialog";
 import { matchScore, parseQuery, PART_MAX, rankByName } from "./spotlight";
 
 const bia: User = { id: "u2", email: "", name: "Bia", pronouns: "ela/dela", bio: "", banner: "brand" };
@@ -264,5 +264,30 @@ describe("commands", () => {
     expect(input).toHaveValue("/");
     await user.type(input, "nada ");
     expect(screen.getByRole("status")).toHaveTextContent("O comando /nada não existe.");
+  });
+});
+
+describe("snippet", () => {
+  const filler = (n: number) => Array.from({ length: n }, (_, i) => `palavra${i}`).join(" ");
+
+  it("keeps short messages whole", () => {
+    expect(snippet("o jogo travou", "travou")).toBe("o jogo travou");
+  });
+
+  it("shows the part of a long message around the word found, from the start of a word", () => {
+    const text = `${filler(100)} o jogo travou de novo ${filler(100)}`;
+    const part = snippet(text, "travou");
+    expect(part.length).toBeLessThanOrEqual(242);
+    expect(part).toMatch(/^…palavra\d+ /);
+    expect(part).toContain("o jogo travou de novo");
+    expect(part.endsWith("…")).toBe(true);
+  });
+
+  it("starts at the beginning when the word is near it, and ignores case", () => {
+    expect(snippet(`Travou logo no início ${filler(200)}`, "travou").startsWith("Travou logo")).toBe(true);
+  });
+
+  it("does not cut an emoji in half", () => {
+    expect(snippet("🎮".repeat(300), "nada", 241)).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
   });
 });
