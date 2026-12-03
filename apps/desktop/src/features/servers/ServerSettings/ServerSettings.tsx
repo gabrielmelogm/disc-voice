@@ -15,18 +15,9 @@ import { roles as rolesText } from "@/locales/roles";
 import { servers } from "@/locales/servers";
 import { Avatar, Switch } from "@/shared/ui";
 import styles from "./ServerSettings.module.css";
+import { settingsPages, type ServerSettingsPage } from "@/lib/serverSettingsPages";
 
-export type ServerSettingsPage = "overview" | "roles" | "invites" | "bans";
-
-/** Which settings pages the user can open; none means no settings at all. */
-export function settingsPages(access: Access): ServerSettingsPage[] {
-  return [
-    ...(access.owner || can(access, "manageServer") ? ["overview" as const] : []),
-    ...(can(access, "manageRoles") ? ["roles" as const] : []),
-    ...(can(access, "createInvite") ? ["invites" as const] : []),
-    ...(can(access, "banMembers") ? ["bans" as const] : []),
-  ];
-}
+export { settingsPages, type ServerSettingsPage } from "@/lib/serverSettingsPages";
 
 /** Message keys of the page names. */
 const PAGE_LABELS = { overview: "pageOverview", roles: "pageRoles", invites: "pageInvites", bans: "pageBans" } as const satisfies Record<ServerSettingsPage, string>;

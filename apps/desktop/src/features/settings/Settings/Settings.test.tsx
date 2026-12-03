@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "@/App";
 import { sessionToken } from "@/lib/api";
 import { CHANGELOG } from "@/lib/changelog";
@@ -62,9 +62,12 @@ async function openSettings(page: string) {
   render(<App />);
   await user.click(await screen.findByRole("button", { name: "Sua conta e configurações" }));
   await user.click(screen.getByRole("menuitem", { name: "Configurações" }));
-  await user.click(screen.getByRole("button", { name: page }));
+  await user.click(await screen.findByRole("button", { name: page }, { timeout: 5_000 }));
   return user;
 }
+
+// The dialogs load on demand: transform them up front, or the first open can outlast `findBy` under load.
+beforeAll(async () => { await Promise.all([import("@/features/settings/Settings"), import("@/features/workspace/SearchDialog")]); });
 
 describe("settings dialog", () => {
   it("floats over the workspace, filters pages and closes with Esc", async () => {
@@ -362,7 +365,7 @@ describe("global search", () => {
     render(<App />);
     await screen.findByRole("button", { name: "Buscar mensagens, pessoas e canais" });
     await user.keyboard("{Control>}k{/Control}");
-    expect(screen.getByRole("dialog", { name: "Buscar" })).toBeVisible();
+    expect(await screen.findByRole("dialog", { name: "Buscar" }, { timeout: 5_000 })).toBeVisible();
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Buscar" })).not.toBeInTheDocument());
 

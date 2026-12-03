@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { LogIn, Maximize2, MessageSquareText, Minimize2, Plus, RefreshCw, WifiOff, X } from "lucide-react";
 import type { Channel, DiscordAccount, Server, User, VoiceParticipant } from "@noxxie/shared";
 import { api, message } from "@/lib/api";
@@ -34,20 +34,25 @@ import { MembersDialog } from "@/features/servers/Members";
 import { LeaveServerDialog } from "@/features/servers/LeaveServerDialog";
 import { ChannelSidebar, DeleteChannelDialog } from "@/features/workspace/ChannelSidebar";
 import { DirectMessages, DirectMessagesSidebar, DirectProfilePanel, NewMessageDialog } from "@/features/dms/DirectMessages";
-import { FilesDrawer } from "@/features/chat/FilesDrawer";
 import { PipView } from "@/features/voice/PipView";
 import { useDesktopOverlay } from "@/features/voice/ScreenAnnotations";
 import { FriendsPage, friendshipWith } from "@/features/dms/Friends";
-import { DiscordImportDialog } from "@/features/discord/DiscordImportDialog";
 import { DiscordOnboarding } from "@/features/discord/DiscordOnboarding";
 import { ProfileCardProvider, useProfileCard, type CallAction } from "@/features/profile/ProfileCard";
 import { IncomingCall, RingNoticeToast } from "@/features/voice/IncomingCall";
-import { SearchDialog, type CommandContext, type SearchPick } from "@/features/workspace/SearchDialog";
+import type { CommandContext, SearchDialog as SearchDialogType, SearchPick } from "@/features/workspace/SearchDialog";
 import { ServerRolesProvider, type ServerRoles } from "@/features/servers/ServerRoles";
-import { ServerSettings, settingsPages } from "@/features/servers/ServerSettings";
+import { settingsPages } from "@/lib/serverSettingsPages";
 import { ServerDialog, type DialogMode } from "@/features/servers/ServerDialog";
 import { ServersDialog } from "@/features/servers/ServersDialog";
-import { Settings, type SettingsPage } from "@/features/settings/Settings";
+import type { SettingsPage } from "@/features/settings/Settings";
+
+// Opened on demand: each loads the first time it opens, not with the app.
+const Settings = lazy(() => import("@/features/settings/Settings").then(m => ({ default: m.Settings })));
+const ServerSettings = lazy(() => import("@/features/servers/ServerSettings").then(m => ({ default: m.ServerSettings })));
+const DiscordImportDialog = lazy(() => import("@/features/discord/DiscordImportDialog").then(m => ({ default: m.DiscordImportDialog })));
+const SearchDialog = lazy(() => import("@/features/workspace/SearchDialog").then(m => ({ default: m.SearchDialog })));
+const FilesDrawer = lazy(() => import("@/features/chat/FilesDrawer").then(m => ({ default: m.FilesDrawer })));
 import { TextChannel } from "@/features/chat/TextChannel";
 import { PinnedMessages } from "@/features/chat/PinnedMessages";
 import { CallStatus, VoiceChannel, VoiceDevices } from "@/features/voice/VoiceChannel";
@@ -641,26 +646,26 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
       </div>
     </>}
     {askingScreen && <ScreenAskDialog voice={voice} state={voiceState} onClose={() => setAskingScreen(false)} />}
-    {serverSettingsOpen && server && <ServerSettings server={server} members={members.members} onClose={closeServerSettings}
-      onDiscord={server.ownerId === user.id ? () => { setServerSettingsOpen(false); setDiscordOpen(true); } : undefined} />}
+    {serverSettingsOpen && server && <Suspense fallback={null}><ServerSettings server={server} members={members.members} onClose={closeServerSettings}
+      onDiscord={server.ownerId === user.id ? () => { setServerSettingsOpen(false); setDiscordOpen(true); } : undefined} /></Suspense>}
     {leavingServer && server && <LeaveServerDialog key={server.id} server={server} self={user} members={members.members} voice={voice} voiceState={voiceState}
       onClose={() => setLeavingServer(false)}
       onLeft={() => { setLeavingServer(false); removeServer(server.id, t("serverLeft", { name: server.name })); }} />}
     {membersOpen && server && <MembersDialog server={server} self={user} selfStatus={myStatus.status} members={members.members}
       rooms={rooms} onClose={() => setMembersOpen(false)} />}
 
-    {settingsOpen && <Settings user={user} page={settingsPage} onPage={setSettingsPage} onClose={() => setSettingsOpen(false)} onLogout={() => void logout()} onDeleteAccount={deleteAccount}
+    {settingsOpen && <Suspense fallback={null}><Settings user={user} page={settingsPage} onPage={setSettingsPage} onClose={() => setSettingsOpen(false)} onLogout={() => void logout()} onDeleteAccount={deleteAccount}
       leaving={leaving} error={logoutError} inCall={inCall} callDevices={callDevices} onUserChange={onUserChange} realtime={realtime.client}
-      voice={voice} voiceState={voiceState} />}
+      voice={voice} voiceState={voiceState} /></Suspense>}
     {search}
     {serversOpen && <ServersDialog servers={servers} currentId={view === "server" ? server?.id : undefined}
       callServerId={inCall ? voiceState.channel?.serverId ?? undefined : undefined} unread={unread.serverUnread} onClose={() => setServersOpen(false)}
       onOpen={selectServer} onCreate={() => setDialog({ kind: "create" })} onJoin={() => setDialog({ kind: "join" })}
       onImport={() => setDialog({ kind: "create", step: "discord" })} />}
-    {filesOpen && <FilesDrawer onClose={() => setFilesOpen(false)} />}
+    {filesOpen && <Suspense fallback={null}><FilesDrawer onClose={() => setFilesOpen(false)} /></Suspense>}
     {newDm && <NewMessageDialog selfId={user.id} onClose={() => setNewDm(false)} onPick={async person => { await messagePerson(person); setNewDm(false); }} />}
-    {discordOpen && server && <DiscordImportDialog server={server} realtime={realtime.client} onClose={() => setDiscordOpen(false)}
-      onOpenChannel={id => { setDiscordOpen(false); goToChannel(server.id, id); }} />}
+    {discordOpen && server && <Suspense fallback={null}><DiscordImportDialog server={server} realtime={realtime.client} onClose={() => setDiscordOpen(false)}
+      onOpenChannel={id => { setDiscordOpen(false); goToChannel(server.id, id); }} /></Suspense>}
     {onboarding && <DiscordOnboarding account={onboarding} user={user} realtime={realtime.client} onServer={acceptServer} onUserChange={onUserChange}
       onOpen={id => { setSelected(id); show("server"); }} onDone={() => setOnboarding(null)} />}
     {dialog && !loading && <ServerDialog mode={dialog} realtime={realtime.client} onClose={() => setDialog(null)} onServer={acceptServer}
@@ -684,12 +689,12 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
 }
 
 /** The search dialog, inside the profile card host so people results open their card. */
-function SearchResultsHost({ onClose, onPick, ...props }: Parameters<typeof SearchDialog>[0]) {
+function SearchResultsHost({ onClose, onPick, ...props }: Parameters<typeof SearchDialogType>[0]) {
   const openProfile = useProfileCard();
   // Focus returns where it was, which also anchors a person's profile card.
   const [opener] = useState(() => document.activeElement instanceof HTMLElement ? document.activeElement : document.body);
-  return <SearchDialog {...props} onClose={() => { onClose(); opener.focus(); }} onPick={pick => {
+  return <Suspense fallback={null}><SearchDialog {...props} onClose={() => { onClose(); opener.focus(); }} onPick={pick => {
     if (pick.kind === "profile") openProfile(pick.user, opener);
     else onPick(pick);
-  }} />;
+  }} /></Suspense>;
 }

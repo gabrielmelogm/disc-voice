@@ -18,13 +18,25 @@ export default defineConfig(({ mode }) => ({
     strictPort: true,
     proxy: { "/api": { target: "http://127.0.0.1:3001", ws: true } },
   },
-  build: { target: "es2022" },
+  build: {
+    target: "es2022",
+    rollupOptions: {
+      output: {
+        // One chunk per language: only the one in use is downloaded (see `src/i18n/lazyTranslations.ts`).
+        manualChunks: id => /\/locales\/(en|es)\//.exec(id)?.[1]?.replace(/^/, "locale-"),
+      },
+    },
+  },
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
     restoreMocks: true,
     // Tests read CSS Modules as plain class names (`styles.roomCard` is "room-card").
-    alias: [{ find: /^.+\.module\.css$/, replacement: fileURLToPath(new URL("./src/test/cssModule.ts", import.meta.url)) }],
+    alias: [
+      { find: /^.+\.module\.css$/, replacement: fileURLToPath(new URL("./src/test/cssModule.ts", import.meta.url)) },
+      // Every language loaded up front, so tests switch languages synchronously.
+      { find: /^\.\/lazyTranslations$/, replacement: fileURLToPath(new URL("./src/test/eagerTranslations.ts", import.meta.url)) },
+    ],
     clearMocks: true,
   },
 }));
