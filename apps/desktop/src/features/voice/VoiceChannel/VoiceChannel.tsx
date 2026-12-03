@@ -11,7 +11,9 @@ import { api, message } from "@/lib/api";
 import type { Realtime } from "@/lib/realtime";
 import {
   DEFAULT_SCREEN_VOLUME, DEFAULT_VOICE_VOLUME, effectiveVolume, MAX_VOICE_VOLUME, screenLabel, type ScreenFeed, type ScreenVolume, type VideoFeed, type Voice, type VoiceState,
+  type SpeakingSource,
 } from "@/lib/voice";
+import { useSpeaking } from "@/hooks/useVoice";
 import { NativeFramePreview } from "@/features/voice/NativeFramePreview";
 import { AnnotationLayer, DrawPermissions, DrawToolbar, PointersBadge, ToolButton, useAnnotations, type AnnotationTool } from "@/features/voice/ScreenAnnotations";
 import { ProfileButton, useUserMenu } from "@/features/profile/ProfileCard";
@@ -117,8 +119,10 @@ function cameraOn(participant: VoiceParticipant, state: VoiceState, active: bool
  * puts it in full screen, as with a screen; the button goes back to the grid
  * (or to the shared screen).
  */
-function SpotlightStage({ participant, self, camera, feed, speaking, sharing, strip, onExit, end }: {
-  participant: VoiceParticipant; self: boolean; speaking: boolean;
+function SpotlightStage({ participant, self, camera, feed, speakers, sharing, strip, onExit, end }: {
+  participant: VoiceParticipant; self: boolean;
+  /** Who speaks in our call. */
+  speakers: SpeakingSource;
   /** The camera is on (for us: sending); `feed` is its picture, once it arrives. */
   camera: boolean; feed: VideoFeed | null | undefined;
   /** A screen is shared in the call: going back shows it again. */
@@ -128,6 +132,7 @@ function SpotlightStage({ participant, self, camera, feed, speaking, sharing, st
   end?: ReactNode;
 }) {
   const t = useT(messages);
+  const speaking = useSpeaking(speakers, participant.peerId);
   const stage = useRef<HTMLElement>(null);
   const [fullscreen, toggleFullscreen] = useFullscreen(stage);
   const name = participant.user.name;
@@ -540,8 +545,10 @@ export function silencedLabel(participant: VoiceParticipant, localMuted: boolean
 /** A click on these, inside a tile, does what they do instead of the spotlight. */
 const OWN_CLICK = "button, a, input, select, textarea, [role='tooltip'], [tabindex]:not(li)";
 
-function Tile({ participant, speaking, self, camera, feed, latency, reorder, localMuted = false, actions = [], onSpotlight }: {
-  participant: VoiceParticipant; speaking: boolean; self: boolean;
+function Tile({ participant, speakers, self, camera, feed, latency, reorder, localMuted = false, actions = [], onSpotlight }: {
+  participant: VoiceParticipant; self: boolean;
+  /** Who speaks in our call. */
+  speakers: SpeakingSource;
   /** Puts this person in (or out of) the spotlight; only in the call. */
   onSpotlight?: () => void;
   /** We silenced this person's voice for us. */
@@ -556,6 +563,7 @@ function Tile({ participant, speaking, self, camera, feed, latency, reorder, loc
   reorder: Reorder;
 }) {
   const t = useT(messages);
+  const speaking = useSpeaking(speakers, participant.peerId);
   const name = participant.user.name;
   const video = camera && feed;
   const menu = useUserMenu();
@@ -776,7 +784,7 @@ export function VoiceChannel({ channel, voice, state, participants, online, real
     const feed = self ? state.localCamera : state.remoteCameras[p.peerId];
     // Our account on another device counts as us too.
     const isSelf = self || (!!selfUser && p.user.id === selfUser.id);
-    return <Tile key={p.peerId} participant={p} speaking={state.speaking.includes(p.peerId)} self={self} camera={camera} feed={feed} latency={active ? voice : undefined}
+    return <Tile key={p.peerId} participant={p} speakers={voice} self={self} camera={camera} feed={feed} latency={active ? voice : undefined}
       localMuted={!isSelf && !!state.voiceVolumes[p.user.id]?.muted} actions={actionsFor(p, isSelf)} reorder={reorderFor(item.key, index)}
       onSpotlight={active ? () => toggleSpotlight(p.peerId) : undefined} />;
   });
@@ -786,7 +794,7 @@ export function VoiceChannel({ channel, voice, state, participants, online, real
       {spotlit
         ? <SpotlightStage participant={spotlit} self={spotlit.peerId === state.peerId} camera={cameraOn(spotlit, state, active)}
           feed={spotlit.peerId === state.peerId ? state.localCamera : state.remoteCameras[spotlit.peerId]}
-          speaking={state.speaking.includes(spotlit.peerId)} sharing={sharing} strip={stripElements} onExit={() => setSpotlight(null)} end={openChat} />
+          speakers={voice} sharing={sharing} strip={stripElements} onExit={() => setSpotlight(null)} end={openChat} />
         : sharing
         ? <ScreenStage voice={voice} state={state} participants={participants} paused={pip} strip={stripElements} end={openChat} />
         : <>

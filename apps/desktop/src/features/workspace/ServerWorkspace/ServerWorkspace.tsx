@@ -24,7 +24,7 @@ import { useStableCallback } from "@/hooks/useStableCallback";
 import { synced } from "@/lib/realtime";
 import { useUnread } from "@/hooks/useUnread";
 import { useVoice } from "@/hooks/useVoice";
-import { useGameOverlay } from "@/hooks/useGameOverlay";
+import { GameOverlayHost } from "@/hooks/useGameOverlay";
 import { useVoiceRings, type IncomingRing } from "@/hooks/useVoiceRings";
 import { AppBar, ScreenAskDialog } from "@/features/workspace/AppBar";
 import { useShortcut } from "@/lib/shortcuts";
@@ -120,8 +120,6 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
   // Pointers and drawings on the monitor we share, wherever we are in the app, unless turned off when sharing.
   useDesktopOverlay(voice.annotations, voiceState.peerId, voiceState.screenInfo,
     voiceState.screen === "live" && !!voiceState.channel && voiceState.screenOverlay, voiceState.participants);
-  // Who is in the room and who speaks, over the game being played (Windows).
-  useGameOverlay(voiceState);
   const [participants, setParticipants] = useState<Record<string, VoiceParticipant[]>>({});
   // Latest profile of each user seen in a profile update, for the profile cards.
   const [profiles, setProfiles] = useState<Record<string, User>>({});
@@ -555,6 +553,8 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
 
   return <ServerRolesProvider value={rolesValue}><ProfileCardProvider profiles={visibleProfiles} activities={activities} rooms={rooms} selfId={user.id} onMessage={profileMessage} friends={friends} call={callAction}><div className={`${styles.appShell} ${styles.workspaceShell}`}
     style={panelWidth !== null ? { "--panel-width": `${panelWidth}px` } as CSSProperties : undefined}>
+    {/* Who is in the room and who speaks, over the game being played. */}
+    <GameOverlayHost state={voiceState} voice={voice} />
     {/* In the tray for a while: nothing drawn, so its memory goes back (see useTraySleep). */}
     {!asleep && <>
     <div className={styles.workspaceBody} inert={dmsOpen} {...SLEEPS_IN_TRAY}>

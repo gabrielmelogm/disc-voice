@@ -12,6 +12,7 @@ import { CallChip, formatElapsed } from "./CallNav";
 import { ChannelSidebar } from "@/features/workspace/ChannelSidebar";
 import { ChannelDetails } from "@/features/workspace/ChannelDetails";
 import { VoiceChannel } from "@/features/voice/VoiceChannel";
+import { speakingStore } from "@/test/speaking";
 
 const room: Channel = { id: "voice-1", serverId: "server-1", name: "Sala de reunião", type: "voice" };
 const studio: Server = { id: "server-1", name: "Estúdio Norte", ownerId: "user-1" } as Server;
@@ -22,7 +23,7 @@ const ana: VoiceParticipant = { peerId: "ana", user: { ...user, id: "user-2", na
 
 function state(overrides: Partial<VoiceState> = {}): VoiceState {
   return {
-    status: "connected", channel: room, since: Date.now() - 65_000, participants: [self, ana], muted: false, deafened: false, error: "", speaking: [],
+    status: "connected", channel: room, since: Date.now() - 65_000, participants: [self, ana], muted: false, deafened: false, error: "",
     devices: [], inputId: "", outputId: "", playbackBlocked: false, deviceBusy: false, peerId: "self",
     screenSupported: true, native: false, screen: "idle", screenInfo: null, localScreen: null, watchingOwnScreen: false, remoteScreens: {}, focusedScreen: null, pausedScreens: {}, screenPausedBy: {},
     shareAudio: true, screenAudio: false, screenVolumes: {}, voiceVolumes: {}, serverMuted: false, notice: "", input: { ...DEFAULT_INPUT }, talking: false, pttTrigger: null, pttError: "", screenQuality: "1080p", screenFrameRate: 30, screenShare: null, drawPolicy: { mode: "everyone", allowed: [] }, screenOverlay: true,
@@ -35,7 +36,7 @@ function state(overrides: Partial<VoiceState> = {}): VoiceState {
 const noLatency = { peers: {}, server: null };
 function voice() {
   return {
-    getLatency: () => noLatency, subscribeLatency: () => () => {},
+    getLatency: () => noLatency, subscribeLatency: () => () => {}, ...speakingStore(),
     join: vi.fn(), leave: vi.fn(), hangUp: vi.fn(), toggleMute: vi.fn(), toggleDeafen: vi.fn(), startScreen: vi.fn(), stopScreen: vi.fn(),
     startCamera: vi.fn(), stopCamera: vi.fn(), refreshCameras: vi.fn(), refreshDevices: vi.fn(),
   };

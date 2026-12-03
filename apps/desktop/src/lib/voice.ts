@@ -114,7 +114,6 @@ export interface VoiceState {
   muted: boolean;
   deafened: boolean;
   error: string;
-  speaking: string[];
   devices: MediaDeviceInfo[];
   inputId: string;
   outputId: string;
@@ -200,6 +199,16 @@ export interface VoiceState {
  * heartbeat (5 s) and a peer's every 2 s, and only the call's tiles show them, so they
  * must not re-render the whole app (`Voice.subscribeLatency`).
  */
+/**
+ * Who speaks in the call (peer ids), also kept out of `VoiceState`: it changes
+ * up to every 150 ms, and only the speaking rings show it. Each ring listens on
+ * its own (`useSpeaking`), so a change re-renders the rings that changed.
+ */
+export interface SpeakingSource {
+  getSpeaking: () => string[];
+  subscribeSpeaking: (listener: () => void) => () => void;
+}
+
 export interface CallLatency {
   /** To each peer in ms, once measured. */
   peers: Record<string, number>;
@@ -380,7 +389,7 @@ export function voiceError(error: unknown): string {
 export class Voice {
   private state: VoiceState = {
     status: "idle", channel: null, since: null, participants: [], muted: savedFlag("muted"), deafened: savedFlag("deafened"), error: "",
-    speaking: [], devices: [], inputId: preference("input"), outputId: preference("output"), playbackBlocked: false, deviceBusy: false,
+    devices: [], inputId: preference("input"), outputId: preference("output"), playbackBlocked: false, deviceBusy: false,
     peerId: "", screenSupported: false, native: false, screen: "idle", screenInfo: null, localScreen: null, watchingOwnScreen: false, remoteScreens: {}, focusedScreen: null, pausedScreens: {}, screenPausedBy: {},
     shareAudio: preference("screenAudio") !== "off", screenAudio: false, screenVolumes: savedScreenVolumes(),
     voiceVolumes: savedVoiceVolumes(), serverMuted: false, notice: "", input: inputSettings(), talking: false, pttTrigger: null, pttError: "",
@@ -393,6 +402,8 @@ export class Voice {
   private changes = new Set<() => void>();
   private latency: CallLatency = { peers: {}, server: null };
   private latencyChanges = new Set<() => void>();
+  private speaking: string[] = [];
+  private speakingChanges = new Set<() => void>();
   /** What we send: the microphone through its volume and gate (`mic`). */
   private stream?: MediaStream;
   private mic?: MicChain;
@@ -479,6 +490,16 @@ export class Voice {
     this.latencyChanges.add(listener);
     return () => { this.latencyChanges.delete(listener); };
   };
+  getSpeaking = () => this.speaking;
+  subscribeSpeaking = (listener: () => void) => {
+    this.speakingChanges.add(listener);
+    return () => { this.speakingChanges.delete(listener); };
+  };
+  private setSpeaking(next: string[]) {
+    if (next.join() === this.speaking.join()) return;
+    this.speaking = next;
+    this.speakingChanges.forEach(listener => listener());
+  }
   private setLatency(next: Partial<CallLatency>) {
     this.latency = { ...this.latency, ...next };
     this.latencyChanges.forEach(listener => listener());
@@ -499,7 +520,8 @@ export class Voice {
       const connected = this.realtime.getSnapshot().status === "connected";
       if (!connected && this.wasConnected && this.state.channel && this.state.status !== "error") {
         this.cleanup();
-        this.update({ status: "reconnecting", participants: [], speaking: [] });
+        this.update({ status: "reconnecting", participants: [] });
+        this.setSpeaking([]);
       }
       this.wasConnected = connected;
     });
@@ -614,7 +636,8 @@ export class Voice {
       try { this.send({ type: "voice.leave" }); } catch { /* Socket closed concurrently. */ }
     }
     this.cleanup();
-    this.update({ status: "idle", channel: null, since: null, participants: [], speaking: [], error: "", playbackBlocked: false, deviceBusy: false, peerId: "", serverMuted: false });
+    this.update({ status: "idle", channel: null, since: null, participants: [], error: "", playbackBlocked: false, deviceBusy: false, peerId: "", serverMuted: false });
+    this.setSpeaking([]);
   };
 
   private noticeTimer?: ReturnType<typeof setTimeout>;
@@ -1469,7 +1492,7 @@ export class Voice {
         if (this.nativeStates.has(event.peerId)) this.peerLatency(event.peerId, event.ms);
         return;
       case "speaking":
-        if (event.peerIds.join() !== this.state.speaking.join()) this.update({ speaking: event.peerIds });
+        this.setSpeaking(event.peerIds);
         return;
       case "inputLevel":
         this.emitLevel(event.db);
@@ -1825,7 +1848,7 @@ export class Voice {
         const rms = Math.sqrt(sum / samples.length);
         if (rms > 0.015) speaking.push(peerId);
       });
-      if (speaking.join() !== this.state.speaking.join()) this.update({ speaking });
+      this.setSpeaking(speaking);
     }, 150);
   }
 

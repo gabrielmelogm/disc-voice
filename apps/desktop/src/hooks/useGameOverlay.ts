@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { VoiceState } from "@/lib/voice";
+import type { SpeakingSource, VoiceState } from "@/lib/voice";
 import { gameOverlay, overlayPeople, type ForegroundApp, type GameOverlayInput, type GameOverlayState, type OverlayAction } from "@/lib/gameOverlay";
 import {
   chooseLayout, rememberGame, resetOverlayPosition, setGameOverlayPrefs, useGameOverlayPrefs, type GameOverlayPrefs,
@@ -66,7 +66,20 @@ export function applyOverlayInput(input: GameOverlayInput, stopInteractive: () =
  * person didn't turn off, keeps it fed with who is in the room and who
  * speaks, and binds the shortcut of the interactive mode.
  */
-export function useGameOverlay(state: VoiceState) {
+const idle = () => () => {};
+const NOBODY: string[] = [];
+const nobody = () => NOBODY;
+
+/**
+ * [`useGameOverlay`] in a component of its own, which draws nothing: who
+ * speaks changes often, and re-renders only this one.
+ */
+export function GameOverlayHost({ state, voice }: { state: VoiceState; voice: SpeakingSource }) {
+  useGameOverlay(state, voice);
+  return null;
+}
+
+export function useGameOverlay(state: VoiceState, voice: SpeakingSource) {
   const [prefs] = useGameOverlayPrefs();
   const supported = useGameOverlaySupported();
   const inRoom = state.channel !== null && state.status !== "idle";
@@ -145,9 +158,11 @@ export function useGameOverlay(state: VoiceState) {
 
   // What the overlay draws: sent when it changes. Not once a frame: the main
   // window is in the background while the game runs, and there frames stop.
+  // Who speaks, only while the overlay is open to show it.
+  const speaking = useSyncExternalStore(open ? voice.subscribeSpeaking : idle, open ? voice.getSpeaking : nobody);
   const overlayState: GameOverlayState = {
     room: state.channel?.name ?? "",
-    people: overlayPeople(state),
+    people: overlayPeople(state, speaking),
     prefs: {
       layout: prefs.layout,
       showUsers: prefs.showUsers,

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { ChevronDown, ChevronUp, HeadphoneOff, History, MessageSquareText, MicOff, Pencil, Plus, RefreshCw, Settings, ShieldOff, Trash2, UserPlus, Volume2, VolumeOff } from "lucide-react";
 import type { Channel, Server, VoiceParticipant } from "@noxxie/shared";
-import type { Voice, VoiceState } from "@/lib/voice";
+import type { SpeakingSource, Voice, VoiceState } from "@/lib/voice";
+import { useSpeaking } from "@/hooks/useVoice";
 import { useUserMenu } from "@/features/profile/ProfileCard";
 import { silencedLabel, useVoiceActions } from "@/features/voice/VoiceChannel";
 import { SEPARATOR, useContextMenu, type MenuEntry } from "@/shared/ContextMenu";
@@ -135,18 +136,14 @@ export function ChannelSidebar({ server, channels, channelId, unread = {}, parti
           </div>
           {open ? <>
             <ul id={listId} className={styles.roomPeople} aria-label={t("roomPeople", { name: item.name })}>
-              {people.map(p => <RoomPerson key={p.peerId} person={p} room={item.name} self={p.user.id === selfId} speaking={voiceState.speaking.includes(p.peerId)}
+              {people.map(p => <RoomPerson key={p.peerId} person={p} room={item.name} self={p.user.id === selfId} speakers={calls}
                 localMuted={p.user.id !== selfId && !!voiceState.voiceVolumes[p.user.id]?.muted} actions={voiceActions.actionsFor(p, item, p.user.id === selfId)} />)}
             </ul>
             {!here && <button type="button" className={`button small full ${styles.roomJoin}`} aria-label={t("joinRoomNamed", { name: item.name })} onClick={() => onJoin(item)}>{t("joinRoom")}</button>}
           </> : <div className={styles.roomMeta}>
             {people.length > 0 && <span className="avatar-stack" aria-label={people.map(p => p.user.name).join(", ")}>
-              {people.slice(0, ROOM_FACES).map(p => {
-                const speaking = voiceState.speaking.includes(p.peerId);
-                // Speaking while we silenced them: the ring blinks red instead of green.
-                const blink = speaking && p.user.id !== selfId && !!voiceState.voiceVolumes[p.user.id]?.muted;
-                return <Avatar key={p.peerId} name={p.user.name} src={p.user.avatar} still={p.user.avatarStill} size="xs" speaking={speaking} className={blink ? "is-muted-speaking" : ""} />;
-              })}
+              {people.slice(0, ROOM_FACES).map(p => <RoomFace key={p.peerId} person={p} speakers={calls}
+                localMuted={p.user.id !== selfId && !!voiceState.voiceVolumes[p.user.id]?.muted} />)}
               {people.length > ROOM_FACES && <span className={`avatar avatar-xs ${styles.moreFaces}`} aria-hidden="true">+{people.length - ROOM_FACES}</span>}
             </span>}
             <span className={styles.roomCount}>{people.length ? "" : t("nobodyHere")}</span>
@@ -161,8 +158,18 @@ export function ChannelSidebar({ server, channels, channelId, unread = {}, parti
 }
 
 /** Someone in a room: a click (or right-click) opens their menu, which can call them into the user's room. */
-function RoomPerson({ person, room, self, speaking, localMuted = false, actions = [] }: {
-  person: VoiceParticipant; room: string; self: boolean; speaking: boolean;
+/** A face in a closed room's stack, with its speaking ring. */
+function RoomFace({ person, speakers, localMuted }: { person: VoiceParticipant; speakers?: SpeakingSource; localMuted: boolean }) {
+  const speaking = useSpeaking(speakers, person.peerId);
+  const { user } = person;
+  // Speaking while we silenced them: the ring blinks red instead of green.
+  return <Avatar name={user.name} src={user.avatar} still={user.avatarStill} size="xs" speaking={speaking} className={speaking && localMuted ? "is-muted-speaking" : ""} />;
+}
+
+function RoomPerson({ person, room, self, speakers, localMuted = false, actions = [] }: {
+  person: VoiceParticipant; room: string; self: boolean;
+  /** Who speaks in our call. */
+  speakers?: SpeakingSource;
   /** We silenced this person's voice for us. */
   localMuted?: boolean;
   /** Volume and moderation entries, as in the call's tiles. */
@@ -170,6 +177,7 @@ function RoomPerson({ person, room, self, speaking, localMuted = false, actions 
 }) {
   const t = useT(workspace);
   const menu = useUserMenu();
+  const speaking = useSpeaking(speakers, person.peerId);
   const { user } = person;
   const silenced = silencedLabel(person, localMuted);
   const state = [

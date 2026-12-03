@@ -1156,15 +1156,23 @@ describe("native calls (Linux: WebKitGTK has no WebRTC)", () => {
 
     engine.emit({ type: "peerState", peerId: "remote", state: "connected" });
     expect(voice.getSnapshot().status).toBe("connected");
+    // Who speaks has listeners of its own: the app's state, and so the whole app, stays put.
+    const changes = vi.fn(), speakers = vi.fn();
+    const off = [voice.subscribe(changes), voice.subscribeSpeaking(speakers)];
     engine.emit({ type: "speaking", peerIds: ["remote", "self"] });
-    expect(voice.getSnapshot().speaking).toEqual(["remote", "self"]);
+    expect(voice.getSpeaking()).toEqual(["remote", "self"]);
+    expect(speakers).toHaveBeenCalledTimes(1);
+    engine.emit({ type: "speaking", peerIds: ["remote", "self"] });
+    expect(speakers).toHaveBeenCalledTimes(1);
+    expect(changes).not.toHaveBeenCalled();
+    off.forEach(unsubscribe => unsubscribe());
 
     voice.toggleMute();
     expect(engine.mute).toHaveBeenLastCalledWith(true);
     voice.leave();
     expect(engine.leave).toHaveBeenCalledWith(7);
     engine.emit({ type: "speaking", peerIds: ["remote"] });
-    expect(voice.getSnapshot().speaking).toEqual([]);
+    expect(voice.getSpeaking()).toEqual([]);
     voice.dispose();
   });
 
