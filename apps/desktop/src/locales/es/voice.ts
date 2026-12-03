@@ -130,6 +130,8 @@ export default {
   pingServer: "Ping con el servidor: {value}",
   ping: "Ping: {value}",
   measuring: "midiendo…",
+  routeDirect: "conexión directa",
+  routeRelay: "vía TURN",
   youLeft: "Saliste de {name}",
   chatContinues: "La conversación sigue en el chat de al lado.",
   joinAgain: "Volver a entrar",

@@ -209,11 +209,21 @@ export interface SpeakingSource {
   subscribeSpeaking: (listener: () => void) => () => void;
 }
 
+/** How the media reaches a peer: the selected ICE candidate pair. */
+export interface ConnectionRoute {
+  /** `null` when neither candidate carries an IP (an mDNS name). */
+  family: "ipv4" | "ipv6" | null;
+  /** Either side relays through TURN. */
+  relay: boolean;
+}
+
 export interface CallLatency {
   /** To each peer in ms, once measured. */
   peers: Record<string, number>;
   /** To the server in ms; shown on our own tile. */
   server: number | null;
+  /** To each peer, once ICE selects a pair. */
+  routes: Record<string, ConnectionRoute>;
 }
 
 interface Peer {
@@ -335,15 +345,45 @@ export function isScreenAudio(streamId: string, named: Record<string, VideoSourc
  * (STUN consent checks), else the RTCP-based one; `null` before either.
  */
 export function roundTripMs(report: RTCStatsReport): number | null {
-  const all: Record<string, unknown>[] = [];
-  report.forEach(stats => all.push(stats as Record<string, unknown>));
-  const selected = all.find(stats => stats.type === "transport" && stats.selectedCandidatePairId)?.selectedCandidatePairId;
-  const pair = all.find(stats => stats.type === "candidate-pair" && typeof stats.currentRoundTripTime === "number"
-    && (selected ? stats.id === selected : stats.nominated && stats.state === "succeeded"));
-  if (pair) return Math.round((pair.currentRoundTripTime as number) * 1000);
+  const all = statsList(report);
+  const pair = selectedPair(all);
+  if (typeof pair?.currentRoundTripTime === "number") return Math.round(pair.currentRoundTripTime * 1000);
   const rtcp = all.filter(stats => stats.type === "remote-inbound-rtp" && typeof stats.roundTripTime === "number")
     .map(stats => stats.roundTripTime as number);
   return rtcp.length ? Math.round(Math.min(...rtcp) * 1000) : null;
+}
+
+function statsList(report: RTCStatsReport): Record<string, unknown>[] {
+  const all: Record<string, unknown>[] = [];
+  report.forEach(stats => all.push(stats as Record<string, unknown>));
+  return all;
+}
+
+/** The transport's selected ICE pair, else a nominated one that succeeded. */
+function selectedPair(all: Record<string, unknown>[]) {
+  const selected = all.find(stats => stats.type === "transport" && stats.selectedCandidatePairId)?.selectedCandidatePairId;
+  return all.find(stats => stats.type === "candidate-pair"
+    && (selected ? stats.id === selected : stats.nominated && stats.state === "succeeded"));
+}
+
+function ipFamily(candidate?: Record<string, unknown>): ConnectionRoute["family"] {
+  const address = candidate?.address ?? candidate?.ip;
+  if (typeof address !== "string") return null;
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(address)) return "ipv4";
+  return address.includes(":") ? "ipv6" : null;
+}
+
+/** The route of a peer connection's selected ICE pair; `null` before ICE selects one. */
+export function connectionRoute(report: RTCStatsReport): ConnectionRoute | null {
+  const all = statsList(report);
+  const pair = selectedPair(all);
+  if (!pair) return null;
+  const local = all.find(stats => stats.id === pair.localCandidateId);
+  const remote = all.find(stats => stats.id === pair.remoteCandidateId);
+  return {
+    family: ipFamily(local) ?? ipFamily(remote),
+    relay: local?.candidateType === "relay" || remote?.candidateType === "relay",
+  };
 }
 
 export function videoSource(streamId: string, named: Record<string, VideoSource>): VideoSource {
@@ -404,7 +444,7 @@ export class Voice {
     cameraError: "", cameraPresence: "unknown", cameraLabel: preference("cameraLabel"),
   };
   private changes = new Set<() => void>();
-  private latency: CallLatency = { peers: {}, server: null };
+  private latency: CallLatency = { peers: {}, server: null, routes: {} };
   private latencyChanges = new Set<() => void>();
   private speaking: string[] = [];
   private speakingChanges = new Set<() => void>();
@@ -1450,12 +1490,23 @@ export class Voice {
     else if (previous !== undefined) this.setLatency({ peers: rest });
   }
 
-  /** Reads every webview peer connection's round trip. */
+  /** Sets (or, without one, removes) how the media reaches a peer. */
+  private peerRoute(id: string, route?: ConnectionRoute | null) {
+    const { [id]: previous, ...rest } = this.latency.routes;
+    if (route) {
+      if (route.family !== previous?.family || route.relay !== previous?.relay) this.setLatency({ routes: { ...rest, [id]: route } });
+    } else if (previous) this.setLatency({ routes: rest });
+  }
+
+  /** Reads every webview peer connection's round trip and route. */
   private async measureLatency() {
     await Promise.all([...this.peers].map(async ([id, peer]) => {
       try {
-        const ms = roundTripMs(await peer.pc.getStats());
-        if (this.peers.get(id) === peer && ms !== null) this.peerLatency(id, ms);
+        const stats = await peer.pc.getStats();
+        if (this.peers.get(id) !== peer) return;
+        const ms = roundTripMs(stats);
+        if (ms !== null) this.peerLatency(id, ms);
+        this.peerRoute(id, connectionRoute(stats));
       } catch { /* The connection is closing. */ }
     }));
   }
@@ -1497,6 +1548,9 @@ export class Voice {
       case "latency":
         if (this.nativeStates.has(event.peerId)) this.peerLatency(event.peerId, event.ms);
         return;
+      case "route":
+        if (this.nativeStates.has(event.peerId)) this.peerRoute(event.peerId, event.route);
+        return;
       case "speaking":
         this.setSpeaking(event.peerIds);
         return;
@@ -1532,6 +1586,7 @@ export class Voice {
       clearTimeout(this.nativeTimers.get(id));
       this.nativeTimers.delete(id);
       this.peerLatency(id);
+      this.peerRoute(id);
       this.remoteVideo("screen", id);
       this.remoteVideo("camera", id);
     }
@@ -1927,6 +1982,7 @@ export class Voice {
     if (peer.screenAudio) peer.screenAudio.srcObject = null;
     this.removeAnalyser(id);
     this.peerLatency(id);
+    this.peerRoute(id);
     this.remoteVideo("screen", id);
     this.remoteVideo("camera", id);
   }
@@ -1963,6 +2019,7 @@ export class Voice {
     if (Object.keys(this.state.screenPausedBy).length) this.update({ screenPausedBy: {} });
     if (Object.keys(this.state.remoteCameras).length) this.update({ remoteCameras: {} });
     if (Object.keys(this.latency.peers).length) this.setLatency({ peers: {} });
+    if (Object.keys(this.latency.routes).length) this.setLatency({ routes: {} });
     this.mic?.stop();
     this.mic = undefined;
     this.stream = undefined;

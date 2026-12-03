@@ -22,7 +22,7 @@
 
 use crate::{
     audio::Decoder,
-    engine::{CallEvent, Shared, VideoSource},
+    engine::{CallEvent, CallRoute, IpFamily, Shared, VideoSource},
     frames,
     hub::{PeerSinks, Sink},
     keyframes::{asks_keyframe, KeyframeRequests, UNKNOWN_RTT},
@@ -31,7 +31,7 @@ use crate::{
 use rtc::{
     interceptor::Slot,
     media_stream::MediaStreamTrack,
-    peer_connection::transport::RTCDtlsRole,
+    peer_connection::transport::{RTCDtlsRole, RTCIceCandidate, RTCIceCandidateType},
     rtp_transceiver::rtp_sender::{
         RTCPFeedback, RTCRtpCodec, RTCRtpCodecParameters, RTCRtpCodingParameters,
         RTCRtpEncodingParameters, RtpCodecKind,
@@ -283,7 +283,7 @@ async fn connect(
         .with_media_engine(media)
         .with_interceptor_registry(registry)
         .with_handler(Arc::new(Handler { commands }))
-        .with_udp_addrs(vec!["0.0.0.0:0".to_owned()])
+        .with_udp_addrs(udp_addrs(has_ipv6_route()))
         .build()
         .await?;
     let pc: Arc<dyn PeerConnection> = Arc::new(pc);
@@ -299,6 +299,64 @@ async fn connect(
         screen_audio,
         rtt,
     })
+}
+
+/// Local UDP addresses for ICE. webrtc-rs expands each wildcard into one
+/// socket per usable interface of that family (skipping loopback and
+/// link-local), and again on every ICE restart.
+///
+/// IPv6 matters on home fiber: IPv4 there is often behind carrier-grade NAT,
+/// where two homes cannot reach each other without TURN, while each device
+/// has a public IPv6 address that only needs the routers' outbound state.
+/// It is left out without an IPv6 route, since webrtc-rs would then bind
+/// `[::]` itself and announce `::`, which no peer can reach.
+fn udp_addrs(ipv6: bool) -> Vec<String> {
+    let mut addrs = vec!["0.0.0.0:0".to_owned()];
+    if ipv6 {
+        addrs.push("[::]:0".to_owned());
+    }
+    addrs
+}
+
+/// Whether the machine can route to the IPv6 internet. Connecting a UDP
+/// socket only consults the routing table: nothing is sent.
+fn has_ipv6_route() -> bool {
+    let Ok(socket) = std::net::UdpSocket::bind("[::]:0") else {
+        return false;
+    };
+    // Any global address works; this one is Google's public DNS.
+    socket.connect("[2001:4860:4860::8888]:53").is_ok()
+        && socket
+            .local_addr()
+            .is_ok_and(|addr| !addr.ip().is_unspecified() && !addr.ip().is_loopback())
+}
+
+/// The route of the selected ICE pair; `None` until ICE selects one.
+async fn selected_route(sender: &Arc<dyn RtpSender>) -> Option<CallRoute> {
+    let transport = sender.transport().await.ok()??;
+    let pair = transport
+        .ice_transport()
+        .get_selected_candidate_pair()
+        .await
+        .ok()??;
+    Some(route_of(pair.local(), pair.remote()))
+}
+
+fn route_of(local: &RTCIceCandidate, remote: &RTCIceCandidate) -> CallRoute {
+    let family = |candidate: &RTCIceCandidate| {
+        candidate
+            .address
+            .parse::<std::net::IpAddr>()
+            .ok()
+            .map(|ip| match ip {
+                std::net::IpAddr::V4(_) => IpFamily::Ipv4,
+                std::net::IpAddr::V6(_) => IpFamily::Ipv6,
+            })
+    };
+    CallRoute {
+        family: family(local).or_else(|| family(remote)),
+        relay: local.typ == RTCIceCandidateType::Relay || remote.typ == RTCIceCandidateType::Relay,
+    }
 }
 
 fn state_name(state: RTCPeerConnectionState) -> &'static str {
@@ -731,12 +789,14 @@ async fn run(
             }
         }));
     }
-    // The UI shows the round trip on the peer's tile.
+    // The UI shows the round trip and the route on the peer's tile.
     {
         let (rtt, shared, id) = (peer.conn.rtt.clone(), peer.shared.clone(), peer.id.clone());
+        let sender = peer.conn.audio.sender.clone();
         peer.receivers.push(tokio::spawn(async move {
             let mut interval = tokio::time::interval(LATENCY_EVERY);
             let mut previous = UNKNOWN_RTT;
+            let mut previous_route = None;
             loop {
                 interval.tick().await;
                 let now = rtt.load(Ordering::Relaxed);
@@ -745,6 +805,14 @@ async fn run(
                     shared.emit(CallEvent::Latency {
                         peer_id: id.clone(),
                         ms: (now != UNKNOWN_RTT).then_some(now),
+                    });
+                }
+                let route = selected_route(&sender).await;
+                if route != previous_route {
+                    previous_route = route;
+                    shared.emit(CallEvent::Route {
+                        peer_id: id.clone(),
+                        route,
                     });
                 }
             }
@@ -863,6 +931,38 @@ mod tests {
         assert_eq!(streams["{def}"], VideoSource::Screen);
         assert!(named_streams(&json!({ "description": {} })).is_empty());
         assert!(named_streams(&json!({ "streams": { "x": "speaker" } })).is_empty());
+    }
+
+    #[test]
+    fn describes_the_route_of_a_candidate_pair() {
+        let candidate = |address: &str, typ| RTCIceCandidate {
+            address: address.to_owned(),
+            typ,
+            ..Default::default()
+        };
+        let host6 = candidate("2804:14c::1", RTCIceCandidateType::Host);
+        let srflx4 = candidate("203.0.113.7", RTCIceCandidateType::Srflx);
+        let relay4 = candidate("198.51.100.2", RTCIceCandidateType::Relay);
+        let mdns = candidate("f1c2.local", RTCIceCandidateType::Host);
+        let route = |family, relay| CallRoute { family, relay };
+        assert_eq!(route_of(&host6, &host6), route(Some(IpFamily::Ipv6), false));
+        assert_eq!(
+            route_of(&srflx4, &relay4),
+            route(Some(IpFamily::Ipv4), true)
+        );
+        assert_eq!(
+            route_of(&relay4, &srflx4),
+            route(Some(IpFamily::Ipv4), true)
+        );
+        // A peer behind an mDNS name: the family comes from our side.
+        assert_eq!(route_of(&mdns, &srflx4), route(Some(IpFamily::Ipv4), false));
+        assert_eq!(route_of(&mdns, &mdns), route(None, false));
+    }
+
+    #[test]
+    fn binds_ipv6_only_with_a_route() {
+        assert_eq!(udp_addrs(false), vec!["0.0.0.0:0"]);
+        assert_eq!(udp_addrs(true), vec!["0.0.0.0:0", "[::]:0"]);
     }
 
     #[test]

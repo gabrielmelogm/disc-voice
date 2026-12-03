@@ -33,7 +33,7 @@ function state(overrides: Partial<VoiceState> = {}): VoiceState {
   };
 }
 
-const noLatency = { peers: {}, server: null };
+const noLatency = { peers: {}, server: null, routes: {} };
 function voice() {
   return {
     getLatency: () => noLatency, subscribeLatency: () => () => {}, ...speakingStore(),
