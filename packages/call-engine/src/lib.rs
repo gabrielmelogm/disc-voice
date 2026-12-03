@@ -6,7 +6,8 @@
 //! Linux the whole media path lives here instead: one webrtc-rs connection
 //! per participant (the same P2P mesh and signaling messages as the browser
 //! clients, so Windows and browser peers interoperate), the microphone and
-//! speakers through PulseAudio/PipeWire, Opus for voice and H.264 (OpenH264,
+//! speakers through PulseAudio/PipeWire (the microphone with WebRTC's echo
+//! cancellation, noise suppression and gain control), Opus for voice and H.264 (OpenH264,
 //! built from source) for shared screens.
 //!
 //! The UI keeps the signaling: it relays the engine's offers, answers and
@@ -27,9 +28,13 @@ mod keyframes;
 #[cfg(target_os = "linux")]
 mod peer;
 #[cfg(target_os = "linux")]
+mod processing;
+#[cfg(target_os = "linux")]
 mod video;
 
 #[cfg(target_os = "linux")]
 pub use engine::*;
 #[cfg(target_os = "linux")]
 pub use input::{InputSettings, MAX_GAIN, MIN_THRESHOLD};
+#[cfg(target_os = "linux")]
+pub use processing::ProcessingSettings;

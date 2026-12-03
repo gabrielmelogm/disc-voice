@@ -101,13 +101,12 @@ export default {
   // Audio processing
   processing: "Procesamiento de audio",
   noiseSuppression: "Supresión de ruido",
-  noiseSuppressionHint: "Quita el teclado, el ventilador y el ruido de fondo",
+  noiseSuppressionHint: "Reduce el ventilador, el siseo y otros ruidos de fondo constantes",
   echoCancellation: "Cancelación de eco",
   echoCancellationHint: "Evita que tu voz vuelva por los altavoces",
   autoGain: "Ganancia automática",
   autoGainHint: "Ajusta el volumen del micrófono por sí solo",
-  processingNextTime: "Los cambios se aplican la próxima vez que entres a una sala.",
-  processingOnJoin: "Se aplica al entrar a una sala de voz.",
+  processingLive: "Los cambios se aplican al instante, incluso durante una llamada.",
 
   // Footer
   searching: "Buscando…",

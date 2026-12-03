@@ -6,6 +6,7 @@ use crate::{
     hub::{EncodedFrame, Kind, MediaHub},
     input::{decibels, InputControl, InputSettings},
     peer::{self, PeerCommand, PeerHandle},
+    processing::{ProcessingControl, ProcessingSettings},
     video::VideoSender,
 };
 use serde::{Deserialize, Serialize};
@@ -61,6 +62,9 @@ pub struct CallConfig {
     /// Microphone volume, voice activity threshold and push-to-talk.
     #[serde(default)]
     pub input: InputSettings,
+    /// Echo cancellation, noise suppression and automatic gain.
+    #[serde(default)]
+    pub processing: ProcessingSettings,
     /// Volume of everything the call plays, from 0 to 1.
     #[serde(default = "full_volume")]
     pub output_volume: f32,
@@ -195,6 +199,9 @@ pub(crate) struct Shared {
     pub deafened: AtomicBool,
     /// Microphone volume, gate and push-to-talk.
     pub input: InputControl,
+    /// Echo, noise and gain switches, and what the speakers play for the
+    /// echo canceller.
+    pub processing: ProcessingControl,
     /// Volume of everything played (f32 bits), from 0 to 1.
     output_volume: AtomicU32,
     /// The settings meter is open: report the microphone level.
@@ -239,6 +246,7 @@ impl Shared {
             muted: AtomicBool::new(false),
             deafened: AtomicBool::new(false),
             input: InputControl::new(InputSettings::default()),
+            processing: ProcessingControl::new(ProcessingSettings::default()),
             output_volume: AtomicU32::new(1.0_f32.to_bits()),
             metering: AtomicBool::new(false),
         })
@@ -339,6 +347,7 @@ impl CallEngine {
             muted: AtomicBool::new(config.muted || config.deafened),
             deafened: AtomicBool::new(config.deafened),
             input: InputControl::new(config.input),
+            processing: ProcessingControl::new(config.processing),
             output_volume: AtomicU32::new(volume(config.output_volume).to_bits()),
             metering: AtomicBool::new(false),
         });
@@ -454,6 +463,14 @@ impl CallEngine {
     pub fn set_input_settings(&self, settings: InputSettings) {
         if let Some(session) = &*self.session() {
             session.shared.input.set(settings);
+        }
+    }
+
+    /// Echo cancellation, noise suppression and automatic gain; the
+    /// microphone uses them from its next 10 ms block.
+    pub fn set_processing(&self, settings: ProcessingSettings) {
+        if let Some(session) = &*self.session() {
+            session.shared.processing.set(settings);
         }
     }
 

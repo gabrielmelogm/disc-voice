@@ -101,13 +101,12 @@ export default {
   // Audio processing
   processing: "Audio processing",
   noiseSuppression: "Noise suppression",
-  noiseSuppressionHint: "Removes keyboard, fan and background noise",
+  noiseSuppressionHint: "Reduces fans, hiss and other steady background noise",
   echoCancellation: "Echo cancellation",
   echoCancellationHint: "Keeps your voice from coming back through the speakers",
   autoGain: "Automatic gain",
   autoGainHint: "Adjusts the microphone volume on its own",
-  processingNextTime: "Changes apply the next time you join a room.",
-  processingOnJoin: "Applied when you join a voice room.",
+  processingLive: "Changes apply right away, even during a call.",
 
   // Footer
   searching: "Searching…",
