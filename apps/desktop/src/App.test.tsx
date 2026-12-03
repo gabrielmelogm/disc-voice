@@ -1,6 +1,6 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { sessionToken } from "./lib/api";
 
@@ -284,5 +284,86 @@ describe("accounts and communities", () => {
     expect(screen.getByText(/Sua sessão expirou/)).toBeVisible();
     expect(screen.getByText(/Você tem um convite/)).toBeVisible();
     expect(sessionToken.get()).toBeNull();
+  });
+});
+
+describe("startup screen", () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  /** The session check (`/me`) answers only when the test says so. */
+  function pendingSession() {
+    const answers: Array<{ resolve: (value: { body: unknown }) => void; reject: (cause: unknown) => void }> = [];
+    const fetch = mockApi(path => {
+      if (path.endsWith("/me")) return new Promise((resolve, reject) => answers.push({ resolve, reject }));
+      if (path.endsWith("/servers")) return { body: [] };
+      if (path.endsWith("/auth/google/config")) return { body: { desktopClientId: null, webClientId: null } };
+      if (path.endsWith("/auth/discord/config")) return { body: { enabled: false } };
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    return { fetch, answers };
+  }
+
+  /** Passes the 8s after which the check counts as slow (only these timers are faked). */
+  function waitPastSlow() {
+    act(() => { vi.advanceTimersByTime(8_000); });
+    vi.useRealTimers();
+  }
+
+  it("goes from connecting to slow and offline, and connects on retry", async () => {
+    const user = userEvent.setup();
+    sessionToken.set("session-token");
+    const { answers } = pendingSession();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    render(<App />);
+
+    const status = screen.getByRole("status");
+    expect(status).toHaveAttribute("aria-live", "polite");
+    expect(status).toHaveTextContent("Conectando ao noxxie");
+    expect(screen.getByRole("main")).toHaveAttribute("data-state", "connecting");
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).toBeNull();
+
+    waitPastSlow();
+    expect(screen.getByRole("status")).toHaveTextContent("Ainda conectando");
+    expect(screen.getByRole("status")).toHaveTextContent("Está levando mais que o normal.");
+    expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Voltar ao login" })).toBeVisible();
+
+    // The instance never answers: the animation stops and the screen names the instance.
+    await act(async () => { answers[0]!.reject(new TypeError("Failed to fetch")); });
+    expect(await screen.findByText("Não deu para conectar")).toBeVisible();
+    expect(screen.getByRole("main")).toHaveAttribute("data-state", "offline");
+    expect(screen.getByRole("status")).toHaveTextContent(`Confira sua internet ou se a instância ${window.location.host} está no ar.`);
+    expect(sessionToken.get()).toBe("session-token");
+
+    await user.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(screen.getByRole("main")).toHaveAttribute("data-state", "connecting");
+    expect(answers).toHaveLength(2);
+    await act(async () => { answers[1]!.resolve({ body: account }); });
+    expect(await screen.findByRole("button", { name: "Criar meu servidor" })).toBeVisible();
+  });
+
+  it("leaves for the login screen while still connecting", async () => {
+    const user = userEvent.setup();
+    sessionToken.set("session-token");
+    pendingSession();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    render(<App />);
+    waitPastSlow();
+
+    await user.click(screen.getByRole("button", { name: "Voltar ao login" }));
+    expect(await screen.findByRole("button", { name: "Continuar com Google" })).toBeVisible();
+    expect(sessionToken.get()).toBeNull();
+  });
+
+  it("shows the message of an error the instance sent", async () => {
+    sessionToken.set("session-token");
+    mockApi(path => {
+      if (path.endsWith("/me")) return { status: 403, body: { error: "Conta suspensa." } };
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    render(<App />);
+    expect(await screen.findByText("Não deu para conectar")).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("Conta suspensa.");
+    expect(screen.getByRole("status")).not.toHaveTextContent("Confira sua internet");
   });
 });

@@ -358,7 +358,11 @@ export interface AudioProcessing {
 
 const PROCESSING_DEFAULTS: AudioProcessing = { noiseSuppression: true, echoCancellation: true, autoGainControl: true };
 
-/** Capture processing switches from the settings screen; applied on the next call join. */
+/**
+ * Capture processing switches from the settings screen. The native engine
+ * (Linux) runs WebRTC's processing itself; WebView2 gets them as
+ * `getUserMedia` constraints. Both apply them during a call (`Voice.setProcessing`).
+ */
 export function audioProcessing(): AudioProcessing {
   try {
     const saved = JSON.parse(localStorage.getItem("noxxie.voice.processing") || "{}") as Partial<AudioProcessing>;
@@ -407,6 +411,8 @@ export class Voice {
   /** What we send: the microphone through its volume and gate (`mic`). */
   private stream?: MediaStream;
   private mic?: MicChain;
+  /** Processing switched during a device change: reopen the microphone after it. */
+  private processingPending = false;
   /** Who listens to the microphone level (the settings meter), in dBFS. */
   private levelListeners = new Set<(db: number) => void>();
   /** The shortcut bound for push-to-talk (empty: none). */
@@ -612,7 +618,7 @@ export class Voice {
         const id = await nativeCall.join({
           iceServers: config.iceServers, inputId: this.state.inputId, outputId: this.state.outputId,
           muted: this.state.muted || this.state.deafened, deafened: this.state.deafened,
-          input: gateSettings(this.state.input), outputVolume: this.state.input.outputVolume,
+          input: gateSettings(this.state.input), processing: audioProcessing(), outputVolume: this.state.input.outputVolume,
         }, event => { if (generation === this.generation) this.nativeEvent(event); });
         if (generation !== this.generation) { void nativeCall.leave(id).catch(() => {}); return; }
         this.nativeId = id;
@@ -1554,22 +1560,67 @@ export class Voice {
         await nativeCall.setInput(inputId);
         if (generation !== this.generation) return;
       } else if (this.mic) {
-        const next = await this.openMic(inputId, generation);
-        if (!next) return;
-        const previous = this.mic;
-        this.useMic(next);
-        try {
-          await Promise.all([...this.peers.values()].map(peer =>
-            peer.pc.getSenders().find(sender => sender.track?.kind === "audio")?.replaceTrack(next.stream.getAudioTracks()[0])));
-        } finally { previous.stop(); }
-        if (generation !== this.generation) return;
-        this.analyse(this.peerId, next.stream);
+        if (!await this.reopenMic(inputId, generation)) return;
       }
       try { localStorage.setItem("noxxie.voice.input", inputId); } catch { /* Optional preference. */ }
       this.update({ inputId, error: "" });
     } catch (error) {
       if (generation === this.generation) this.update({ error: voiceError(error) });
-    } finally { if (generation === this.generation) this.update({ deviceBusy: false }); }
+    } finally { this.deviceDone(generation); }
+  };
+
+  /**
+   * Opens the microphone again (another device, or other processing) and
+   * sends it to every peer in place of the current one. False when the call
+   * was left meanwhile.
+   */
+  private async reopenMic(inputId: string, generation: number) {
+    const next = await this.openMic(inputId, generation);
+    if (!next) return false;
+    const previous = this.mic;
+    this.useMic(next);
+    try {
+      await Promise.all([...this.peers.values()].map(peer =>
+        peer.pc.getSenders().find(sender => sender.track?.kind === "audio")?.replaceTrack(next.stream.getAudioTracks()[0])));
+    } finally { previous?.stop(); }
+    if (generation !== this.generation) return false;
+    this.analyse(this.peerId, next.stream);
+    return true;
+  }
+
+  /** Ends a device change; processing switched meanwhile applies now. */
+  private deviceDone(generation: number) {
+    if (generation !== this.generation) return;
+    this.update({ deviceBusy: false });
+    if (this.processingPending) {
+      this.processingPending = false;
+      void this.setProcessing({});
+    }
+  }
+
+  /**
+   * Turns echo cancellation, noise suppression or automatic gain on or off:
+   * saved, and applied to the ongoing call right away. The native engine
+   * switches from its next block; WebView2 only applies them when the
+   * microphone opens, so it is reopened (a moment of silence).
+   */
+  setProcessing = async (change: Partial<AudioProcessing>) => {
+    const processing = { ...audioProcessing(), ...change };
+    saveAudioProcessing(processing);
+    if (this.nativeId !== undefined) {
+      await nativeCall.setProcessing(processing).catch(() => {});
+      return;
+    }
+    if (!this.mic) return;
+    // A device change in progress may have opened with the old switches.
+    if (this.state.deviceBusy) { this.processingPending = true; return; }
+    const generation = this.generation;
+    this.update({ deviceBusy: true });
+    try {
+      await this.reopenMic(this.state.inputId, generation);
+    } catch (error) {
+      if (generation === this.generation) this.update({ error: voiceError(error) });
+    } finally { this.deviceDone(generation); }
   };
 
   setOutput = async (outputId: string) => {
@@ -1893,6 +1944,7 @@ export class Voice {
     this.endCamera();
     this.generation++;
     this.joined = false;
+    this.processingPending = false;
     this.watchCameras();
     if (this.state.cameraError) this.update({ cameraError: "" });
     clearTimeout(this.deadline);

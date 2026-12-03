@@ -90,7 +90,8 @@ export function DeviceSettings({ inCall = false, callDevices, userName: name, vo
   const toggle = (key: keyof AudioProcessing) => (checked: boolean) => {
     const next = { ...processing, [key]: checked };
     setProcessing(next);
-    saveAudioProcessing(next);
+    if (voice) void voice.setProcessing(next);
+    else saveAudioProcessing(next);
   };
 
   return <div className={styles.deviceSettings}>
@@ -177,7 +178,7 @@ export function DeviceSettings({ inCall = false, callDevices, userName: name, vo
         <Switch id="echo" label={t("echoCancellation")} description={t("echoCancellationHint")} checked={processing.echoCancellation} onChange={toggle("echoCancellation")} />
         <Switch id="gain" label={t("autoGain")} description={t("autoGainHint")} checked={processing.autoGainControl} onChange={toggle("autoGainControl")} />
       </div>
-      <p className="field-help">{inCall ? t("processingNextTime") : t("processingOnJoin")}</p>
+      <p className="field-help">{t("processingLive")}</p>
     </section>
 
     <div className={styles.settingsFooter}>

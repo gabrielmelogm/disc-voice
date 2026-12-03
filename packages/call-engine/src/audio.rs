@@ -8,7 +8,8 @@
 use crate::{
     engine::{CallEvent, Shared},
     hub::{EncodedFrame, Kind},
-    input::Gate,
+    input::Microphone,
+    processing::Processor,
 };
 use bytes::Bytes;
 use libpulse_binding::{
@@ -31,8 +32,9 @@ use tokio::sync::mpsc::UnboundedSender;
 pub(crate) const RATE: u32 = 48_000;
 /// One Opus packet: 20 ms, what browsers send.
 pub(crate) const PACKET: usize = RATE as usize / 50;
-/// Pulse reads and writes in 10 ms steps.
-const CHUNK: usize = RATE as usize / 100;
+/// Pulse reads and writes in 10 ms steps, the block size of the audio
+/// processing.
+pub(crate) const CHUNK: usize = RATE as usize / 100;
 const SAMPLE_BYTES: usize = std::mem::size_of::<f32>();
 /// Voice at this rate is clear; the browsers default to about the same.
 const OPUS_BITRATE: i32 = 40_000;
@@ -154,10 +156,10 @@ impl Capture {
         let _ = encoder.set_inband_fec(true);
         let worker = Worker::spawn("disc-call-mic", move |stop| {
             let mut bytes = vec![0_u8; CHUNK * SAMPLE_BYTES];
-            let mut pending: Vec<f32> = Vec::with_capacity(PACKET);
+            let mut chunk = vec![0.0_f32; CHUNK];
             let mut packet = vec![0_u8; 1500];
             let silence = [0.0_f32; PACKET];
-            let mut gate = Gate::new(RATE);
+            let mut mic = Microphone::new(Processor::new(), RATE, PACKET);
             while !stop.load(Ordering::Relaxed) {
                 if let Err(error) = simple.read(&mut bytes) {
                     if !stop.load(Ordering::Relaxed) {
@@ -169,29 +171,34 @@ impl Capture {
                     }
                     return;
                 }
-                pending.extend(bytes.chunks_exact(SAMPLE_BYTES).map(|sample| {
-                    let value = f32::from_ne_bytes(sample.try_into().expect("4-byte chunk"));
-                    if value.is_finite() {
-                        value.clamp(-1.0, 1.0)
+                for (value, sample) in chunk.iter_mut().zip(bytes.as_chunks::<SAMPLE_BYTES>().0) {
+                    let sample = f32::from_ne_bytes(*sample);
+                    *value = if sample.is_finite() {
+                        sample.clamp(-1.0, 1.0)
                     } else {
                         0.0
-                    }
-                }));
-                if pending.len() < PACKET {
-                    continue;
+                    };
                 }
-                // Volume, then the voice gate or push-to-talk: what stays
-                // under the threshold (or while released) goes out silent.
+                // Echo, noise and gain, then the volume and the voice gate
+                // or push-to-talk: what stays under the threshold (or while
+                // released) goes out silent.
                 let settings = shared.input.settings();
-                let peak = gate.process(&mut pending, &settings, shared.input.held());
+                let Some(peak) = mic.push(
+                    &mut chunk,
+                    &shared.processing,
+                    &settings,
+                    shared.input.held(),
+                ) else {
+                    continue;
+                };
                 shared.input.record_level(peak);
                 // Muted still sends (silence, a few bytes per packet) so
                 // the stream and its timestamps stay continuous.
                 let samples = if shared.muted.load(Ordering::Relaxed) {
                     &silence[..]
                 } else {
-                    shared.levels.feed_local(rms(&pending));
-                    &pending[..]
+                    shared.levels.feed_local(rms(mic.packet()));
+                    mic.packet()
                 };
                 if let Ok(size) = encoder.encode_float(samples, &mut packet) {
                     let _ = out.send(EncodedFrame {
@@ -200,7 +207,6 @@ impl Capture {
                         duration: Duration::from_millis(20),
                     });
                 }
-                pending.clear();
             }
         })?;
         Ok(Self { _worker: worker })
@@ -239,6 +245,8 @@ impl Playback {
                         chunk.iter_mut().for_each(|sample| *sample *= volume);
                     }
                 }
+                // What the room will hear, for the echo canceller.
+                shared.processing.push_render(&chunk);
                 bytes.clear();
                 for sample in chunk {
                     bytes.extend_from_slice(&sample.to_ne_bytes());

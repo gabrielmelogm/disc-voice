@@ -1,8 +1,10 @@
-//! What the microphone sends: its volume first, then the gate that decides
-//! whether anything goes out at all — voice activity above a threshold, or
-//! push-to-talk while the shortcut is held. The browser client applies the
-//! same rules in an AudioWorklet (`micGate.ts`).
+//! What the microphone sends: its audio processing first (echo, noise and
+//! gain, see [`crate::processing`]), then its volume, then the gate that
+//! decides whether anything goes out at all — voice activity above a
+//! threshold, or push-to-talk while the shortcut is held. The browser client
+//! applies the same volume and gate in an AudioWorklet (`micGate.ts`).
 
+use crate::processing::{ProcessingControl, Stage};
 use serde::Deserialize;
 use std::sync::{
     atomic::{AtomicBool, AtomicU32, Ordering},
@@ -178,9 +180,55 @@ impl Gate {
     }
 }
 
+/// The microphone's path to the encoder, one 10 ms block at a time:
+/// processing, then (per 20 ms packet) volume and gate.
+pub(crate) struct Microphone<S> {
+    stage: S,
+    gate: Gate,
+    packet: usize,
+    pending: Vec<f32>,
+}
+
+impl<S: Stage> Microphone<S> {
+    pub fn new(stage: S, rate: u32, packet: usize) -> Self {
+        Self {
+            stage,
+            gate: Gate::new(rate),
+            packet,
+            pending: Vec::with_capacity(packet),
+        }
+    }
+
+    /// Adds one block of the raw microphone. Once a packet is complete,
+    /// applies the volume and gate to it and returns its peak (after the
+    /// volume); the packet is then [`Self::packet`] until the next push.
+    pub fn push(
+        &mut self,
+        chunk: &mut [f32],
+        processing: &ProcessingControl,
+        settings: &InputSettings,
+        held: bool,
+    ) -> Option<f32> {
+        if self.pending.len() >= self.packet {
+            self.pending.clear();
+        }
+        self.stage.run(chunk, processing);
+        self.pending.extend_from_slice(chunk);
+        if self.pending.len() < self.packet {
+            return None;
+        }
+        Some(self.gate.process(&mut self.pending, settings, held))
+    }
+
+    pub fn packet(&self) -> &[f32] {
+        &self.pending
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::processing::ProcessingSettings;
 
     const RATE: u32 = 48_000;
     const BLOCK: usize = 960;
@@ -301,6 +349,55 @@ mod tests {
         .sanitized();
         assert_eq!(nan.gain, 1.0);
         assert_eq!(nan.threshold, -50.0);
+    }
+
+    /// Multiplies by 10 and remembers the loudest sample it was given.
+    struct Amplifier {
+        seen: f32,
+    }
+
+    impl Stage for Amplifier {
+        fn run(&mut self, chunk: &mut [f32], _: &ProcessingControl) {
+            for sample in chunk.iter_mut() {
+                self.seen = self.seen.max(sample.abs());
+                *sample *= 10.0;
+            }
+        }
+    }
+
+    #[test]
+    fn processing_comes_before_the_volume_and_the_gate() {
+        let processing = ProcessingControl::new(ProcessingSettings::default());
+        let settings = voice(InputSettings {
+            gain: 2.0,
+            threshold: -20.0,
+            ..Default::default()
+        });
+        let mut mic = Microphone::new(Amplifier { seen: 0.0 }, RATE, BLOCK);
+        // 0.01 at 200% is 0.02 (-34 dBFS), under the threshold; processed
+        // first it is 0.1, at 200% 0.2 (-14 dBFS), over it.
+        let half = BLOCK / 2;
+        assert_eq!(
+            mic.push(&mut [0.01; BLOCK / 2], &processing, &settings, false),
+            None
+        );
+        let peak = mic.push(&mut [0.01; BLOCK / 2], &processing, &settings, false);
+        assert_eq!(
+            mic.stage.seen, 0.01,
+            "the processing gets the raw microphone"
+        );
+        assert!((peak.unwrap() - 0.2).abs() < 1e-6);
+        assert_eq!(mic.packet().len(), BLOCK);
+        assert!(
+            (mic.packet()[BLOCK - 1] - 0.2).abs() < 1e-6,
+            "the gate opened"
+        );
+        // The next block starts a new packet.
+        assert_eq!(
+            mic.push(&mut [0.0; BLOCK / 2], &processing, &settings, false),
+            None
+        );
+        assert_eq!(mic.packet().len(), half);
     }
 
     #[test]

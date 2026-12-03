@@ -334,6 +334,7 @@ pub fn run() {
             call::native::call_screen_audio_stop,
             call::native::call_screen_volume,
             call::native::call_input_settings,
+            call::native::call_processing,
             call::native::call_push_to_talk,
             call::native::call_output_volume,
             call::native::call_voice_volume,

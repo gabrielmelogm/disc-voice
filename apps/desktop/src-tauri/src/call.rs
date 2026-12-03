@@ -12,7 +12,8 @@ pub fn call_native() -> bool {
 #[cfg(target_os = "linux")]
 pub mod native {
     use disc_call::{
-        CallConfig, CallDevices, CallEngine, CallEvent, InputSettings, VideoSource, SCREEN_BITRATE,
+        CallConfig, CallDevices, CallEngine, CallEvent, InputSettings, ProcessingSettings,
+        VideoSource, SCREEN_BITRATE,
     };
     use disc_video::{CameraEngine, ScreenEngine};
     use std::{sync::Arc, time::Duration};
@@ -170,6 +171,13 @@ pub mod native {
         engine.set_input_settings(settings);
     }
 
+    /// Echo cancellation, noise suppression and automatic gain, changed
+    /// during the call. Only the three switches: nothing else is accepted.
+    #[tauri::command]
+    pub fn call_processing(engine: State<'_, CallEngine>, settings: ProcessingSettings) {
+        engine.set_processing(settings);
+    }
+
     /// Whether the push-to-talk shortcut is held.
     #[tauri::command]
     pub fn call_push_to_talk(engine: State<'_, CallEngine>, held: bool) {
@@ -306,6 +314,9 @@ pub mod native {
 
     #[tauri::command]
     pub fn call_input_settings() {}
+
+    #[tauri::command]
+    pub fn call_processing() {}
 
     #[tauri::command]
     pub fn call_push_to_talk() {}
