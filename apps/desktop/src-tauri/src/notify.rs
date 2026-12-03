@@ -7,7 +7,10 @@
 //! D-Bus, since the plugin drops the hints that name the app and show the avatar.
 
 use serde::Deserialize;
-use std::path::PathBuf;
+use std::{
+    path::{Path, PathBuf},
+    time::SystemTime,
+};
 use tauri::{AppHandle, Manager, Runtime};
 
 #[derive(Deserialize)]
@@ -73,14 +76,53 @@ fn avatar_file<R: Runtime>(app: &AppHandle<R>, avatar: Avatar) -> Option<PathBuf
     if avatar.png.len() > MAX_AVATAR_BYTES || !avatar.png.starts_with(PNG_SIGNATURE) {
         return None;
     }
-    let file = folder(app).ok()?.join(format!("avatar-{key}.png"));
+    let dir = folder(app).ok()?;
+    let file = dir.join(format!("avatar-{key}.png"));
     // The key names the picture, so a file already there shows the same thing.
-    if !file.exists() {
+    if file.exists() {
+        // Marks it as recently used, so pruning keeps it.
+        if let Ok(opened) = std::fs::File::options().append(true).open(&file) {
+            let _ = opened.set_modified(SystemTime::now());
+        }
+    } else {
         let partial = file.with_extension("tmp");
         std::fs::write(&partial, &avatar.png).ok()?;
         std::fs::rename(&partial, &file).ok()?;
+        prune_avatars(&dir, MAX_AVATARS);
     }
     Some(file)
+}
+
+/// How many avatars stay on disk; the least recently shown go first.
+const MAX_AVATARS: usize = 100;
+
+/// Deletes the least recently used avatars past `keep`.
+fn prune_avatars(dir: &Path, keep: usize) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut avatars: Vec<(SystemTime, PathBuf)> = entries
+        .filter_map(Result::ok)
+        .filter(|entry| {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            name.starts_with("avatar-") && name.ends_with(".png")
+        })
+        .map(|entry| {
+            let used = entry
+                .metadata()
+                .and_then(|metadata| metadata.modified())
+                .unwrap_or(SystemTime::UNIX_EPOCH);
+            (used, entry.path())
+        })
+        .collect();
+    if avatars.len() <= keep {
+        return;
+    }
+    avatars.sort_by_key(|(used, _)| std::cmp::Reverse(*used));
+    for (_, path) in avatars.drain(keep..) {
+        let _ = std::fs::remove_file(path);
+    }
 }
 
 #[cfg(windows)]
@@ -253,7 +295,38 @@ mod imp {
 
 #[cfg(test)]
 mod tests {
-    use super::safe_key;
+    use super::{prune_avatars, safe_key};
+    use std::time::{Duration, SystemTime};
+
+    #[test]
+    fn keeps_only_the_most_recently_used_avatars() {
+        let dir = std::env::temp_dir().join(format!("noxxie-avatars-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let start = SystemTime::now() - Duration::from_secs(100);
+        for i in 0..5_u64 {
+            let file = dir.join(format!("avatar-{i}.png"));
+            std::fs::write(&file, b"png").unwrap();
+            let opened = std::fs::File::options().append(true).open(&file).unwrap();
+            opened.set_modified(start + Duration::from_secs(i)).unwrap();
+        }
+        std::fs::write(dir.join("app-icon.png"), b"png").unwrap();
+        prune_avatars(&dir, 3);
+        let mut left: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        left.sort();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(
+            left,
+            [
+                "app-icon.png",
+                "avatar-2.png",
+                "avatar-3.png",
+                "avatar-4.png"
+            ]
+        );
+    }
 
     #[test]
     fn keys_cannot_leave_the_folder() {

@@ -146,6 +146,8 @@ fn run(
             Ok(loaded) => loaded,
             Err(error) => {
                 eprintln!("noxxie: kwin script {name}: {error}");
+                // Frees the object's handlers, if it was registered.
+                while context.iteration(false) {}
                 let _ = ready.send(Err("kwin_script_failed".into()));
                 return;
             }
@@ -161,6 +163,9 @@ fn run(
             .connection
             .unregister_object(loaded.registration)
             .ok();
+        // GDBus frees the object's handlers from this context: let it,
+        // before the context goes away.
+        while context.iteration(false) {}
         let _ = std::fs::remove_file(&loaded.file);
     });
 }

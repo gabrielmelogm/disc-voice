@@ -65,7 +65,7 @@ use webrtc::{
         RTCPeerConnectionIceEvent, RTCPeerConnectionState, RTCSdpType, RTCSessionDescription,
         Registry, SettingEngineBuilder,
     },
-    rtp_transceiver::RtpSender,
+    rtp_transceiver::{RTCRtpTransceiverDirection, RtpSender},
 };
 
 const MIME_OPUS: &str = "audio/opus";
@@ -356,6 +356,8 @@ struct Peer {
     /// The peer does not play our screen's audio: it is not written for it.
     screen_audio_paused: bool,
     receivers: Vec<JoinHandle<()>>,
+    /// What plays each of the peer's tracks.
+    tracks: Vec<(Arc<dyn TrackRemote>, JoinHandle<()>)>,
 }
 
 /// `screenPaused` in a peer's signal: it stops (`true`) or resumes
@@ -368,6 +370,12 @@ fn screen_paused(data: &Value) -> Option<bool> {
 /// (`false`) playing our screen's audio, so we stop or resume sending it.
 fn screen_audio_paused(data: &Value) -> Option<bool> {
     data.get("screenAudioPaused").and_then(Value::as_bool)
+}
+
+/// Whether two handles are the same remote track (the connection hands out
+/// one `Arc` per track, to `on_track` and to its receiver alike).
+fn same_track(a: &Arc<dyn TrackRemote>, b: &Arc<dyn TrackRemote>) -> bool {
+    std::ptr::addr_eq(Arc::as_ptr(a), Arc::as_ptr(b))
 }
 
 /// The `streams` a browser client sends with its descriptions.
@@ -441,12 +449,15 @@ impl Peer {
         }
         if let Some(description) = data.get("description") {
             // Before the description, whose tracks open afterwards.
-            self.streams.extend(named_streams(&data));
+            let named = named_streams(&data);
+            self.streams.extend(named.clone());
             let description: RTCSessionDescription =
                 serde_json::from_value(description.clone()).map_err(|error| error.to_string())?;
             self.description(description)
                 .await
-                .map_err(|error| error.to_string())
+                .map_err(|error| error.to_string())?;
+            self.prune_tracks(&named).await;
+            Ok(())
         } else if let Some(candidate) = data.get("candidate") {
             let Ok(candidate) = serde_json::from_value::<RTCIceCandidateInit>(candidate.clone())
             else {
@@ -572,32 +583,79 @@ impl Peer {
     async fn track(&mut self, track: Arc<dyn TrackRemote>) {
         let shared = self.shared.clone();
         let id = self.id.clone();
+        let played = track.clone();
         let task = match track.kind().await {
             RtpCodecKind::Audio => {
                 let stream = track.stream_id().await;
                 if is_screen_audio(&stream, self.streams.get(&stream).copied()) {
-                    tokio::spawn(receive_screen_audio(id, track, shared))
+                    tokio::spawn(receive_screen_audio(id, played, shared))
                 } else {
-                    tokio::spawn(receive_audio(id, track, shared))
+                    tokio::spawn(receive_audio(id, played, shared))
                 }
             }
             RtpCodecKind::Video => {
                 let stream = track.stream_id().await;
                 let source = VideoSource::of_stream(&stream, self.streams.get(&stream).copied());
-                tokio::spawn(video::receive(id, source, track, shared))
+                tokio::spawn(video::receive(id, source, played, shared))
             }
             _ => return,
         };
-        self.receivers.retain(|task| !task.is_finished());
-        self.receivers.push(task);
+        self.tracks.retain(|(_, task)| !task.is_finished());
+        self.tracks.push((track, task));
+    }
+
+    /// Stops playing the tracks the peer no longer sends. A browser that
+    /// stops and starts its screen or camera removes the track and adds a
+    /// new one, on a new transceiver; the old one goes inactive, and its
+    /// track may never end by itself. Also forgets the names of streams
+    /// that left with them.
+    async fn prune_tracks(&mut self, named: &HashMap<String, VideoSource>) {
+        let mut receiving: Vec<Arc<dyn TrackRemote>> = Vec::new();
+        for transceiver in self.conn.pc.get_transceivers().await {
+            let Ok(Some(receiver)) = transceiver.receiver().await else {
+                continue;
+            };
+            let direction = transceiver
+                .current_direction()
+                .await
+                .unwrap_or(RTCRtpTransceiverDirection::Unspecified);
+            if !matches!(
+                direction,
+                RTCRtpTransceiverDirection::Inactive | RTCRtpTransceiverDirection::Sendonly
+            ) {
+                receiving.push(receiver.track().clone());
+            }
+        }
+        let mut kept = Vec::with_capacity(self.tracks.len());
+        for (track, task) in std::mem::take(&mut self.tracks) {
+            if task.is_finished() {
+                continue;
+            }
+            if !receiving.iter().any(|live| same_track(live, &track)) {
+                // Its video ends for the UI as the task drops.
+                task.abort();
+                continue;
+            }
+            kept.push((track, task));
+        }
+        self.tracks = kept;
+        let mut streams = Vec::with_capacity(self.tracks.len());
+        for (track, _) in &self.tracks {
+            streams.push(track.stream_id().await);
+        }
+        self.streams
+            .retain(|id, _| named.contains_key(id) || streams.contains(id));
     }
 
     async fn close(self) {
         for task in &self.receivers {
             task.abort();
         }
+        for (_, task) in &self.tracks {
+            task.abort();
+        }
         self.shared.hub.remove(&self.id);
-        self.shared.mixer.remove(&self.id);
+        self.shared.mixer.forget(&self.id);
         self.shared.screen_mixer.forget(&self.id);
         self.shared.levels.remove(&self.id);
         for source in [VideoSource::Screen, VideoSource::Camera] {
@@ -710,6 +768,7 @@ async fn run(
         screen_paused: false,
         screen_audio_paused: false,
         receivers: Vec::new(),
+        tracks: Vec::new(),
     };
     // The negotiation-needed event of the tracks just added waits in the
     // core until its driver wakes up, which (before ICE starts) is never:
@@ -901,7 +960,7 @@ mod tests {
             let peer_b = spawn("a".into(), "b".into(), vec![], b.clone());
 
             let (frames_a, from_a) = unbounded_channel::<EncodedFrame>();
-            tokio::spawn(a.hub.clone().run(from_a));
+            tokio::spawn(a.hub.clone().run(from_a, |_| {}));
             let mut encoder =
                 opus::Encoder::new(48_000, opus::Channels::Mono, opus::Application::Voip).unwrap();
             let tone: Vec<f32> = (0..960)

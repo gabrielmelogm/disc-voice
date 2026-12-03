@@ -6,7 +6,7 @@
 use crate::{
     engine::{CallEvent, FrameSource, Shared, VideoSource},
     frames::{self, Picture},
-    hub::EncodedFrame,
+    hub::{self, EncodedFrame},
 };
 use bytes::Bytes;
 use disc_video::RawFrame;
@@ -23,7 +23,7 @@ use rtc::{
 };
 use std::{
     sync::{
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, Ordering},
         mpsc, Arc,
     },
     thread::{self, JoinHandle},
@@ -41,9 +41,10 @@ const FRAME_WAIT: Duration = Duration::from_millis(250);
 const REPEAT: Duration = Duration::from_secs(1);
 /// How often we may ask a peer for a keyframe while we cannot decode.
 const PLI_EVERY: Duration = Duration::from_secs(1);
-
-/// Owners of the frame slots, unique per receiver.
-static NEXT_OWNER: AtomicU64 = AtomicU64::new(1);
+/// How many received frames may wait for the decoder. A machine that decodes
+/// slower than the peer sends drops frames (up to the next keyframe) instead
+/// of piling them up.
+const DECODE_QUEUE: usize = 8;
 
 /// A raw capture frame as the encoder reads it, without copying.
 pub(crate) fn planes(frame: &RawFrame) -> YUVSlices<'_> {
@@ -201,9 +202,10 @@ pub(crate) async fn receive(
         slot: frames::slot(&peer, source),
         peer,
         source,
-        owner: NEXT_OWNER.fetch_add(1, Ordering::Relaxed),
+        owner: shared.frames.owner(),
         shared,
         active: Arc::new(AtomicBool::new(false)),
+        live: Arc::new(AtomicBool::new(true)),
     };
     let (wants_keyframe, mut keyframe_requests) = tokio::sync::mpsc::unbounded_channel::<()>();
     let mut decoding: Option<Decoding> = None;
@@ -248,7 +250,9 @@ pub(crate) async fn receive(
         drop(decoding.units);
         let _ = tokio::task::spawn_blocking(move || decoding.thread.join()).await;
     }
-    receiver.end();
+    // Dropping the receiver ends the video for the UI, here or when the task
+    // is aborted (the peer left, or its track went inactive).
+    drop(receiver);
 }
 
 /// How long a video may send nothing before its decoder is let go. Longer
@@ -269,11 +273,23 @@ struct Receiver {
     /// Whether the UI was told the video is on; kept while the decoder
     /// rests, so a paused or still video does not blink off and on.
     active: Arc<AtomicBool>,
+    /// Cleared when the receiver ends: its decoder, maybe still finishing a
+    /// picture, may no longer publish one.
+    live: Arc<AtomicBool>,
+}
+
+impl Drop for Receiver {
+    fn drop(&mut self) {
+        self.end();
+    }
 }
 
 /// A running decoder, fed through `units`.
 struct Decoding {
-    units: mpsc::Sender<Bytes>,
+    units: mpsc::SyncSender<Bytes>,
+    /// The decoder fell behind and frames were dropped: the next ones are
+    /// useless to it until a keyframe.
+    skipping: bool,
     /// The decoder thread.
     thread: JoinHandle<()>,
 }
@@ -287,11 +303,27 @@ impl Receiver {
         unit: Bytes,
         wants_keyframe: &UnboundedSender<()>,
     ) -> bool {
-        let unit = match decoding.as_ref() {
-            Some(running) => match running.units.send(unit) {
-                Ok(()) => return true,
-                Err(mpsc::SendError(unit)) => unit,
-            },
+        let unit = match decoding.as_mut() {
+            Some(running) => {
+                let keyframe = hub::is_keyframe(&unit);
+                if running.skipping && !keyframe {
+                    return true;
+                }
+                match running.units.try_send(unit) {
+                    Ok(()) => {
+                        running.skipping = false;
+                        return true;
+                    }
+                    Err(mpsc::TrySendError::Full(_)) => {
+                        if !running.skipping {
+                            running.skipping = true;
+                            let _ = wants_keyframe.send(());
+                        }
+                        return true;
+                    }
+                    Err(mpsc::TrySendError::Disconnected(unit)) => unit,
+                }
+            }
             None => unit,
         };
         // The last decoder went idle and dropped its receiver; it is only
@@ -302,18 +334,19 @@ impl Receiver {
         let Some(started) = self.start(wants_keyframe.clone()) else {
             return false;
         };
-        let _ = started.units.send(unit);
+        let _ = started.units.try_send(unit);
         *decoding = Some(started);
         true
     }
 
     fn start(&self, wants_keyframe: UnboundedSender<()>) -> Option<Decoding> {
-        let (units, decode) = mpsc::channel::<Bytes>();
-        let (shared, peer, source, active, slot, owner) = (
+        let (units, decode) = mpsc::sync_channel::<Bytes>(DECODE_QUEUE);
+        let (shared, peer, source, active, live, slot, owner) = (
             self.shared.clone(),
             self.peer.clone(),
             self.source,
             self.active.clone(),
+            self.live.clone(),
             self.slot.clone(),
             self.owner,
         );
@@ -338,7 +371,14 @@ impl Receiver {
                                 // slow (or hidden) one skips frames instead of
                                 // lagging, and costs only this copy.
                                 let picture = packed(&yuv, shared.frames.spare(&slot, owner));
-                                shared.frames.publish(&slot, owner, picture);
+                                if shared
+                                    .frames
+                                    .publish_while(&slot, owner, picture, &live)
+                                    .is_none()
+                                {
+                                    // Ended: nothing left to show.
+                                    break;
+                                }
                                 decoded = true;
                                 if !active.swap(true, Ordering::AcqRel) {
                                     shared.emit(CallEvent::Video {
@@ -361,11 +401,16 @@ impl Receiver {
             })
             .ok();
         let thread = thread?;
-        Some(Decoding { units, thread })
+        Some(Decoding {
+            units,
+            skipping: false,
+            thread,
+        })
     }
 
     /// The track ended: the UI drops the video.
     fn end(&self) {
+        self.live.store(false, Ordering::Release);
         if self.shared.frames.release(&self.slot, self.owner) && self.active.load(Ordering::Acquire)
         {
             self.shared.emit(CallEvent::Video {

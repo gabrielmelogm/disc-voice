@@ -431,6 +431,9 @@ pub(crate) mod portal {
                 connection.signal_unsubscribe(subscription);
             }
             xdg::close_session(&connection, &session);
+            // GDBus frees the handlers from this context: let it, before the
+            // context goes away.
+            while context.iteration(false) {}
             // A key held while unbinding never sends its release.
             for id in &ids {
                 on_event(id, false);
