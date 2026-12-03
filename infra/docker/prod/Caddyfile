@@ -25,14 +25,63 @@
 	}
 }
 
+# Uma linha JSON por requisição (status, rota, duração), lida pelo Vector e
+# enviada ao OpenObserve (infra/docker/tools). O Caddy já omite Cookie e
+# Authorization; da query saem o código e o state do retorno OAuth e o texto
+# das buscas.
+(access_log) {
+	log {
+		output stderr
+		format filter {
+			wrap json
+			request>uri query {
+				delete code
+				delete state
+				replace q REDACTED
+			}
+		}
+	}
+}
+
 {$APP_DOMAIN} {
 	import headers
+	import access_log
 	reverse_proxy api:3001
 }
 
 {$API_DOMAIN}, {$LEGACY_DOMAIN} {
 	import headers
+	import access_log
 	@page not path /api/*
 	redir @page https://{$APP_DOMAIN}{uri} permanent
 	reverse_proxy api:3001
+}
+
+# Ferramentas de operação (infra/docker/tools, outro projeto do Compose na
+# mesma rede). Sem o snippet `headers`: a CSP do cliente web quebraria as
+# interfaces delas.
+(tool_headers) {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}
+
+# Os domínios ficam só no `.env` do servidor (o repositório é público); sem
+# eles, os blocos caem em nomes `.localhost`, que não saem da máquina.
+
+# Portainer: painel do Docker.
+{$PORTAINER_DOMAIN} {
+	import tool_headers
+	reverse_proxy portainer:9000
+}
+
+# OpenObserve: logs e métricas.
+{$LOGS_DOMAIN} {
+	import tool_headers
+	reverse_proxy openobserve:5080
 }
