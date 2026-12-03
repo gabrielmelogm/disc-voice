@@ -11,7 +11,7 @@ pub fn camera_native() -> bool {
 #[cfg(target_os = "linux")]
 pub mod native {
     use disc_video::{CameraDevice, CameraEngine, CameraInfo};
-    use std::time::Duration;
+    use std::{sync::Arc, time::Duration};
     use tauri::{ipc::Response, State};
 
     /// Long enough to avoid busy polling, short enough to notice a stop.
@@ -71,8 +71,11 @@ pub mod native {
     #[tauri::command]
     pub async fn camera_frame(engine: State<'_, CameraEngine>) -> Result<Response, String> {
         let frame = blocking(&engine, |engine| engine.next_frame(FRAME_WAIT)).await?;
+        // The engine hands each frame over once: no copy of the JPEG.
         Ok(Response::new(
-            frame.map(|frame| frame.to_vec()).unwrap_or_default(),
+            frame
+                .map(|frame| Arc::try_unwrap(frame).unwrap_or_else(|shared| shared.to_vec()))
+                .unwrap_or_default(),
         ))
     }
 }

@@ -7,9 +7,28 @@
 
 use crate::format::{is_complete_jpeg, Mode};
 use std::{
-    sync::{Arc, Condvar, Mutex, MutexGuard, Weak},
-    time::Duration,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, Condvar, Mutex, MutexGuard, OnceLock, Weak,
+    },
+    time::{Duration, Instant},
 };
+
+/// How long the JPEG frames stay wanted after the last read: past it, a
+/// capture that can skip them (the screen preview) stops encoding.
+pub const JPEG_IDLE: Duration = Duration::from_secs(1);
+
+/// A clock in milliseconds that starts far from 0, so 0 means "never" and
+/// any small value is long past.
+fn now_ms() -> u64 {
+    static START: OnceLock<Instant> = OnceLock::new();
+    let start = *START.get_or_init(Instant::now);
+    u64::try_from(start.elapsed().as_millis())
+        .unwrap_or(u64::MAX)
+        .saturating_add(3_600_000)
+}
+
+type Wake = Box<dyn Fn() + Send + Sync>;
 
 pub struct BackendDevice<D> {
     pub device: D,
@@ -107,6 +126,29 @@ impl FrameSink {
         }
     }
 
+    /// Whether someone read the JPEG frames in the last [`JPEG_IDLE`]: a
+    /// capture can skip encoding them while nobody does.
+    pub fn wants_jpeg(&self) -> bool {
+        self.frames
+            .upgrade()
+            .is_some_and(|frames| frames.wants_jpeg())
+    }
+
+    /// Runs `wake` when a reader comes back after [`JPEG_IDLE`] without
+    /// reads, so a capture that skipped frames can send the last one at once
+    /// (a still screen sends no new frame). Replaced on the next capture.
+    pub fn on_wanted(&self, wake: impl Fn() + Send + Sync + 'static) {
+        if let Some(frames) = self.frames.upgrade() {
+            let mut slot = frames
+                .wake
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            if frames.lock().generation == self.generation {
+                *slot = Some(Box::new(wake));
+            }
+        }
+    }
+
     /// Reports that the capture stopped working; the worker releases it and
     /// the UI shows `error`.
     pub fn fail(&self, error: impl Into<String>) {
@@ -145,6 +187,10 @@ struct State {
 pub(crate) struct Frames {
     state: Mutex<State>,
     changed: Condvar,
+    /// When the JPEG frames were last read ([`now_ms`]); 0 for never.
+    pulled: AtomicU64,
+    /// See [`FrameSink::on_wanted`].
+    wake: Mutex<Option<Wake>>,
 }
 
 impl Frames {
@@ -152,8 +198,24 @@ impl Frames {
         self.state.lock().unwrap_or_else(|error| error.into_inner())
     }
 
+    /// How many JPEG frames the current capture published.
+    #[cfg(all(test, target_os = "linux"))]
+    pub(crate) fn published(&self) -> u64 {
+        self.lock().sequence
+    }
+
+    fn wants_jpeg(&self) -> bool {
+        let pulled = self.pulled.load(Ordering::Relaxed);
+        pulled != 0 && now_ms().saturating_sub(pulled) <= JPEG_IDLE.as_millis() as u64
+    }
+
+    fn forget_wake(&self) {
+        *self.wake.lock().unwrap_or_else(|error| error.into_inner()) = None;
+    }
+
     /// Starts a new capture generation and returns its sink.
     pub(crate) fn begin(self: &Arc<Self>) -> FrameSink {
+        self.forget_wake();
         let mut state = self.lock();
         state.generation += 1;
         state.sequence = 0;
@@ -171,6 +233,7 @@ impl Frames {
     }
 
     pub(crate) fn end(&self) {
+        self.forget_wake();
         let mut state = self.lock();
         state.running = false;
         state.latest = None;
@@ -221,6 +284,13 @@ impl Frames {
 
     /// Waits up to `timeout` for a frame newer than the last one returned.
     pub(crate) fn next(&self, timeout: Duration) -> Result<Option<Arc<Vec<u8>>>, String> {
+        let was_wanted = self.wants_jpeg();
+        self.pulled.store(now_ms(), Ordering::Relaxed);
+        if !was_wanted {
+            if let Some(wake) = &*self.wake.lock().unwrap_or_else(|error| error.into_inner()) {
+                wake();
+            }
+        }
         let state = self.lock();
         let (mut state, _) = self
             .changed
@@ -235,7 +305,8 @@ impl Frames {
             return Ok(None);
         }
         state.delivered = state.sequence;
-        Ok(state.latest.clone())
+        // Handed over, not shared: the only reader can take the bytes without a copy.
+        Ok(state.latest.take())
     }
 
     /// Like [`Self::next`], for the raw frames (when the backend makes them).
@@ -255,5 +326,49 @@ impl Frames {
         }
         state.raw_delivered = state.raw_sequence;
         Ok(state.raw.clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::AtomicUsize;
+
+    const JPEG: [u8; 4] = [0xFF, 0xD8, 0xFF, 0xD9];
+
+    #[test]
+    fn hands_each_frame_over_once_without_keeping_a_copy() {
+        let frames = Arc::new(Frames::default());
+        let sink = frames.begin();
+        sink.publish(&JPEG);
+        let frame = frames.next(Duration::ZERO).unwrap().unwrap();
+        assert!(Arc::try_unwrap(frame).is_ok());
+        assert_eq!(frames.next(Duration::ZERO), Ok(None));
+    }
+
+    #[test]
+    fn wakes_the_capture_when_a_reader_comes_back() {
+        let frames = Arc::new(Frames::default());
+        let sink = frames.begin();
+        assert!(!sink.wants_jpeg());
+        let woken = Arc::new(AtomicUsize::new(0));
+        let count = woken.clone();
+        sink.on_wanted(move || {
+            count.fetch_add(1, Ordering::SeqCst);
+        });
+        let _ = frames.next(Duration::ZERO);
+        assert!(sink.wants_jpeg());
+        let _ = frames.next(Duration::ZERO);
+        assert_eq!(woken.load(Ordering::SeqCst), 1);
+        // Idle again: the next read wakes it once more.
+        frames.pulled.store(1, Ordering::SeqCst);
+        assert!(!sink.wants_jpeg());
+        let _ = frames.next(Duration::ZERO);
+        assert_eq!(woken.load(Ordering::SeqCst), 2);
+        // A new capture never runs the old one's wake.
+        let _ = frames.begin();
+        frames.pulled.store(0, Ordering::SeqCst);
+        let _ = frames.next(Duration::ZERO);
+        assert_eq!(woken.load(Ordering::SeqCst), 2);
     }
 }

@@ -19,7 +19,7 @@ use gstreamer::prelude::*;
 use gstreamer_app as gst_app;
 use std::{
     os::fd::{AsRawFd, OwnedFd},
-    sync::Mutex,
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
@@ -468,6 +468,36 @@ fn build_pipeline(
         })
         .ok_or(BUILD_FAILED)?;
 
+    // The preview's JPEG is only made while someone reads it (the own-screen
+    // preview is hidden by default): other frames stop before the queue.
+    // The last one skipped is kept, and sent through as soon as a reader
+    // comes back, since a still screen sends no new frame.
+    let jpeg_side = jpeg_branch[0].static_pad("sink").ok_or(BUILD_FAILED)?;
+    let skipped = Arc::new(Mutex::new(None::<gst::Buffer>));
+    let (wanted, kept) = (sink.clone(), skipped.clone());
+    jpeg_side
+        .add_probe(gst::PadProbeType::BUFFER, move |_, info| {
+            let mut kept = kept.lock().unwrap_or_else(|error| error.into_inner());
+            if wanted.wants_jpeg() {
+                *kept = None;
+                return gst::PadProbeReturn::Ok;
+            }
+            *kept = info.buffer().cloned();
+            gst::PadProbeReturn::Drop
+        })
+        .ok_or(BUILD_FAILED)?;
+    let jpeg_side = jpeg_side.downgrade();
+    sink.on_wanted(move || {
+        let buffer = skipped
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+        if let (Some(buffer), Some(pad)) = (buffer, jpeg_side.upgrade()) {
+            // Goes through the probe again, now wanted, into the leaky queue.
+            let _ = pad.chain(buffer);
+        }
+    });
+
     let raw_frames = sink.clone();
     raw_sink.set_callbacks(
         gst_app::AppSinkCallbacks::builder()
@@ -641,8 +671,36 @@ mod tests {
                 raw = Some(frame);
             }
         }
+        let elapsed = started.elapsed();
+        // Nobody reads the previews: no JPEG is made, the raw frames go on.
+        std::thread::sleep(crate::backend::JPEG_IDLE + Duration::from_millis(200));
+        let published = frames.published();
+        let idle = Instant::now();
+        let mut idle_raw = 0;
+        while idle.elapsed() < Duration::from_secs(2) {
+            if frames
+                .next_raw(Duration::from_millis(100))
+                .unwrap()
+                .is_some()
+            {
+                idle_raw += 1;
+            }
+        }
+        assert_eq!(
+            frames.published(),
+            published,
+            "JPEG made with nobody reading"
+        );
+        assert!(idle_raw > 0, "raw frames stopped");
+        // A reader coming back gets a frame at once.
+        let back = Instant::now();
+        assert!(frames.next(Duration::from_millis(500)).unwrap().is_some());
+        println!(
+            "idle: {idle_raw} raw, first JPEG back in {:?}",
+            back.elapsed()
+        );
         pipeline.set_state(gst::State::Null).unwrap();
-        let fps = f64::from(count) / started.elapsed().as_secs_f64();
+        let fps = f64::from(count) / elapsed.as_secs_f64();
         let frame = last.unwrap();
         assert!(format::is_complete_jpeg(&frame));
         let size = jpeg_size(&frame).expect("no SOF marker");
@@ -663,6 +721,44 @@ mod tests {
             (expected * 0.8..=expected * 1.1).contains(&fps),
             "{fps:.1} fps"
         );
+    }
+
+    /// Like [`scales_and_throttles_a_pipewire_node`], at 1 fps, standing in
+    /// for a still screen: a reader coming back after the previews were
+    /// skipped gets the last frame at once, not at the next change.
+    #[test]
+    #[ignore = "needs a PipeWire video node in NOXXIE_TEST_NODE"]
+    fn sends_the_skipped_frame_when_a_reader_comes_back() {
+        use crate::backend::{Frames, JPEG_IDLE};
+        use std::sync::Arc;
+
+        let node: u32 = std::env::var("NOXXIE_TEST_NODE")
+            .expect("NOXXIE_TEST_NODE")
+            .parse()
+            .unwrap();
+        init().unwrap();
+        let frames = Arc::new(Frames::default());
+        let request = ScreenRequest {
+            frame_rate: 1,
+            ..ScreenRequest::default()
+        };
+        let pipeline = build_pipeline(None, node, &request, frames.begin()).unwrap();
+        pipeline.set_state(gst::State::Playing).unwrap();
+        assert!(frames.next(Duration::from_secs(5)).unwrap().is_some());
+        // Skipped for a while, including at least one frame.
+        std::thread::sleep(JPEG_IDLE + Duration::from_millis(1500));
+        let published = frames.published();
+        let back = Instant::now();
+        // The mailbox may still hold one made while it was read; the skipped
+        // frame follows at once, long before the next one at 1 fps.
+        while frames.published() == published && back.elapsed() < Duration::from_secs(2) {
+            let _ = frames.next(Duration::from_millis(20)).unwrap();
+        }
+        let waited = back.elapsed();
+        pipeline.set_state(gst::State::Null).unwrap();
+        println!("back in {waited:?}");
+        assert!(frames.published() > published);
+        assert!(waited < Duration::from_millis(150), "{waited:?}");
     }
 
     /// Width and height from a JPEG's baseline/progressive SOF segment.

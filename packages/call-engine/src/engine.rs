@@ -481,25 +481,43 @@ impl CallEngine {
         }
     }
 
+    /// The current call's ID and what opening a device for it needs, so
+    /// devices open without holding the session lock: opening one can take a
+    /// while, and every other call command (signaling, volumes) waits on it.
+    fn current(&self) -> Option<(u64, Arc<Shared>, mpsc::UnboundedSender<EncodedFrame>)> {
+        let current = self.session();
+        let session = current.as_ref()?;
+        Some((session.id, session.shared.clone(), session.encoded.clone()))
+    }
+
+    /// Puts `device` in call `id` with `place`, unless that call ended while
+    /// it opened. Whatever it replaces (or `device` itself, too late) closes
+    /// after the lock is released.
+    fn install<T>(&self, id: u64, device: T, place: impl FnOnce(&mut Session) -> &mut Option<T>) {
+        let replaced = match self.session().as_mut() {
+            Some(session) if session.id == id => place(session).replace(device),
+            _ => Some(device),
+        };
+        drop(replaced);
+    }
+
     /// Switches the microphone; the previous one keeps working on failure.
     pub fn set_input(&self, input_id: &str) -> Result<(), String> {
-        let mut current = self.session();
-        let Some(session) = current.as_mut() else {
+        let Some((id, shared, encoded)) = self.current() else {
             return Ok(());
         };
-        let capture = Capture::start(input_id, session.shared.clone(), session.encoded.clone())?;
-        session.capture = Some(capture);
+        let capture = Capture::start(input_id, shared, encoded)?;
+        self.install(id, capture, |session| &mut session.capture);
         Ok(())
     }
 
     /// Switches the speakers; the previous ones keep working on failure.
     pub fn set_output(&self, output_id: &str) -> Result<(), String> {
-        let mut current = self.session();
-        let Some(session) = current.as_mut() else {
+        let Some((id, shared, _)) = self.current() else {
             return Ok(());
         };
-        let playback = Playback::start(output_id, session.shared.clone())?;
-        session.playback = Some(playback);
+        let playback = Playback::start(output_id, shared)?;
+        self.install(id, playback, |session| &mut session.playback);
         Ok(())
     }
 
@@ -547,12 +565,17 @@ impl CallEngine {
     /// Sends the computer's audio with our screen, leaving out what this
     /// app plays (so nobody hears the call back).
     pub fn start_screen_audio(&self) -> Result<(), String> {
-        let mut current = self.session();
-        let session = current
-            .as_mut()
+        let (id, _, encoded) = self
+            .current()
             .ok_or("Entre em um canal de voz para compartilhar a tela.")?;
-        session.screen_audio = None;
-        session.screen_audio = Some(ScreenCapture::start(session.encoded.clone())?);
+        // The previous capture stops first, so it is never captured twice.
+        let previous = self
+            .session()
+            .as_mut()
+            .and_then(|session| session.screen_audio.take());
+        drop(previous);
+        let capture = ScreenCapture::start(encoded)?;
+        self.install(id, capture, |session| &mut session.screen_audio);
         Ok(())
     }
 
@@ -758,5 +781,40 @@ mod tests {
             VideoSource::Camera
         );
         assert_eq!(VideoSource::of_stream("{a1b2}", None), VideoSource::Screen);
+    }
+
+    /// Switching devices over and over, with the system's PulseAudio: the
+    /// other commands never wait for a device to open.
+    #[test]
+    #[ignore = "needs PulseAudio with a default microphone and speakers"]
+    fn commands_do_not_wait_for_devices_to_open() {
+        let engine = CallEngine::new().unwrap();
+        let config: CallConfig =
+            serde_json::from_value(serde_json::json!({ "iceServers": [] })).unwrap();
+        engine.join(config, Arc::new(|_| {})).unwrap();
+        let switching = Arc::new(AtomicBool::new(true));
+        let (switcher, running) = (engine.clone(), switching.clone());
+        let opens = std::thread::spawn(move || {
+            let started = std::time::Instant::now();
+            let mut count = 0;
+            while started.elapsed() < Duration::from_secs(3) {
+                switcher.set_input("").unwrap();
+                switcher.set_output("").unwrap();
+                count += 2;
+            }
+            running.store(false, Ordering::SeqCst);
+            (count, started.elapsed() / count)
+        });
+        let mut slowest = Duration::ZERO;
+        while switching.load(Ordering::SeqCst) {
+            let started = std::time::Instant::now();
+            engine.set_voice_volume("peer", 0.5);
+            slowest = slowest.max(started.elapsed());
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let (count, each) = opens.join().unwrap();
+        engine.leave(None);
+        println!("{count} devices opened, {each:?} each; slowest volume change {slowest:?}");
+        assert!(slowest < each / 2, "{slowest:?} vs {each:?} per open");
     }
 }
