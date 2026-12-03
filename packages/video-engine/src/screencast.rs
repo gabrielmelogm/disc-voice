@@ -382,12 +382,19 @@ fn build_pipeline(
     let (jpeg_queue, raw_queue) = (branch_queue()?, branch_queue()?);
     let encoder = element("jpegenc")?;
     encoder.set_property("quality", JPEG_QUALITY);
+    // Not async: the pipeline must not wait for every sink to preroll. The
+    // JPEG branch gets no buffer until someone reads the preview (hidden by
+    // default), and while the pipeline waited for it the raw sink stayed
+    // blocked in preroll: the call got nothing until "Ver minha tela"
+    // (issue #224).
     let sink_element = || {
-        gst_app::AppSink::builder()
+        let sink = gst_app::AppSink::builder()
             .max_buffers(1)
             .drop(true)
             .sync(false)
-            .build()
+            .build();
+        sink.set_property("async", false);
+        sink
     };
     let (appsink, raw_sink) = (sink_element(), sink_element());
 
@@ -594,6 +601,69 @@ mod tests {
         assert_eq!(cursor_mode(false, Some(7)), Some(CURSOR_HIDDEN));
         assert_eq!(cursor_mode(true, Some(CURSOR_HIDDEN)), None);
         assert_eq!(cursor_mode(true, None), None);
+    }
+
+    /// Pushes `count` BGRx frames into the pipeline's `appsrc`, as
+    /// `VideoStream` does, `interval` apart.
+    fn push_frames(appsrc: &gst_app::AppSrc, count: usize, interval: Duration) {
+        let (width, height) = (320, 180);
+        appsrc.set_caps(Some(
+            &gst::Caps::builder("video/x-raw")
+                .field("format", "BGRx")
+                .field("width", width)
+                .field("height", height)
+                .field("framerate", gst::Fraction::new(0, 1))
+                .build(),
+        ));
+        for index in 0..count {
+            let mut frame = gst::Buffer::with_size((width * height * 4) as usize).unwrap();
+            frame
+                .get_mut()
+                .unwrap()
+                .map_writable()
+                .unwrap()
+                .as_mut_slice()
+                .fill(index as u8);
+            appsrc.push_buffer(frame).unwrap();
+            std::thread::sleep(interval);
+        }
+    }
+
+    /// Issue #224: the own-screen preview starts hidden, so nobody reads
+    /// the JPEG frames until "Ver minha tela". The call's raw frames must
+    /// flow from the start anyway.
+    #[test]
+    fn raw_frames_flow_before_anyone_reads_the_preview() {
+        use crate::backend::Frames;
+        use std::sync::Arc;
+
+        init().unwrap();
+        let frames = Arc::new(Frames::default());
+        let request = ScreenRequest::default();
+        let sink = frames.begin();
+        let (pipeline, appsrc) = build_pipeline(&request, sink.clone()).unwrap();
+        pipeline.set_state(gst::State::Playing).unwrap();
+        let pusher =
+            std::thread::spawn(move || push_frames(&appsrc, 20, Duration::from_millis(50)));
+        let started = Instant::now();
+        let mut raw = 0;
+        while started.elapsed() < Duration::from_secs(3) && raw < 3 {
+            if frames
+                .next_raw(Duration::from_millis(100))
+                .unwrap()
+                .is_some()
+            {
+                raw += 1;
+            }
+        }
+        pusher.join().unwrap();
+        assert_eq!(frames.published(), 0, "JPEG made with nobody reading");
+        assert!(!sink.wants_jpeg());
+        // The preview opening later gets a picture at once.
+        let back = frames.next(Duration::from_millis(500)).unwrap();
+        pipeline.set_state(gst::State::Null).unwrap();
+        assert!(raw >= 3, "only {raw} raw frames with the preview hidden");
+        assert!(back.is_some(), "no JPEG once the preview opened");
     }
 
     /// Reads a local PipeWire video node through the real pipeline, e.g.
