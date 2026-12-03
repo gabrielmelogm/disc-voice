@@ -20,6 +20,7 @@ import { useRoles } from "@/hooks/useRoles";
 import { usePresenceStatus } from "@/hooks/usePresenceStatus";
 import { useNotifications } from "@/hooks/useNotifications";
 import { useRealtime } from "@/hooks/useRealtime";
+import { useStableCallback } from "@/hooks/useStableCallback";
 import { synced } from "@/lib/realtime";
 import { useUnread } from "@/hooks/useUnread";
 import { useVoice } from "@/hooks/useVoice";
@@ -102,10 +103,12 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
   const pendingChannel = useRef<string | null>(null);
   const realtime = useRealtime(selected);
   // When to fetch what live events then keep current (see `synced`): the server's data once its
-  // subscription is acknowledged, so once per switch; the account's own once per connection.
+  // subscription is acknowledged, so once per switch; a conversation once per connection.
   const serverSync = synced(realtime, selected);
   const accountSync = synced(realtime);
-  const activities = useActivities(realtime.client, accountSync);
+  // Members, roles and pins wait for a first connection, as they always did.
+  const liveSync = Math.max(serverSync, 0);
+  const activities = useActivities(realtime.client, realtime.connection);
   const [discordOpen, setDiscordOpen] = useState(false);
   const { voice, state: voiceState } = useVoice(realtime.client);
   const pip = usePictureInPicture(voiceState);
@@ -117,10 +120,10 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
   const [participants, setParticipants] = useState<Record<string, VoiceParticipant[]>>({});
   // Latest profile of each user seen in a profile update, for the profile cards.
   const [profiles, setProfiles] = useState<Record<string, User>>({});
-  const dms = useDirectMessages(realtime.client, accountSync);
-  const friends = useFriends(realtime.client, accountSync);
-  const members = useMembers(realtime.client, serverSync, selected);
-  const serverRoles = useRoles(realtime.client, serverSync, selected);
+  const dms = useDirectMessages(realtime.client, realtime.connection);
+  const friends = useFriends(realtime.client, realtime.connection);
+  const members = useMembers(realtime.client, liveSync, selected);
+  const serverRoles = useRoles(realtime.client, liveSync, selected);
   const [serverSettingsOpen, setServerSettingsOpen] = useState(false);
   // "Sair de …": the confirmation to leave the open server.
   const [leavingServer, setLeavingServer] = useState(false);
@@ -185,7 +188,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
     setDialog(current => current?.kind === "edit-channel" && current.channel.id === id ? null : current);
   }, []);
   const channel = channels.find(c => c.id === channelId);
-  const pins = usePins(realtime.client, serverSync, channel?.type === "text" ? channel.id : null);
+  const pins = usePins(realtime.client, liveSync, channel?.type === "text" ? channel.id : null);
   // The text channel whose "Fixadas" tab is open: another channel opens on its conversation.
   const [pinsOpen, setPinsOpen] = useState<string | null>(null);
   const conversation = dms.conversations.find(c => c.channel.id === dmId);
@@ -491,7 +494,11 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
   const loadChannels = useCallback((serverId: string, signal: AbortSignal) => api.channels(serverId, signal), []);
   const managesChannels = !!selfAccess && can(selfAccess, "manageChannels");
   const callDevices = <VoiceDevices voice={voice} state={voiceState} />;
-  const visibleProfiles = { ...profiles, [user.id]: user };
+  const visibleProfiles = useMemo(() => ({ ...profiles, [user.id]: user }), [profiles, user]);
+  // Stable, so the memoized chat does not redraw when the call or the sidebar changes.
+  const readChannel = useStableCallback((messageId: string, remaining: number) => { if (channel) unread.markRead(channel.id, messageId, remaining); });
+  const openInvite = useStableCallback((code: string) => setDialog({ kind: "join", code }));
+  const onServerJoined = useStableCallback((next: Server) => acceptServer(next));
   const commandContext: CommandContext = {
     server: server ?? null,
     servers,
@@ -573,8 +580,8 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
             onJump={messageId => { setFocusMessage({ channelId: channel.id, messageId, nonce: Date.now() }); setPinsOpen(null); }} />
           : <TextChannel key={`${channel.id}:${focusMessage?.channelId === channel.id ? focusMessage.nonce : ""}`} channel={channel} realtime={realtime.client} revision={serverSync} self={user}
           members={people} focusId={focusMessage?.channelId === channel.id ? focusMessage.messageId : undefined} readState={unread.loaded ? unread.reads[channel.id] ?? null : undefined}
-          covered={dmsOpen} servers={servers} onJoined={acceptServer} onInviteOpen={code => setDialog({ kind: "join", code })}
-          onRead={(messageId, remaining) => unread.markRead(channel.id, messageId, remaining)} />}
+          covered={dmsOpen} servers={servers} onJoined={onServerJoined} onInviteOpen={openInvite}
+          onRead={readChannel} />}
           {showDetails && <ChannelDetails user={user} selfStatus={myStatus.status} members={members} voiceChannels={voiceChannels} participants={participants}
             voiceState={voiceState} onShowMembers={() => setMembersOpen(true)} width={detailsWidth} onResize={setDetailsWidth} onClose={() => setDetailsOpen(false)} />}
         </main>

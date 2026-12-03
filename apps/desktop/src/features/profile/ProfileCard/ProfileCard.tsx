@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Ban, Gamepad2, MessageCircle, MonitorUp, PhoneCall, UserCheck, UserPlus, UserRound, UserX, Volume2 } from "lucide-react";
 import type { Activity, BannerColor, Channel, User } from "@noxxie/shared";
@@ -163,7 +163,8 @@ export function ProfileCardProvider({ profiles, activities = {}, rooms = {}, sel
   const canMessage = !!onMessage && !!user && user.id !== selfId && !user.discord;
   const canCall = !!call && !!user && user.id !== selfId && !user.discord && call.canCall(user);
   const show = useCallback<Open>((user, anchor) => setOpen({ user, anchor }), []);
-  return <ActivityContext.Provider value={activities}><RoomContext.Provider value={rooms}><ProfileContext.Provider value={show}><UserActionsContext.Provider value={{ selfId, friends, onMessage, call }}>
+  const actions = useMemo(() => ({ selfId, friends, onMessage, call }), [selfId, friends, onMessage, call]);
+  return <ActivityContext.Provider value={activities}><RoomContext.Provider value={rooms}><ProfileContext.Provider value={show}><UserActionsContext.Provider value={actions}>
     {children}
     {open && user && <ProfilePopover user={user} anchor={open.anchor} onClose={close}
       onAvatarClick={() => {

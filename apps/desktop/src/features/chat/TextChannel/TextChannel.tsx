@@ -224,7 +224,8 @@ const MessageRow = memo(function MessageRow({ item, newDay, grouped, isDivider, 
 const NO_USERS: User[] = [];
 const NO_SERVERS: Server[] = [];
 
-export function TextChannel({ channel, realtime, revision, self, focusId, readState, onRead, peer, members = NO_USERS, room = false, covered = false, autoFocus = false, servers = NO_SERVERS, onJoined, onInviteOpen }: {
+/** Memoized: a call or sidebar change in the workspace does not redraw the chat. */
+export const TextChannel = memo(function TextChannel({ channel, realtime, revision, self, focusId, readState, onRead, peer, members = NO_USERS, room = false, covered = false, autoFocus = false, servers = NO_SERVERS, onJoined, onInviteOpen }: {
   channel: Channel; realtime: Realtime; revision: number; self?: User; focusId?: string;
   readState?: ReadState | null;
   onRead?: (messageId: string, remaining: number) => void; peer?: User;
@@ -1072,4 +1073,4 @@ export function TextChannel({ channel, realtime, revision, self, focusId, readSt
       </div>
     </form>}
   </section>;
-}
+});

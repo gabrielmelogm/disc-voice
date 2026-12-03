@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useStableCallback } from "@/hooks/useStableCallback";
 import { Clock, MessageCircle, Plus, RefreshCw, Search, UserCheck, UserPlus, Users, X } from "lucide-react";
 import type { DirectConversation, Friendship, PresenceStatus, ReadState, Server, User, UserProfile } from "@noxxie/shared";
 import { formatDate, lower, useT } from "@/i18n";
@@ -101,6 +102,7 @@ export function DirectMessages({ conversation, realtime, revision, self, readSta
     </main>;
   }
   const { channel, user } = conversation;
+  const readHere = useStableCallback((messageId: string, remaining: number) => onRead(channel.id, messageId, remaining));
   return <main className="channel-main">
     <header className="channel-header">
       <Avatar name={user.name} src={user.avatar} still={user.avatarStill} size="sm" />
@@ -110,7 +112,7 @@ export function DirectMessages({ conversation, realtime, revision, self, readSta
     </header>
     <TextChannel key={channel.id} channel={channel} peer={user} autoFocus realtime={realtime} revision={revision} self={self}
       servers={servers} onJoined={onJoined} onInviteOpen={onInviteOpen}
-      readState={readState} onRead={(messageId, remaining) => onRead(channel.id, messageId, remaining)} />
+      readState={readState} onRead={readHere} />
   </main>;
 }
 

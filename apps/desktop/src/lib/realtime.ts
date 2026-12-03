@@ -22,13 +22,12 @@ export interface RealtimeSnapshot {
  * connected, it is fetched once the subscription to that server is acknowledged,
  * closing the gap between the HTTP answer and live events, and so only once per switch.
  * Without one, the account's own data (DMs, friends): once per connection.
- * Without a connection, it is read from the API right away (`-1`), except while the
- * first connection is still being made.
+ * Without a connection (still being made, or lost), it is read from the API right away
+ * (`-1` before any): the chat must not wait on a slow socket.
  */
 export function synced(state: RealtimeSnapshot, serverId?: string | null): number {
   const key = serverId === undefined ? state.connection : state.revision;
   if (state.status === "connected") return serverId === undefined || state.watched === serverId ? key : 0;
-  if (state.status === "connecting" && !state.connection) return 0;
   return key || -1;
 }
 

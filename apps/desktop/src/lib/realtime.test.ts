@@ -115,9 +115,9 @@ it("fetches a server's data once per switch: after its subscription is acknowled
   const client = new Realtime();
   client.watch("server-1");
   client.start();
-  // The first connection is still being made: wait.
-  expect(synced(client.getSnapshot(), "server-1")).toBe(0);
-  expect(synced(client.getSnapshot())).toBe(0);
+  // The first connection is still being made: read from the API meanwhile.
+  expect(synced(client.getSnapshot(), "server-1")).toBe(-1);
+  expect(synced(client.getSnapshot())).toBe(-1);
   const socket = Socket.instances[0];
   socket.open();
   socket.event({ type: "ready", peerId: "peer" });
