@@ -193,10 +193,18 @@ export interface VoiceState {
   cameraPresence: CameraPresence;
   /** Name of the chosen webcam (saved), to name it once it's unplugged. */
   cameraLabel: string;
-  /** Round trip to each peer in ms, once measured. */
-  latency: Record<string, number>;
-  /** Round trip to the server in ms; shown on our own tile. */
-  serverLatency: number | null;
+}
+
+/**
+ * Round trips of the call, kept out of `VoiceState`: the server one changes on every
+ * heartbeat (5 s) and a peer's every 2 s, and only the call's tiles show them, so they
+ * must not re-render the whole app (`Voice.subscribeLatency`).
+ */
+export interface CallLatency {
+  /** To each peer in ms, once measured. */
+  peers: Record<string, number>;
+  /** To the server in ms; shown on our own tile. */
+  server: number | null;
 }
 
 interface Peer {
@@ -381,9 +389,10 @@ export class Voice {
     cameraSupported: typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia,
     camera: "idle", cameraId: preference("camera"), cameraQuality: savedQuality(), cameras: [], localCamera: null, remoteCameras: {},
     cameraError: "", cameraPresence: "unknown", cameraLabel: preference("cameraLabel"),
-    latency: {}, serverLatency: null,
   };
   private changes = new Set<() => void>();
+  private latency: CallLatency = { peers: {}, server: null };
+  private latencyChanges = new Set<() => void>();
   /** What we send: the microphone through its volume and gate (`mic`). */
   private stream?: MediaStream;
   private mic?: MicChain;
@@ -465,6 +474,15 @@ export class Voice {
     this.changes.add(listener);
     return () => { this.changes.delete(listener); };
   };
+  getLatency = () => this.latency;
+  subscribeLatency = (listener: () => void) => {
+    this.latencyChanges.add(listener);
+    return () => { this.latencyChanges.delete(listener); };
+  };
+  private setLatency(next: Partial<CallLatency>) {
+    this.latency = { ...this.latency, ...next };
+    this.latencyChanges.forEach(listener => listener());
+  }
   private update(next: Partial<VoiceState>) {
     const heard = audibleScreen(this.state);
     this.state = { ...this.state, ...next };
@@ -486,8 +504,8 @@ export class Voice {
       this.wasConnected = connected;
     });
     this.wasConnected = this.realtime.getSnapshot().status === "connected";
-    this.update({ serverLatency: this.realtime.latency });
-    this.offLatency = this.realtime.onLatency(serverLatency => this.update({ serverLatency }));
+    this.setLatency({ server: this.realtime.latency });
+    this.offLatency = this.realtime.onLatency(server => this.setLatency({ server }));
     navigator.mediaDevices?.addEventListener("devicechange", this.deviceChange);
     window.addEventListener("pagehide", this.leave);
     window.addEventListener("keydown", this.pttKeyDown);
@@ -1398,9 +1416,9 @@ export class Voice {
 
   /** Sets (or, without a value, removes) the round trip to a peer. */
   private peerLatency(id: string, ms?: number | null) {
-    const { [id]: previous, ...rest } = this.state.latency;
-    if (typeof ms === "number") { if (ms !== previous) this.update({ latency: { ...rest, [id]: ms } }); }
-    else if (previous !== undefined) this.update({ latency: rest });
+    const { [id]: previous, ...rest } = this.latency.peers;
+    if (typeof ms === "number") { if (ms !== previous) this.setLatency({ peers: { ...rest, [id]: ms } }); }
+    else if (previous !== undefined) this.setLatency({ peers: rest });
   }
 
   /** Reads every webview peer connection's round trip. */
@@ -1867,7 +1885,7 @@ export class Voice {
     if (Object.keys(this.state.pausedScreens).length) this.update({ pausedScreens: {} });
     if (Object.keys(this.state.screenPausedBy).length) this.update({ screenPausedBy: {} });
     if (Object.keys(this.state.remoteCameras).length) this.update({ remoteCameras: {} });
-    if (Object.keys(this.state.latency).length) this.update({ latency: {} });
+    if (Object.keys(this.latency.peers).length) this.setLatency({ peers: {} });
     this.mic?.stop();
     this.mic = undefined;
     this.stream = undefined;

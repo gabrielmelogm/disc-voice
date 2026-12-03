@@ -48,6 +48,28 @@ it("authenticates in a frame and synchronizes history after the server acknowled
   client.stop();
 });
 
+it("syncs the account's own data on each connection only, not on each server switch", () => {
+  const client = new Realtime();
+  client.watch("server-1");
+  client.start();
+  const first = Socket.instances[0];
+  first.open();
+  first.event({ type: "ready", peerId: "peer" });
+  const { connection } = client.getSnapshot();
+  expect(connection).toBe(1);
+  client.watch("server-2");
+  first.event({ type: "server.snapshot", serverId: "server-2", channels: {} });
+  expect(client.getSnapshot().connection).toBe(connection);
+  // Reconnecting syncs it again.
+  first.close();
+  vi.advanceTimersByTime(1_000);
+  const second = Socket.instances[1];
+  second.open();
+  second.event({ type: "ready", peerId: "peer" });
+  expect(client.getSnapshot().connection).toBe(connection + 1);
+  client.stop();
+});
+
 it("reconnects after loss and ignores events from the old socket", async () => {
   const client = new Realtime();
   client.start();

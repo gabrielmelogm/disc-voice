@@ -14,7 +14,13 @@ export class Realtime {
   private lastSeen = 0;
   private listeners = new Set<(event: RealtimeEvent) => void>();
   private changes = new Set<() => void>();
-  private snapshot = { status: "connecting" as RealtimeStatus, revision: 0 };
+  /**
+   * `revision` goes up on each (re)connection and each time the watched server's
+   * subscription is acknowledged: what server data (channels, members, history) syncs on.
+   * `connection` goes up only on (re)connection: what the account's own data (DMs,
+   * friends, presence) syncs on, so switching servers does not fetch it all again.
+   */
+  private snapshot = { status: "connecting" as RealtimeStatus, revision: 0, connection: 0 };
   /** When the unanswered ping left; 0 when none is out. */
   private pingSent = 0;
   private latencyMs: number | null = null;
@@ -54,7 +60,8 @@ export class Realtime {
       this.pingSent = 0;
       this.setLatency(null);
     }
-    this.snapshot = { status, revision: this.snapshot.revision + (status === "connected" ? 1 : 0) };
+    const connected = status === "connected" ? 1 : 0;
+    this.snapshot = { status, revision: this.snapshot.revision + connected, connection: this.snapshot.connection + connected };
     this.changes.forEach(listener => listener());
   }
 

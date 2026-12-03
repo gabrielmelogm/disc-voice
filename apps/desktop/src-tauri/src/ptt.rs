@@ -203,12 +203,16 @@ pub(crate) mod portal {
     /// A bound shortcut; dropping it closes the portal session.
     pub struct Binding {
         stop: Arc<AtomicBool>,
+        /// The thread's own context, to wake it up when the binding drops.
+        context: glib::MainContext,
         thread: Option<JoinHandle<()>>,
     }
 
     impl Drop for Binding {
         fn drop(&mut self) {
             self.stop.store(true, Ordering::Relaxed);
+            // Also stops a thread that has not blocked yet: its next wait returns at once.
+            self.context.wakeup();
             if let Some(thread) = self.thread.take() {
                 let _ = thread.join();
             }
@@ -346,13 +350,16 @@ pub(crate) mod portal {
     ) -> Result<(Binding, Vec<Option<String>>), String> {
         let stop = Arc::new(AtomicBool::new(false));
         let flag = stop.clone();
+        let context = glib::MainContext::new();
+        let own = context.clone();
         let (ready_tx, ready_rx) = mpsc::sync_channel(1);
         let thread = thread::Builder::new()
             .name(format!("disc-{name}"))
-            .spawn(move || run(shortcuts, app_id, cancelled, on_event, flag, ready_tx))
+            .spawn(move || run(shortcuts, app_id, cancelled, on_event, flag, own, ready_tx))
             .map_err(|error| error.to_string())?;
         let mut binding = Binding {
             stop,
+            context,
             thread: Some(thread),
         };
         match ready_rx.recv() {
@@ -371,10 +378,10 @@ pub(crate) mod portal {
         cancelled: Cancelled,
         on_event: OnEvent,
         stop: Arc<AtomicBool>,
+        context: glib::MainContext,
         ready: mpsc::SyncSender<Result<Vec<Option<String>>, String>>,
     ) {
         let ids: Vec<&'static str> = shortcuts.iter().map(|shortcut| shortcut.id).collect();
-        let context = glib::MainContext::new();
         let _ = context.with_thread_default(|| {
             let (connection, session, triggers) = match open(&shortcuts, &app_id, &*cancelled) {
                 Ok(Some(opened)) => opened,
@@ -415,10 +422,10 @@ pub(crate) mod portal {
                 })
                 .collect();
             let _ = ready.send(Ok(triggers));
+            // Sleeps until a D-Bus message or the wakeup from `Drop`, instead of
+            // polling every few milliseconds.
             while !stop.load(Ordering::Relaxed) {
-                if !context.iteration(false) {
-                    thread::sleep(Duration::from_millis(5));
-                }
+                context.iteration(true);
             }
             for subscription in subscriptions {
                 connection.signal_unsubscribe(subscription);

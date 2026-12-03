@@ -484,8 +484,11 @@ export function signalLevel(ms: number | null | undefined): { Icon: LucideIcon; 
 }
 
 /** Connection quality to a participant (to the server, for us); hover for the ping. */
-function SignalBadge({ ms, self }: { ms: number | null | undefined; self: boolean }) {
+function SignalBadge({ voice, peerId, self }: { voice: Voice; peerId: string; self: boolean }) {
   const t = useT(messages);
+  // Its own subscription: a new round trip redraws this badge, not the call.
+  const latency = useSyncExternalStore(voice.subscribeLatency, voice.getLatency);
+  const ms = self ? latency.server : latency.peers[peerId] ?? null;
   const { Icon, tone } = signalLevel(ms);
   const value = typeof ms === "number" ? `${ms} ms` : t("measuring");
   const text = self ? t("pingServer", { value }) : t("ping", { value });
@@ -537,7 +540,7 @@ export function silencedLabel(participant: VoiceParticipant, localMuted: boolean
 /** A click on these, inside a tile, does what they do instead of the spotlight. */
 const OWN_CLICK = "button, a, input, select, textarea, [role='tooltip'], [tabindex]:not(li)";
 
-function Tile({ participant, speaking, self, camera, feed, ping, reorder, localMuted = false, actions = [], onSpotlight }: {
+function Tile({ participant, speaking, self, camera, feed, latency, reorder, localMuted = false, actions = [], onSpotlight }: {
   participant: VoiceParticipant; speaking: boolean; self: boolean;
   /** Puts this person in (or out of) the spotlight; only in the call. */
   onSpotlight?: () => void;
@@ -548,8 +551,8 @@ function Tile({ participant, speaking, self, camera, feed, ping, reorder, localM
   /** The camera is on (for us: sending). */
   camera: boolean;
   feed: VideoFeed | null | undefined;
-  /** Shown while in the call: round trip in ms, `null` until measured. */
-  ping?: number | null;
+  /** While in the call: where the round trip shown on the tile is read. */
+  latency?: Voice;
   reorder: Reorder;
 }) {
   const t = useT(messages);
@@ -571,7 +574,7 @@ function Tile({ participant, speaking, self, camera, feed, ping, reorder, localM
       // Our own camera is mirrored, as in any video call; others see it as is.
       ? <CameraVideo feed={feed} label={self ? t("yourCamera") : t("cameraOf", { name })} mirrored={self} />
       : <Avatar name={name} src={participant.user.avatar} still={participant.user.avatarStill} size="xl" />}
-    {ping !== undefined && <SignalBadge ms={ping} self={self} />}
+    {latency && <SignalBadge voice={latency} peerId={participant.peerId} self={self} />}
     {camera && !feed && <span className={styles.tileLoading} role="status"><Video size={14} />{t("loadingCamera")}</span>}
     {participant.screen && <span className={styles.tileBadge}><MonitorUp size={14} aria-label={t("sharingScreen")} /></span>}
     <span className="tile-name">
@@ -771,10 +774,9 @@ export function VoiceChannel({ channel, voice, state, participants, online, real
     const self = !!state.peerId && p.peerId === state.peerId;
     const camera = cameraOn(p, state, active);
     const feed = self ? state.localCamera : state.remoteCameras[p.peerId];
-    const ping = !active ? undefined : self ? state.serverLatency : state.latency[p.peerId] ?? null;
     // Our account on another device counts as us too.
     const isSelf = self || (!!selfUser && p.user.id === selfUser.id);
-    return <Tile key={p.peerId} participant={p} speaking={state.speaking.includes(p.peerId)} self={self} camera={camera} feed={feed} ping={ping}
+    return <Tile key={p.peerId} participant={p} speaking={state.speaking.includes(p.peerId)} self={self} camera={camera} feed={feed} latency={active ? voice : undefined}
       localMuted={!isSelf && !!state.voiceVolumes[p.user.id]?.muted} actions={actionsFor(p, isSelf)} reorder={reorderFor(item.key, index)}
       onSpotlight={active ? () => toggleSpotlight(p.peerId) : undefined} />;
   });

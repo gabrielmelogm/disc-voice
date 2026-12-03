@@ -12,7 +12,7 @@ const newer = (a: string, b: string) => BigInt(a) > BigInt(b);
  * in the API, so they follow the user across devices and restarts; this keeps
  * a live copy, reloaded on each (re)connection and server switch.
  */
-export function useUnread(realtime: Realtime, revision: number, { userId, serverId }: { userId: string; serverId: string | null }) {
+export function useUnread(realtime: Realtime, revision: number, { userId }: { userId: string }) {
   const [reads, setReads] = useState<Reads>({});
   const [reload, setReload] = useState(0);
   /** Whether the markers were fetched once (or failed to be), so a chat can open where the user left off. */
@@ -23,7 +23,9 @@ export function useUnread(realtime: Realtime, revision: number, { userId, server
   current.current = reads;
 
   // Not gated on the realtime connection: an open chat waits for these markers
-  // to know where the user left off. Each (re)connection fetches them again.
+  // to know where the user left off. Each (re)connection fetches them again, and
+  // so does each server switch (`revision` goes up once the new server is watched):
+  // only the watched server's messages arrive live, so the others' counts go stale.
   useEffect(() => {
     const controller = new AbortController();
     void api.reads(controller.signal)
@@ -35,7 +37,7 @@ export function useUnread(realtime: Realtime, revision: number, { userId, server
       // Badges are a nicety: keep what we have when this fails.
       .catch(() => { if (!controller.signal.aborted) setLoaded(true); });
     return () => controller.abort();
-  }, [revision, serverId, reload]);
+  }, [revision, reload]);
 
   useEffect(() => realtime.onEvent(event => {
     // A voice room's chat belongs to the call: it has no unread badge.

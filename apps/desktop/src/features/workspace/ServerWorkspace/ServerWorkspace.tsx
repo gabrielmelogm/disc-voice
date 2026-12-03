@@ -100,7 +100,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
   // Channel to open once another server's channel list arrives (e.g. returning to a call).
   const pendingChannel = useRef<string | null>(null);
   const realtime = useRealtime(selected);
-  const activities = useActivities(realtime.client, realtime.revision);
+  const activities = useActivities(realtime.client, realtime.connection);
   const [discordOpen, setDiscordOpen] = useState(false);
   const { voice, state: voiceState } = useVoice(realtime.client);
   const pip = usePictureInPicture(voiceState);
@@ -112,8 +112,8 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
   const [participants, setParticipants] = useState<Record<string, VoiceParticipant[]>>({});
   // Latest profile of each user seen in a profile update, for the profile cards.
   const [profiles, setProfiles] = useState<Record<string, User>>({});
-  const dms = useDirectMessages(realtime.client, realtime.revision);
-  const friends = useFriends(realtime.client, realtime.revision);
+  const dms = useDirectMessages(realtime.client, realtime.connection);
+  const friends = useFriends(realtime.client, realtime.connection);
   const members = useMembers(realtime.client, realtime.revision, selected);
   const serverRoles = useRoles(realtime.client, realtime.revision, selected);
   const [serverSettingsOpen, setServerSettingsOpen] = useState(false);
@@ -121,7 +121,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
   const [leavingServer, setLeavingServer] = useState(false);
   // Why a server disappeared (deleted by its owner, or the user was banned).
   const [notice, setNotice] = useState("");
-  const myStatus = usePresenceStatus(realtime.client, realtime.revision);
+  const myStatus = usePresenceStatus(realtime.client, realtime.connection);
   const [membersOpen, setMembersOpen] = useState(false);
   const presence = Object.fromEntries(friends.friends.map(f => [f.user.id, f.status]));
   const people = members.members.map(m => m.user);
@@ -141,7 +141,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
     if (view === "dms" && dialog && !dialog.contains(document.activeElement)) dialog.focus();
   }, [view]);
   const [dmExpanded, setDmExpanded] = useState(false);
-  const unread = useUnread(realtime.client, realtime.revision, { userId: user.id, serverId: selected });
+  const unread = useUnread(realtime.client, realtime.revision, { userId: user.id });
   const server = servers.find(s => s.id === selected);
   const rolesValue = useMemo<ServerRoles | null>(() => {
     if (!server) return null;
@@ -600,7 +600,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
           onNew={() => setNewDm(true)} onRetry={() => { setDmError(""); dms.retry(); }} />
         <div className={styles.dmStage}>
           {dmId
-            ? <DirectMessages conversation={conversation} realtime={realtime.client} revision={realtime.revision} self={user}
+            ? <DirectMessages conversation={conversation} realtime={realtime.client} revision={realtime.connection} self={user}
               servers={servers} onJoined={acceptServer} onInviteOpen={code => setDialog({ kind: "join", code })}
               readState={conversation && unread.loaded ? unread.reads[conversation.channel.id] ?? null : undefined}
               onRead={unread.markRead} onNew={() => setNewDm(true)} profileOpen={profileOpen} onProfile={() => setProfileOpen(open => !open)} />

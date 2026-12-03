@@ -7,7 +7,7 @@ import { ScreenAnnotations } from "@/lib/annotations";
 import { desktopDrawing } from "@/lib/desktopOverlay";
 import { api } from "@/lib/api";
 import type { Realtime } from "@/lib/realtime";
-import type { Voice, VoiceState } from "@/lib/voice";
+import type { CallLatency, Voice, VoiceState } from "@/lib/voice";
 import { CameraButton, DeafenButton, MicButton, ScreenButton } from "@/features/workspace/AppBar";
 import { arrangeTiles, callShares, CallStatus, mainShare, moveTile, signalLevel, VoiceChannel } from "./VoiceChannel";
 import { ServerRolesProvider } from "@/features/servers/ServerRoles";
@@ -29,7 +29,7 @@ function state(overrides: Partial<VoiceState> = {}): VoiceState {
     shareAudio: true, screenAudio: false, screenVolumes: {}, voiceVolumes: {}, serverMuted: false, notice: "", input: { ...DEFAULT_INPUT }, talking: false, pttTrigger: null, pttError: "", screenQuality: "1080p", screenFrameRate: 30, screenShare: null, drawPolicy: { mode: "everyone", allowed: [] }, screenOverlay: true,
     cameraSupported: true, camera: "idle", cameraId: "", cameraQuality: "360p", cameras: [], localCamera: null, remoteCameras: {},
     cameraError: "", cameraPresence: "unknown", cameraLabel: "",
-    latency: {}, serverLatency: null, ...overrides,
+    ...overrides,
   };
 }
 
@@ -50,8 +50,9 @@ function chat() {
   return { realtime: realtime().client, revision: 1 };
 }
 
-function voice() {
+function voice(latency: CallLatency = { peers: {}, server: null }) {
   return {
+    getLatency: () => latency, subscribeLatency: () => () => {},
     startScreen: vi.fn().mockResolvedValue(undefined), stopScreen: vi.fn(), focusScreen: vi.fn(), setScreenPaused: vi.fn(), watchOwnScreen: vi.fn(), join: vi.fn(), leave: vi.fn(), hangUp: vi.fn(), toggleMute: vi.fn(), toggleDeafen: vi.fn(),
     startCamera: vi.fn().mockResolvedValue(undefined), stopCamera: vi.fn(), setCamera: vi.fn(), setCameraQuality: vi.fn(), refreshCameras: vi.fn().mockResolvedValue(undefined),
     setInput: vi.fn().mockResolvedValue(undefined), setOutput: vi.fn().mockResolvedValue(undefined), refreshDevices: vi.fn().mockResolvedValue(undefined),
@@ -718,7 +719,7 @@ describe("VoiceChannel camera spotlight", () => {
 
 describe("VoiceChannel ping", () => {
   it("shows a signal for everyone in the call, with the ping on hover", async () => {
-    render(<VoiceChannel {...chat()} channel={channel} voice={voice() as unknown as Voice} state={state({ latency: { friend: 212 }, serverLatency: 34 })} participants={[self, friend]} online />);
+    render(<VoiceChannel {...chat()} channel={channel} voice={voice({ peers: { friend: 212 }, server: 34 }) as unknown as Voice} state={state()} participants={[self, friend]} online />);
     const friendTile = screen.getByRole("listitem", { name: /^Bia\./ });
     const signal = within(friendTile).getByLabelText("Ping: 212 ms");
     expect(signal).toHaveClass("fair");

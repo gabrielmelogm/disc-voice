@@ -28,12 +28,14 @@ function state(overrides: Partial<VoiceState> = {}): VoiceState {
     shareAudio: true, screenAudio: false, screenVolumes: {}, voiceVolumes: {}, serverMuted: false, notice: "", input: { ...DEFAULT_INPUT }, talking: false, pttTrigger: null, pttError: "", screenQuality: "1080p", screenFrameRate: 30, screenShare: null, drawPolicy: { mode: "everyone", allowed: [] }, screenOverlay: true,
     cameraSupported: true, camera: "idle", cameraId: "", cameraQuality: "360p", cameras: [], localCamera: null, remoteCameras: {},
     cameraError: "", cameraPresence: "unknown", cameraLabel: "",
-    latency: {}, serverLatency: null, ...overrides,
+    ...overrides,
   };
 }
 
+const noLatency = { peers: {}, server: null };
 function voice() {
   return {
+    getLatency: () => noLatency, subscribeLatency: () => () => {},
     join: vi.fn(), leave: vi.fn(), hangUp: vi.fn(), toggleMute: vi.fn(), toggleDeafen: vi.fn(), startScreen: vi.fn(), stopScreen: vi.fn(),
     startCamera: vi.fn(), stopCamera: vi.fn(), refreshCameras: vi.fn(), refreshDevices: vi.fn(),
   };
