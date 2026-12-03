@@ -34,7 +34,7 @@
 .columnAvatar { position: relative; display: inline-flex; }
 .badge { position: absolute; right: -6px; bottom: -4px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: rgba(60, 60, 70, .95); }
 .badge .off { width: 11px; height: 11px; }
-.columnLive { position: absolute; left: 50%; bottom: -9px; transform: translateX(-50%); }
+.columnLive { position: absolute; left: 50%; bottom: -9px; transform: translateX(-50%); white-space: nowrap; }
 .label { padding: 4px 10px; border-radius: var(--radius-full); background: rgba(16, 16, 26, .82); font-size: 15px; font-weight: 700; white-space: nowrap; }
 .column.large { gap: 18px; }
 
@@ -42,7 +42,8 @@
 .pill { display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 12px 0 4px; border-radius: var(--radius-full); background: rgba(16, 16, 26, .78); font-size: 15px; white-space: nowrap; }
 .pill.large { height: 46px; font-size: 16px; }
 .pillPerson { display: inline-flex; align-items: center; gap: 6px; padding: 2px; border-radius: var(--radius-full); }
-.pillPerson.speaking { padding-right: 8px; background: rgba(60, 60, 84, .7); }
+/* The AO VIVO under the avatar is wider than it: room on the sides so it does not cover the neighbours. */
+.pillLive { padding: 2px 10px; }
 .divider { width: 1px; height: 16px; margin: 0 4px; background: rgba(255, 255, 255, .3); }
 .room { display: inline-flex; align-items: center; gap: 6px; color: rgba(255, 255, 255, .85); font-weight: 700; }
 .roomDot { width: 7px; height: 7px; border-radius: 50%; background: var(--speaking); }

@@ -39,10 +39,12 @@ describe("VoiceWidget", () => {
     expect(container.querySelector(".is-speaking")).not.toBeNull();
   });
 
-  it("C ends with the room's name", () => {
+  it("C ends with the room's name and names people only for screen readers", () => {
     widget("pill");
     expect(screen.getByText("Sala de reunião")).toBeInTheDocument();
-    expect(screen.getByText("Ana")).toBeInTheDocument();
+    expect(screen.getByText("Ana Souza")).toHaveClass("sr-only");
+    expect(screen.queryByText("Ana")).toBeNull();
+    expect(screen.getByText("AO VIVO")).toBeInTheDocument();
   });
 
   it("can show only who speaks", () => {
