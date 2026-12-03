@@ -129,7 +129,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
   const myStatus = usePresenceStatus(realtime.client, realtime.connection);
   const [membersOpen, setMembersOpen] = useState(false);
   const presence = Object.fromEntries(friends.friends.map(f => [f.user.id, f.status]));
-  const people = members.members.map(m => m.user);
+  const people = useMemo(() => members.members.map(m => m.user), [members.members]);
   // The open conversation; none shows the friends page.
   const [dmId, setDmId] = useState<string | null>(null);
   const [newDm, setNewDm] = useState(false);
