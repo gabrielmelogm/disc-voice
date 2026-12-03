@@ -90,6 +90,29 @@ describe("screen annotations", () => {
     expect(store.getSnapshot().boards["ana-peer"]).toEqual([]);
   });
 
+  it("sends a stroke as it is drawn even when timers are late (the window in the tray, drawing on the overlay)", () => {
+    // A hidden page's timers run once a second: the points must not wait for them.
+    store.startStroke("ana-peer", "pen", "red", [0, 0]);
+    const draws = () => sent.filter(c => c.type === "screen.draw");
+    for (let i = 1; i <= 10; i++) {
+      vi.setSystemTime(Date.now() + DRAW_EVERY_MS);
+      store.extendStroke([i * 10, i * 10]);
+    }
+    // One piece per point here, as each came DRAW_EVERY_MS after the last piece, and no timer ran.
+    expect(draws()).toHaveLength(10);
+    expect(draws().flatMap(c => c.type === "screen.draw" ? c.points : [])).toEqual(store.getSnapshot().boards["ana-peer"][0].points.slice(0, 11));
+    // Points closer together than that still go in pieces, never above the API's pace.
+    store.extendStroke([500, 500]);
+    store.extendStroke([600, 600]);
+    expect(draws()).toHaveLength(10);
+    vi.setSystemTime(Date.now() + DRAW_EVERY_MS);
+    store.extendStroke([700, 700]);
+    expect(draws()).toHaveLength(11);
+    expect(draws().at(-1)).toMatchObject({ points: [[500, 500], [600, 600], [700, 700]] });
+    store.endStroke();
+    expect(draws()).toHaveLength(11);
+  });
+
   it("takes back a stroke the server refused and shows why", () => {
     store.startStroke("ana-peer", "pen", "red", [0, 0]);
     store.handle({ type: "error", operation: "screen.draw", message: "Quem compartilha não liberou o desenho para você." });

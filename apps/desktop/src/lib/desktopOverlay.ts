@@ -73,6 +73,51 @@ export const desktopOverlay = {
   onInput: (callback: (input: OverlayInput) => void) => listen<OverlayInput>(INPUT, event => callback(event.payload)),
 };
 
+/** Shortest time between two states sent to the overlay, in ms (about a frame). */
+export const OVERLAY_EVERY_MS = 16;
+
+/**
+ * Calls `send` soon after `schedule()`, once for a burst of changes and at
+ * most once every `every` ms.
+ *
+ * Not on animation frames: while we share, the main window is usually
+ * minimized, behind the shared app or in the tray, where its frames stop
+ * (and a hidden page's timers run once a second), and the overlay would
+ * show nothing of what the others point at or draw. The first change after
+ * a pause goes out right away, in a microtask; one within `every` ms of the
+ * last waits for a timer, or for the next change after that time.
+ */
+export function overlaySender(send: () => void, every = OVERLAY_EVERY_MS) {
+  let last = -Infinity;
+  let queued = false;
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const flush = () => {
+    clearTimeout(timer);
+    timer = undefined;
+    if (stopped) return;
+    last = Date.now();
+    send();
+  };
+  return {
+    schedule: () => {
+      if (queued || stopped) return;
+      queued = true;
+      queueMicrotask(() => {
+        queued = false;
+        if (stopped) return;
+        const wait = last + every - Date.now();
+        if (wait <= 0) flush();
+        else timer ??= setTimeout(flush, wait);
+      });
+    },
+    stop: () => {
+      stopped = true;
+      clearTimeout(timer);
+    },
+  };
+}
+
 /** What we do on the overlay while drawing on our own screen. */
 export type OverlayInput =
   | { type: "start"; at: ScreenPoint; tool: DrawTool; color: DrawColor }

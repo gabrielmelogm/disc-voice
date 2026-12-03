@@ -12,6 +12,7 @@ gio = "0.18"
 gstreamer = "0.21"
 gstreamer-app = "0.21"
 gstreamer-video = "0.21"
+libloading = "0.8"
 
 [target.'cfg(windows)'.dependencies]
 windows-future = "0.3"

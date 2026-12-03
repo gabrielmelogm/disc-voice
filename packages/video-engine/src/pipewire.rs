@@ -222,6 +222,15 @@ fn max_frame_rate(value: &glib::SendValue) -> Option<gst::Fraction> {
     None
 }
 
+/// Keeps `pipewiresrc`'s buffer pool on. Older PipeWire (Ubuntu 22.04's
+/// 0.3.48, the one inside the AppImage) has no such property and always uses
+/// the pool; setting a missing property would panic.
+fn keep_buffer_pool(source: &gst::Element) {
+    if source.find_property("use-bufferpool").is_some() {
+        source.set_property("use-bufferpool", true);
+    }
+}
+
 pub(crate) fn element(name: &str) -> Result<gst::Element, String> {
     gst::ElementFactory::make(name)
         .build()
@@ -250,7 +259,7 @@ fn build_pipeline(
     }
     // The pool keeps buffer memory valid while frames are used downstream;
     // without it pipewiresrc hands out frames that get corrupted.
-    crate::screencast::keep_buffer_pool(&source);
+    keep_buffer_pool(&source);
     let rate = gst::Fraction::new(mode.fps_numerator, mode.fps_denominator);
     let caps = match mode.encoding {
         Encoding::Jpeg => gst::Caps::builder("image/jpeg"),

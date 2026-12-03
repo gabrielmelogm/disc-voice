@@ -9,6 +9,8 @@ mod pipewire;
 #[cfg(target_os = "linux")]
 pub mod portal;
 #[cfg(target_os = "linux")]
+mod pw_stream;
+#[cfg(target_os = "linux")]
 mod screencast;
 #[cfg(windows)]
 mod wgc;
