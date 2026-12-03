@@ -22,11 +22,11 @@ export function useUnread(realtime: Realtime, revision: number, { userId }: { us
   const current = useRef(reads);
   current.current = reads;
 
-  // Not gated on the realtime connection: an open chat waits for these markers
-  // to know where the user left off. Each (re)connection fetches them again, and
-  // so does each server switch (`revision` goes up once the new server is watched):
-  // only the watched server's messages arrive live, so the others' counts go stale.
+  // An open chat waits for these markers to know where the user left off. Fetched
+  // again on each (re)connection and each server switch: only the watched server's
+  // messages arrive live, so the others' counts go stale. Offline, read right away.
   useEffect(() => {
+    if (!revision) return;
     const controller = new AbortController();
     void api.reads(controller.signal)
       .then(result => {

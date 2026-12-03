@@ -495,7 +495,8 @@ export function TextChannel({ channel, realtime, revision, self, focusId, readSt
   useEffect(() => {
     setError("");
     setLoading(true);
-    if (!markerKnown) return;
+    // `revision` 0: waiting for the subscription, which closes the gap with live events.
+    if (!markerKnown || !revision) return;
     const controller = new AbortController();
     void (async () => {
       // The REST watermark is deliberately independent of live events. On

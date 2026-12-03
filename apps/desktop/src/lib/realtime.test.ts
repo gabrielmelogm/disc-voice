@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { Realtime } from "./realtime";
+import { Realtime, synced } from "./realtime";
 import { realtimeUrl, sessionToken } from "./api";
 
 class Socket {
@@ -108,5 +108,45 @@ it("measures the round trip to the server from the heartbeat", async () => {
   socket.close();
   expect(client.latency).toBeNull();
   expect(seen).toEqual([42, null]);
+  client.stop();
+});
+
+it("fetches a server's data once per switch: after its subscription is acknowledged", () => {
+  const client = new Realtime();
+  client.watch("server-1");
+  client.start();
+  // The first connection is still being made: wait.
+  expect(synced(client.getSnapshot(), "server-1")).toBe(0);
+  expect(synced(client.getSnapshot())).toBe(0);
+  const socket = Socket.instances[0];
+  socket.open();
+  socket.event({ type: "ready", peerId: "peer" });
+  // Connected, but the subscription is not acknowledged yet.
+  expect(synced(client.getSnapshot(), "server-1")).toBe(0);
+  const account = synced(client.getSnapshot());
+  expect(account).toBeGreaterThan(0);
+  socket.event({ type: "server.snapshot", serverId: "server-1", channels: {} });
+  const first = synced(client.getSnapshot(), "server-1");
+  expect(first).toBeGreaterThan(0);
+  // Switching: nothing for the new server until its snapshot, then one new value.
+  client.watch("server-2");
+  expect(synced(client.getSnapshot(), "server-2")).toBe(0);
+  socket.event({ type: "server.snapshot", serverId: "server-2", channels: {} });
+  const second = synced(client.getSnapshot(), "server-2");
+  expect(second).toBeGreaterThan(first);
+  expect(synced(client.getSnapshot())).toBe(account);
+  // Offline: what was fetched stays; a server opened now is read from the API.
+  socket.close();
+  expect(synced(client.getSnapshot(), "server-2")).toBe(second);
+  expect(synced(client.getSnapshot())).toBe(account);
+  client.stop();
+});
+
+it("reads from the API right away when the first connection fails", () => {
+  const client = new Realtime();
+  client.start();
+  Socket.instances[0].close();
+  expect(synced(client.getSnapshot(), "server-1")).toBe(-1);
+  expect(synced(client.getSnapshot())).toBe(-1);
   client.stop();
 });
