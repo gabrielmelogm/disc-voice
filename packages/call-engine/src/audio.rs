@@ -171,8 +171,8 @@ impl Capture {
                     }
                     return;
                 }
-                for (value, sample) in chunk.iter_mut().zip(bytes.chunks_exact(SAMPLE_BYTES)) {
-                    let sample = f32::from_ne_bytes(sample.try_into().expect("4-byte chunk"));
+                for (value, sample) in chunk.iter_mut().zip(bytes.as_chunks::<SAMPLE_BYTES>().0) {
+                    let sample = f32::from_ne_bytes(*sample);
                     *value = if sample.is_finite() {
                         sample.clamp(-1.0, 1.0)
                     } else {

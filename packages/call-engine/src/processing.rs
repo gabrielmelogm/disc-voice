@@ -228,8 +228,8 @@ impl Processor {
         let mut out = std::mem::take(&mut self.out);
         let apm = self.apm(settings);
         if settings.echo_cancellation {
-            for block in render.chunks_exact(CHUNK) {
-                let _ = apm.process_render_f32(&[block], &mut [&mut scratch[..]]);
+            for block in render.as_chunks::<CHUNK>().0 {
+                let _ = apm.process_render_f32(&[&block[..]], &mut [&mut scratch[..]]);
             }
             let _ = apm.set_stream_delay_ms(STREAM_DELAY_MS);
         }
