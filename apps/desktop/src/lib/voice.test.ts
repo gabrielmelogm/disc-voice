@@ -1515,3 +1515,100 @@ describe("round trip from WebRTC stats", () => {
     expect(roundTripMs(report({ id: "A", type: "candidate-pair", nominated: true, state: "succeeded" }))).toBeNull();
   });
 });
+
+describe("screen sharing in the browser", () => {
+  class BrowserPeer {
+    static all: BrowserPeer[] = [];
+    remoteDescription = null;
+    signalingState = "stable";
+    connectionState = "new";
+    addTrack = vi.fn((track: unknown) => ({
+      track, getParameters: () => ({ encodings: [{}] }), setParameters: vi.fn().mockResolvedValue(undefined),
+      replaceTrack: vi.fn().mockResolvedValue(undefined),
+    }));
+    removeTrack = vi.fn();
+    getSenders = () => [];
+    close = vi.fn();
+    constructor() { BrowserPeer.all.push(this); }
+  }
+
+  function display(withAudio: boolean) {
+    const video = { kind: "video", contentHint: "", stop: vi.fn(), onended: null as (() => void) | null,
+      getSettings: () => ({ width: 1920, height: 1080, frameRate: 30, displaySurface: "monitor" }) };
+    const audio = { kind: "audio", contentHint: "", stop: vi.fn() };
+    const tracks = withAudio ? [video, audio] : [video];
+    const media = { id: "display", getTracks: () => tracks, getVideoTracks: () => [video], getAudioTracks: () => (withAudio ? [audio] : []) };
+    return { video, audio, media: media as unknown as MediaStream };
+  }
+
+  async function inBrowserCall(getDisplayMedia: ReturnType<typeof vi.fn>) {
+    const mic = stream();
+    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: {
+      getUserMedia: vi.fn().mockResolvedValue(mic.media), getDisplayMedia,
+      enumerateDevices: vi.fn().mockResolvedValue([]), addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    } });
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+    BrowserPeer.all = [];
+    vi.stubGlobal("RTCPeerConnection", BrowserPeer);
+    const native = vi.spyOn(nativeScreen, "start");
+    const call = setup();
+    await call.voice.join(channel);
+    call.event({ type: "voice.joined", channelId: channel.id, peerId: "self", participants: [
+      participant, { ...participant, peerId: "remote" },
+    ] });
+    return { ...call, native };
+  }
+
+  it("offers sharing and sends the browser's capture, with its audio, to the peers", async () => {
+    const captured = display(true);
+    const getDisplayMedia = vi.fn().mockResolvedValue(captured.media);
+    const { voice, send, native } = await inBrowserCall(getDisplayMedia);
+    expect(voice.getSnapshot().screenSupported).toBe(true);
+    await voice.startScreen({ quality: "720p", frameRate: 60, audio: true });
+    expect(native).not.toHaveBeenCalled();
+    expect(getDisplayMedia).toHaveBeenCalledWith(expect.objectContaining({
+      video: expect.objectContaining({ width: { max: 1280 }, height: { max: 720 } }), systemAudio: "include",
+    }));
+    expect(voice.getSnapshot()).toMatchObject({ screen: "live", screenAudio: true, localScreen: captured.media, error: "" });
+    expect(voice.getSnapshot().screenInfo).toMatchObject({ source: "monitor", width: 1920, height: 1080 });
+    const sent = BrowserPeer.all[0].addTrack.mock.calls.map(([track]) => track);
+    expect(sent).toEqual(expect.arrayContaining([captured.video, captured.audio]));
+    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ type: "voice.state", screen: true, screenAudio: true }));
+
+    voice.stopScreen();
+    expect(captured.video.stop).toHaveBeenCalled();
+    expect(captured.audio.stop).toHaveBeenCalled();
+    expect(voice.getSnapshot()).toMatchObject({ screen: "idle", localScreen: null, screenAudio: false });
+    voice.dispose();
+  });
+
+  it("stops when the browser ends the capture, and says when no audio came", async () => {
+    const captured = display(false);
+    const { voice } = await inBrowserCall(vi.fn().mockResolvedValue(captured.media));
+    await voice.startScreen({ audio: true });
+    expect(voice.getSnapshot()).toMatchObject({ screen: "live", screenAudio: false });
+    expect(voice.getSnapshot().error).toMatch(/Compartilhar áudio/);
+    captured.video.onended!();
+    expect(voice.getSnapshot().screen).toBe("idle");
+    voice.dispose();
+  });
+
+  it("goes back to idle when the picker is closed, and drops a capture that arrives after cancelling", async () => {
+    const getDisplayMedia = vi.fn().mockRejectedValueOnce(new DOMException("Permission denied", "NotAllowedError"));
+    const { voice } = await inBrowserCall(getDisplayMedia);
+    await voice.startScreen();
+    expect(voice.getSnapshot()).toMatchObject({ screen: "idle", error: "" });
+
+    const captured = display(false);
+    let answer!: (media: MediaStream) => void;
+    getDisplayMedia.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+    const starting = voice.startScreen();
+    expect(voice.getSnapshot().screen).toBe("picking");
+    voice.stopScreen();
+    answer(captured.media);
+    await starting;
+    expect(captured.video.stop).toHaveBeenCalled();
+    expect(voice.getSnapshot().screen).toBe("idle");
+    voice.dispose();
+  });
+});

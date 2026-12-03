@@ -8,6 +8,7 @@ import { micChain, type MicChain } from "./micChain";
 import { nativeCamera, type CameraClaim } from "./nativeCamera";
 import { deviceInfos, nativeCall, type CallEvent, type VideoSource } from "./nativeCall";
 import { nativeScreen, type ScreenClaim } from "./nativeScreen";
+import { browserScreen } from "./browserScreen";
 import { playLeaveSound, playMicSound, playScreenSound, playVoiceConnectSound } from "./notifications";
 import { nativeErrorMessage } from "./nativeError";
 import { nativePtt } from "./ptt";
@@ -540,7 +541,8 @@ export class Voice {
     window.addEventListener("keyup", this.pttKeyUp);
     window.addEventListener("blur", this.pttBlur);
     void this.refreshDevices();
-    void nativeScreen.supported().then(screenSupported => this.update({ screenSupported }), () => {});
+    if (browserScreen.supported()) this.update({ screenSupported: true });
+    else void nativeScreen.supported().then(screenSupported => this.update({ screenSupported }), () => {});
     void this.isNative().then(native => {
       if (!native) return;
       this.update({ native });
@@ -759,6 +761,10 @@ export class Voice {
     const size = SCREEN_QUALITIES[quality];
     const request: ScreenRequest = { maxWidth: size.width, maxHeight: size.height, frameRate, cursor: true };
     const bitrate = screenBitrate(quality, frameRate);
+    if (browserScreen.supported()) {
+      await this.startBrowserScreen(request, { quality, frameRate, audio, draw, bitrate });
+      return;
+    }
     const generation = this.generation;
     const attempt = ++this.screenAttempt;
     const claim: ScreenClaim = nativeScreen.claim(() => {
@@ -814,6 +820,50 @@ export class Voice {
       this.update({ screen: "idle", error: voiceError(error) });
     }
   };
+
+  /**
+   * The web client: the browser's picker chooses what to share, and its
+   * stream (with the tab's or computer's audio, if shared) goes straight
+   * into the peer connections.
+   */
+  private async startBrowserScreen(request: ScreenRequest, options: {
+    quality: ScreenQuality; frameRate: ScreenFrameRate; audio: boolean; draw: DrawPolicy; bitrate: number;
+  }) {
+    const generation = this.generation;
+    const attempt = ++this.screenAttempt;
+    const current = () => generation === this.generation && attempt === this.screenAttempt;
+    this.update({ screen: "picking", error: "" });
+    let share: ScreenTrack | undefined;
+    try {
+      const captured = await browserScreen.start(request, options.audio, () => {
+        // The browser's own "Stop sharing" bar, or the shared window closed.
+        if (share && this.share === share) this.stopScreen();
+      });
+      if (!current()) { captured?.stop(); return; }
+      if (!captured) {
+        this.update({ screen: "idle" });
+        return;
+      }
+      share = { stream: captured.stream, track: captured.track, stop: captured.stop };
+      this.share = share;
+      this.shareBitrate = options.bitrate;
+      const audio = captured.audio;
+      if (audio) this.shareAudio = { track: audio, stop: () => audio.stop() };
+      this.peers.forEach(peer => this.sendScreen(peer));
+      this.annotations.startSharing(options.draw);
+      this.update({
+        screen: "live", screenInfo: captured.info, localScreen: share.stream, watchingOwnScreen: false,
+        screenShare: { quality: options.quality, frameRate: options.frameRate }, screenAudio: !!audio,
+        // Firefox and Safari share no audio; Chromium only when its picker's box is ticked.
+        ...(options.audio && !audio ? { error: voice.t("screenAudioBrowser") } : {}),
+      });
+      this.syncControls();
+      playScreenSound();
+    } catch (error) {
+      if (!current()) return;
+      this.update({ screen: "idle", error: voiceError(error) });
+    }
+  }
 
   /** Stops sharing, or closes the picker while it is open. */
   stopScreen = () => {

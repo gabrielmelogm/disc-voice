@@ -188,6 +188,7 @@ export default {
   screenTakenByCall: "Screen sharing in the call took over the capture.",
   screenSendUnsupported: "This environment can't send the screen through the call.",
   screenAudioUnsupported: "This environment can't send the computer's audio through the call.",
+  screenAudioBrowser: "The browser didn't share any audio. In Chrome and Edge, turn on “Share audio” when choosing the screen or tab; Firefox and Safari don't send audio.",
   screenPreviewFailed: "Couldn't show the screen. Try sharing again.",
   cameraTakenByTest: "The camera test in settings took over the webcam.",
   cameraTakenByCall: "The call took over the camera. Turn off the camera in the call to test it here.",

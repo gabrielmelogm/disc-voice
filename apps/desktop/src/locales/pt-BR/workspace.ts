@@ -2,7 +2,7 @@
 export default {
   // App bar: screen sharing
   screenUnavailableLabel: "Compartilhar tela (indisponível)",
-  screenUnavailableHint: "O compartilhamento de tela está disponível somente no aplicativo para Windows e Linux.",
+  screenUnavailableHint: "Este navegador não compartilha a tela. Use o Chrome, o Edge ou o Firefox no computador, ou o aplicativo para Windows e Linux.",
   screenWithAudio: "{screen}, com áudio",
   stopScreenSharing: "Parar compartilhamento de tela",
   stopScreenSharingDetails: "Parar compartilhamento de tela ({details})",
