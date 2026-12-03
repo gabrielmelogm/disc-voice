@@ -70,10 +70,7 @@
 
 /* The window over the shared monitor: only the drawings, on nothing. */
 .desktop { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
-:global(html.overlay-window), :global(html.overlay-window body), :global(html.overlay-window #root) { min-width: 0; background: transparent !important; }
 /* Drawing on our own screen: the overlay takes the mouse and shows the tools. */
 .desktop-surface { position: fixed; inset: 0; z-index: 1; cursor: crosshair; touch-action: none; }
 .desktop-tools { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
 .desktop-tools .toolbar { top: 24px; pointer-events: auto; }
-/* No animations there: each frame would repaint only a part and lose the rest. */
-:global(html.overlay-window) *, :global(html.overlay-window) *::before, :global(html.overlay-window) *::after { transition: none !important; animation: none !important; }
