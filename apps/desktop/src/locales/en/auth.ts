@@ -4,7 +4,11 @@ import type pt from "../pt-BR/auth";
 export default {
   signingInWithDiscord: "Signing in with Discord…",
   signingInWithGoogle: "Signing in with Google…",
-  connecting: "Connecting to noxxie…",
+  connecting: "Connecting to noxxie",
+  stillConnecting: "Still connecting",
+  stillConnectingHint: "This is taking longer than usual. If your internet is unstable, it may take a little while.",
+  cannotConnect: "Couldn't connect",
+  cannotConnectHint: "Check your internet or whether the instance {host} is up.",
   sessionExpired: "Your session expired. Sign in again to continue.",
   accountDeleted: "Your account was deleted.",
   backToLogin: "Back to sign-in",

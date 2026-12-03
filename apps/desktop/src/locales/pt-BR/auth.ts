@@ -3,7 +3,12 @@ export default {
   // Session status (App)
   signingInWithDiscord: "Entrando com Discord…",
   signingInWithGoogle: "Entrando com Google…",
-  connecting: "Conectando ao noxxie…",
+  // The preloader animates its own dots after these, so they end without "…".
+  connecting: "Conectando ao noxxie",
+  stillConnecting: "Ainda conectando",
+  stillConnectingHint: "Está levando mais que o normal. Se sua internet estiver instável, isso pode demorar um pouco.",
+  cannotConnect: "Não deu para conectar",
+  cannotConnectHint: "Confira sua internet ou se a instância {host} está no ar.",
   sessionExpired: "Sua sessão expirou. Entre novamente para continuar.",
   accountDeleted: "Sua conta foi excluída.",
   backToLogin: "Voltar ao login",
