@@ -29,18 +29,45 @@ type Option =
   | { kind: "message"; message: MessageHit }
   | { kind: "command"; command: Command; target: CommandTarget | null; disabled: string | null };
 
-const DEBOUNCE_MS = 200;
+/** Typing pauses this long before searching: fewer requests, and the API allows 30 a minute. */
+const DEBOUNCE_MS = 300;
 const SERVER_LIMIT = 6;
 /** Servers whose channels a `servidor#canal` shortcut looks into. */
 const SHORTCUT_SERVERS = 5;
 const SHORTCUT_CHANNELS = 20;
 
+const searchedWords = (query: string) => lower(query).split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+  .map(w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+
 /** Marks the searched words inside a result. */
 export function highlight(text: string, query: string): ReactNode {
-  const words = lower(query).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const words = searchedWords(query);
   if (!words.length) return text;
-  const pattern = new RegExp(`(${words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "giu");
+  const pattern = new RegExp(`(${words.join("|")})`, "giu");
   return text.split(pattern).map((part, i) => i % 2 ? <mark key={i}>{part}</mark> : part);
+}
+
+/** Moves an index off the second half of a surrogate pair, so an emoji is not cut. */
+const whole = (text: string, index: number) => /[\uDC00-\uDFFF]/.test(text[index] ?? "") ? index - 1 : index;
+
+/**
+ * The part of a long message around the first searched word, about what the
+ * result's two lines show. Messages go up to 4,000 characters: laid out and
+ * highlighted whole, twenty of them stall the typing, and the word found could
+ * sit past the lines shown.
+ */
+export function snippet(text: string, query: string, length = 240, before = 60) {
+  if (text.length <= length) return text;
+  const words = searchedWords(query);
+  const at = words.length ? text.search(new RegExp(words.join("|"), "iu")) : -1;
+  let start = at > before ? at - before : 0;
+  // From the start of a word, unless that skips past the match.
+  if (start > 0) {
+    const space = text.indexOf(" ", start);
+    start = space >= 0 && space < at ? space + 1 : whole(text, start);
+  }
+  const end = whole(text, Math.min(text.length, start + length));
+  return `${start > 0 ? "…" : ""}${text.slice(start, end).trim()}${end < text.length ? "…" : ""}`;
 }
 
 const optionKey = (option: Option) =>
@@ -331,13 +358,17 @@ export function SearchDialog({ onClose, onPick, servers = [], serverId = null, c
         <div><strong>{highlight(item.channel.name, q)}</strong><small>{item.channel.type === "voice" ? t("voiceRoom") : t("textChannel")} · {item.channel.serverName}</small></div>
       </>, t(item.channel.type === "voice" ? "roomOption" : "channelOption", { name: item.channel.name, server: item.channel.serverName })))}
 
-      {section("message", t("messages"), (item, index) => item.kind === "message" && option(index, <>
+      {section("message", t("messages"), (item, index) => {
+        if (item.kind !== "message") return null;
+        const text = snippet(mentionText(item.message.content, item.message.mentions), q);
+        return option(index, <>
         <Avatar name={item.message.author.name} src={item.message.author.avatar} still={item.message.author.avatarStill} size="sm" />
         <div>
           <small>{t.rich("messageMeta", { author: <strong>{item.message.author.name}</strong>, channel: item.message.channelName, server: item.message.serverName, time: messageTime(item.message.createdAt) })}</small>
-          <span className={styles.resultSnippet}>{highlight(mentionText(item.message.content, item.message.mentions), q)}</span>
+          <span className={styles.resultSnippet}>{highlight(text, q)}</span>
         </div>
-      </>, t("messageOption", { author: item.message.author.name, channel: item.message.channelName, content: mentionText(item.message.content, item.message.mentions) })))}
+      </>, t("messageOption", { author: item.message.author.name, channel: item.message.channelName, content: text }));
+      })}
       {parsed.mode === "search" && results?.nextCursor && <button className={`button secondary small ${styles.searchMore}`} disabled={more} onClick={() => void loadMore()}>{more ? tc("loading") : t("moreMessages")}</button>}
     </div>
   </dialog>;

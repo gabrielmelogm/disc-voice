@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "@/App";
 import { sessionToken } from "@/lib/api";
 import { CHANGELOG } from "@/lib/changelog";
@@ -62,9 +62,12 @@ async function openSettings(page: string) {
   render(<App />);
   await user.click(await screen.findByRole("button", { name: "Sua conta e configurações" }));
   await user.click(screen.getByRole("menuitem", { name: "Configurações" }));
-  await user.click(screen.getByRole("button", { name: page }));
+  await user.click(await screen.findByRole("button", { name: page }, { timeout: 5_000 }));
   return user;
 }
+
+// The dialogs load on demand: transform them up front, or the first open can outlast `findBy` under load.
+beforeAll(async () => { await Promise.all([import("@/features/settings/Settings"), import("@/features/workspace/SearchDialog")]); });
 
 describe("settings dialog", () => {
   it("floats over the workspace, filters pages and closes with Esc", async () => {
@@ -83,19 +86,36 @@ describe("settings dialog", () => {
   });
 });
 
-describe("animations", () => {
-  it("turns the app's animations off and on, and remembers the choice", async () => {
+describe("light mode", () => {
+  it("switches between the full and light presets, or each option apart, and remembers them", async () => {
     mockApi(() => undefined);
     const user = await openSettings("Visão geral");
-    const toggle = within(settings()).getByRole("switch", { name: /^Animações/ });
-    expect(toggle).toBeChecked();
-    await user.click(toggle);
-    expect(toggle).not.toBeChecked();
+    const full = within(settings()).getByRole("radio", { name: "Completo" });
+    const light = within(settings()).getByRole("radio", { name: "Leve" });
+    const gifs = within(settings()).getByRole("switch", { name: /^Sempre reproduzir os GIFs/ });
+    const reduce = within(settings()).getByRole("switch", { name: /^Reduzir animações/ });
+    expect(full).toBeChecked();
+    expect(gifs).toBeChecked();
+    expect(reduce).not.toBeChecked();
+
+    await user.click(light);
+    expect(gifs).not.toBeChecked();
+    expect(reduce).toBeChecked();
     expect(document.documentElement.dataset.motion).toBe("reduced");
     expect(localStorage.getItem("noxxie.animations")).toBe("off");
-    await user.click(toggle);
+    expect(localStorage.getItem("noxxie.gifs")).toBe("still");
+
+    // One option apart: neither preset.
+    await user.click(gifs);
+    expect(full).not.toBeChecked();
+    expect(light).not.toBeChecked();
+    expect(within(settings()).getByText("Personalizado: escolha cada opção abaixo.")).toBeVisible();
+
+    await user.click(full);
+    expect(reduce).not.toBeChecked();
     expect(document.documentElement.dataset.motion).toBeUndefined();
     expect(localStorage.getItem("noxxie.animations")).toBeNull();
+    expect(localStorage.getItem("noxxie.gifs")).toBeNull();
   });
 });
 
@@ -362,7 +382,7 @@ describe("global search", () => {
     render(<App />);
     await screen.findByRole("button", { name: "Buscar mensagens, pessoas e canais" });
     await user.keyboard("{Control>}k{/Control}");
-    expect(screen.getByRole("dialog", { name: "Buscar" })).toBeVisible();
+    expect(await screen.findByRole("dialog", { name: "Buscar" }, { timeout: 5_000 })).toBeVisible();
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Buscar" })).not.toBeInTheDocument());
 

@@ -6,7 +6,15 @@ import { refreshMessages, TextChannel } from "./TextChannel";
 import { ServerRolesProvider } from "@/features/servers/ServerRoles";
 import type { Realtime } from "@/lib/realtime";
 import { api } from "@/lib/api";
+import { isHeldAwake } from "@/lib/traySleep";
 import { everyone, role, serverRoles } from "@/test/serverRoles";
+import { imageLinks } from "@/features/chat/MessageContent";
+
+// Spied, to tell whether a keystroke parses the messages again.
+vi.mock("@/features/chat/MessageContent", async original => {
+  const actual = await original<typeof import("@/features/chat/MessageContent")>();
+  return { ...actual, imageLinks: vi.fn(actual.imageLinks) };
+});
 
 const channel = { id: "channel-1", serverId: "server-1", name: "geral", type: "text" as const };
 const author = { id: "user-1", email: "amigo@example.com", name: "Amigo" };
@@ -27,6 +35,27 @@ function realtime() {
 }
 
 describe("text chat", () => {
+  it("does not parse the messages again on each keystroke", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "messages").mockResolvedValue({ messages: [chat("1", "primeira"), chat("2", "veja https://example.com/a.png"), chat("3", "terceira")], hasMore: false });
+    render(<TextChannel channel={channel} realtime={realtime().client} revision={1} />);
+    expect(await screen.findByText("terceira")).toBeVisible();
+    vi.mocked(imageLinks).mockClear();
+    await user.type(screen.getByRole("textbox"), "digitando");
+    expect(imageLinks).not.toHaveBeenCalled();
+  });
+
+  it("waits for the subscription before loading the history, then loads it once", async () => {
+    const messages = vi.spyOn(api, "messages").mockResolvedValue({ messages: [chat("1", "oi")], hasMore: false });
+    const live = realtime();
+    const view = render(<TextChannel channel={channel} realtime={live.client} revision={0} />);
+    await act(async () => {});
+    expect(messages).not.toHaveBeenCalled();
+    view.rerender(<TextChannel channel={channel} realtime={live.client} revision={4} />);
+    expect(await screen.findByText("oi")).toBeVisible();
+    expect(messages).toHaveBeenCalledTimes(1);
+  });
+
   it("retries with the same client id and deduplicates the live acknowledgement", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "messages").mockResolvedValue({ messages: [], hasMore: false });
@@ -44,6 +73,20 @@ describe("text chat", () => {
     live.emit({ type: "message.created", message: saved });
     expect(screen.getAllByText("Olá comunidade")).toHaveLength(1);
     expect(send.mock.calls[1]).toEqual([channel.id, clientId, "Olá comunidade"]);
+  });
+
+  it("keeps its interface in the tray while a message is being typed", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "messages").mockResolvedValue({ messages: [], hasMore: false });
+    const { unmount } = render(<TextChannel channel={channel} realtime={realtime().client} revision={1} />);
+    expect(isHeldAwake()).toBe(false);
+    await user.type(screen.getByRole("textbox"), "Rascunho");
+    expect(isHeldAwake()).toBe(true);
+    await user.clear(screen.getByRole("textbox"));
+    expect(isHeldAwake()).toBe(false);
+    await user.type(screen.getByRole("textbox"), "De novo");
+    unmount();
+    expect(isHeldAwake()).toBe(false);
   });
 
   it("recovers gaps from the REST watermark rather than the last live event", async () => {
@@ -168,6 +211,61 @@ describe("text chat", () => {
     rerender(<TextChannel {...props} readState={null} />);
     await screen.findByText("Oi");
     expect(history.mock.calls[0][1]).toEqual({});
+  });
+
+  describe("loaded history limit", () => {
+    const many = (from: number, count: number) => Array.from({ length: count }, (_, i) => chat(String(from + i), `Mensagem ${from + i}`));
+    const rows = () => screen.getByRole("log").querySelectorAll("[data-message-id]");
+
+    it("lets the oldest messages go at the bottom of a long chat", async () => {
+      vi.spyOn(api, "messages").mockResolvedValueOnce({ messages: many(1000, 350), hasMore: false });
+      render(<TextChannel channel={channel} realtime={realtime().client} revision={1} />);
+      await screen.findByText("Mensagem 1349");
+      await waitFor(() => expect(rows()).toHaveLength(200));
+      expect(screen.queryByText("Mensagem 1149")).not.toBeInTheDocument();
+      expect(screen.getByText("Mensagem 1150")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Carregar mensagens anteriores" })).toBeVisible();
+    });
+
+    it("lets each row skip layout off screen only after its first layout", async () => {
+      vi.spyOn(api, "messages").mockResolvedValueOnce({ messages: many(1000, 3), hasMore: false });
+      const realtimeClient = realtime();
+      render(<TextChannel channel={channel} realtime={realtimeClient.client} revision={1} />);
+      await screen.findByText("Mensagem 1002");
+      await waitFor(() => rows().forEach(row => expect(row).toHaveAttribute("data-settled")));
+      realtimeClient.emit({ type: "message.created", message: chat("1003", "Nova") });
+      expect(screen.getByText("Nova").closest("article")).not.toHaveAttribute("data-settled");
+      await waitFor(() => expect(screen.getByText("Nova").closest("article")).toHaveAttribute("data-settled"));
+    });
+
+    it("lets the newest go while reading older pages, and the oldest on the way back", async () => {
+      let resolveNewer: (page: { messages: ChatMessage[]; hasMore: boolean }) => void = () => {};
+      const history = vi.spyOn(api, "messages")
+        .mockResolvedValueOnce({ messages: many(1050, 200), hasMore: true })
+        .mockResolvedValueOnce({ messages: many(900, 150), hasMore: true })
+        .mockReturnValueOnce(new Promise(resolve => { resolveNewer = resolve; }));
+      render(<TextChannel channel={channel} realtime={realtime().client} revision={1} />);
+      await screen.findByText("Mensagem 1249");
+      await userEvent.click(screen.getByRole("button", { name: "Carregar mensagens anteriores" }));
+      await screen.findByText("Mensagem 900");
+      expect(history.mock.calls[1][1]).toEqual({ before: "1050" });
+      expect(rows()).toHaveLength(300);
+      expect(screen.queryByText("Mensagem 1200")).not.toBeInTheDocument();
+      // Scrolling back down loads them again, from the last one kept.
+      await waitFor(() => expect(history).toHaveBeenCalledTimes(3));
+      expect(history.mock.calls[2][1]).toEqual({ after: "1199" });
+      await act(async () => resolveNewer({ messages: many(1200, 100), hasMore: false }));
+      expect(screen.getByText("Mensagem 1299")).toBeInTheDocument();
+      expect(rows()).toHaveLength(300);
+      expect(screen.queryByText("Mensagem 999")).not.toBeInTheDocument();
+      expect(screen.getByText("Mensagem 1000")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Carregar mensagens anteriores" })).toBeVisible();
+      // Back at the bottom, only the newest stay.
+      fireEvent.scroll(screen.getByRole("log"));
+      await waitFor(() => expect(rows()).toHaveLength(200));
+      expect(screen.getByText("Mensagem 1100")).toBeInTheDocument();
+      expect(screen.queryByText("Mensagem 1099")).not.toBeInTheDocument();
+    });
   });
 
   describe("new messages divider", () => {

@@ -101,7 +101,7 @@ describe("channel sidebar", () => {
       { id: "jogos", serverId: "s", name: "jogos", type: "text" as const },
       { id: "memes", serverId: "s", name: "memes", type: "text" as const },
     ];
-    const voiceState = { channel: null, status: "idle", participants: [], speaking: [] } as unknown as VoiceState;
+    const voiceState = { channel: null, status: "idle", participants: [] } as unknown as VoiceState;
     render(<ChannelSidebar server={server} channels={channels} channelId="geral" unread={{ geral: 4, jogos: 120 }} participants={{}}
       voiceState={voiceState} loading={false} error="" onSelect={() => {}} onJoin={() => {}} onCreate={() => {}} onInvite={() => {}} onReload={() => {}} />);
     expect(screen.getByRole("button", { name: /jogos/ })).toHaveClass("unread");

@@ -7,7 +7,8 @@ import { ScreenAnnotations } from "@/lib/annotations";
 import { desktopDrawing } from "@/lib/desktopOverlay";
 import { api } from "@/lib/api";
 import type { Realtime } from "@/lib/realtime";
-import type { Voice, VoiceState } from "@/lib/voice";
+import type { CallLatency, Voice, VoiceState } from "@/lib/voice";
+import { speakingStore } from "@/test/speaking";
 import { CameraButton, DeafenButton, MicButton, ScreenButton } from "@/features/workspace/AppBar";
 import { arrangeTiles, callShares, CallStatus, mainShare, moveTile, signalLevel, VoiceChannel } from "./VoiceChannel";
 import { ServerRolesProvider } from "@/features/servers/ServerRoles";
@@ -23,13 +24,13 @@ const caio: VoiceParticipant = { peerId: "caio", user: { ...user, id: "user-5", 
 
 function state(overrides: Partial<VoiceState> = {}): VoiceState {
   return {
-    status: "connected", channel, since: null, participants: [self, friend], muted: false, deafened: false, error: "", speaking: [],
+    status: "connected", channel, since: null, participants: [self, friend], muted: false, deafened: false, error: "",
     devices: [], inputId: "", outputId: "", playbackBlocked: false, deviceBusy: false, peerId: "self",
     screenSupported: true, native: false, screen: "idle", screenInfo: null, localScreen: null, watchingOwnScreen: false, remoteScreens: {}, focusedScreen: null, pausedScreens: {}, screenPausedBy: {},
     shareAudio: true, screenAudio: false, screenVolumes: {}, voiceVolumes: {}, serverMuted: false, notice: "", input: { ...DEFAULT_INPUT }, talking: false, pttTrigger: null, pttError: "", screenQuality: "1080p", screenFrameRate: 30, screenShare: null, drawPolicy: { mode: "everyone", allowed: [] }, screenOverlay: true,
     cameraSupported: true, camera: "idle", cameraId: "", cameraQuality: "360p", cameras: [], localCamera: null, remoteCameras: {},
     cameraError: "", cameraPresence: "unknown", cameraLabel: "",
-    latency: {}, serverLatency: null, ...overrides,
+    ...overrides,
   };
 }
 
@@ -50,8 +51,9 @@ function chat() {
   return { realtime: realtime().client, revision: 1 };
 }
 
-function voice() {
+function voice(latency: CallLatency = { peers: {}, server: null }, speaking: string[] = []) {
   return {
+    getLatency: () => latency, subscribeLatency: () => () => {}, ...speakingStore(speaking),
     startScreen: vi.fn().mockResolvedValue(undefined), stopScreen: vi.fn(), focusScreen: vi.fn(), setScreenPaused: vi.fn(), watchOwnScreen: vi.fn(), join: vi.fn(), leave: vi.fn(), hangUp: vi.fn(), toggleMute: vi.fn(), toggleDeafen: vi.fn(),
     startCamera: vi.fn().mockResolvedValue(undefined), stopCamera: vi.fn(), setCamera: vi.fn(), setCameraQuality: vi.fn(), refreshCameras: vi.fn().mockResolvedValue(undefined),
     setInput: vi.fn().mockResolvedValue(undefined), setOutput: vi.fn().mockResolvedValue(undefined), refreshDevices: vi.fn().mockResolvedValue(undefined),
@@ -718,7 +720,7 @@ describe("VoiceChannel camera spotlight", () => {
 
 describe("VoiceChannel ping", () => {
   it("shows a signal for everyone in the call, with the ping on hover", async () => {
-    render(<VoiceChannel {...chat()} channel={channel} voice={voice() as unknown as Voice} state={state({ latency: { friend: 212 }, serverLatency: 34 })} participants={[self, friend]} online />);
+    render(<VoiceChannel {...chat()} channel={channel} voice={voice({ peers: { friend: 212 }, server: 34 }) as unknown as Voice} state={state()} participants={[self, friend]} online />);
     const friendTile = screen.getByRole("listitem", { name: /^Bia\./ });
     const signal = within(friendTile).getByLabelText("Ping: 212 ms");
     expect(signal).toHaveClass("fair");
@@ -938,14 +940,14 @@ describe("VoiceChannel participant menu", () => {
   const everyoneRole = { id: "server", name: "@everyone", color: null, position: 0, permissions: 8, everyone: true };
 
   function open(options: { moderator?: boolean; participants?: VoiceParticipant[]; volumes?: VoiceState["voiceVolumes"]; speaking?: string[] } = {}) {
-    const controls = { ...voice(), setVoiceVolume: vi.fn(), toggleVoiceMute: vi.fn() };
+    const controls = { ...voice(undefined, options.speaking), setVoiceVolume: vi.fn(), toggleVoiceMute: vi.fn() };
     const roles = serverRoles(user.id, [
       { user: owner, owner: true, roles: [] },
       { user, owner: false, roles: options.moderator ? ["mod"] : [] },
       { user: bia, owner: false, roles: [] },
     ], [moderation, everyoneRole]);
     render(<ServerRolesProvider value={roles}>
-      <VoiceChannel channel={channel} voice={controls as unknown as Voice} state={state({ voiceVolumes: options.volumes ?? {}, speaking: options.speaking ?? [] })}
+      <VoiceChannel channel={channel} voice={controls as unknown as Voice} state={state({ voiceVolumes: options.volumes ?? {} })}
         participants={options.participants ?? [self, friend]} online {...chat()} self={user} rooms={[channel, stage]} />
     </ServerRolesProvider>);
     return controls;

@@ -5,13 +5,14 @@ import type { Channel, VoiceParticipant } from "@noxxie/shared";
 import { ProfileCardProvider } from "@/features/profile/ProfileCard";
 import type { Voice, VoiceState } from "@/lib/voice";
 import { ChannelSidebar } from "./ChannelSidebar";
+import { speakingStore } from "@/test/speaking";
 
 const server = { id: "server-1", name: "Amigos", ownerId: "user-1", icon: null };
 const channels: Channel[] = [
   { id: "text-1", serverId: server.id, name: "geral", type: "text" },
   { id: "voice-1", serverId: server.id, name: "sala", type: "voice" },
 ];
-const voiceState = { channel: null, status: "idle", participants: [], speaking: [], voiceVolumes: {} } as unknown as VoiceState;
+const voiceState = { channel: null, status: "idle", participants: [], voiceVolumes: {} } as unknown as VoiceState;
 
 function sidebar(props: Partial<Parameters<typeof ChannelSidebar>[0]> = {}) {
   render(<ChannelSidebar server={server} channels={channels} channelId={null} participants={{}} voiceState={voiceState}
@@ -69,8 +70,8 @@ describe("voice rooms", () => {
   it("says who is silenced by the moderation or for us in the room's list", async () => {
     const user = userEvent.setup();
     const silenced = { "voice-1": [person("user-3", "Ana", { muted: true, serverMuted: true }), person("user-4", "Bruno")] };
-    const state = { ...voiceState, speaking: ["peer-user-3", "peer-user-4"], voiceVolumes: { "user-4": { volume: 1, muted: true } } } as unknown as VoiceState;
-    sidebar({ channels: rooms, participants: silenced, voiceState: state });
+    const state = { ...voiceState, voiceVolumes: { "user-4": { volume: 1, muted: true } } } as unknown as VoiceState;
+    sidebar({ channels: rooms, participants: silenced, voiceState: state, calls: speakingStore(["peer-user-3", "peer-user-4"]) as unknown as Voice });
     // Speaking while silenced for us: only Bruno's ring blinks red.
     expect(document.querySelectorAll(".avatar.is-speaking")).toHaveLength(2);
     expect(document.querySelectorAll(".avatar.is-muted-speaking")).toHaveLength(1);
@@ -81,7 +82,7 @@ describe("voice rooms", () => {
 
   it("offers the same volume entries as the call's tiles in a person's menu", async () => {
     const user = userEvent.setup();
-    const calls = { setVoiceVolume: vi.fn(), toggleVoiceMute: vi.fn() } as unknown as Voice;
+    const calls = { ...speakingStore(), setVoiceVolume: vi.fn(), toggleVoiceMute: vi.fn() } as unknown as Voice;
     sidebar({ channels: rooms, participants: people, selfId: "user-1", calls });
     await user.click(screen.getByRole("button", { name: "Mostrar quem está em sala" }));
     await user.click(screen.getByRole("button", { name: /^Diego,/ }));

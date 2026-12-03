@@ -371,6 +371,7 @@ pub fn run() {
             tray::set_close_to_tray,
             tray::set_tray_status,
             tray::set_tray_labels,
+            tray::set_tray_asleep,
         ])
         .run(tauri::generate_context!())
         .expect("Não foi possível iniciar o noxxie");

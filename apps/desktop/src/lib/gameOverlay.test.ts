@@ -15,14 +15,13 @@ describe("overlayPeople", () => {
         participant("p-me", "u-me", "Levi", { muted: false }),
         participant("p-carla", "u-carla", "Carla Mendes", { muted: true }),
       ],
-      speaking: ["p-ana", "p-me"],
       muted: true,
       serverMuted: false,
       deafened: false,
       screen: "idle",
       voiceVolumes: { "u-carla": { volume: 1, muted: true } },
     } as unknown as VoiceState;
-    const people = overlayPeople(state);
+    const people = overlayPeople(state, ["p-ana", "p-me"]);
     expect(people.map(person => person.name)).toEqual(["Ana Souza", "Levi", "Carla Mendes"]);
     expect(people[0]).toMatchObject({ speaking: true, live: true, me: false, silenced: false });
     // Our own microphone switch answers before the server does.

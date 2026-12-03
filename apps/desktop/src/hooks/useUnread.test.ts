@@ -28,7 +28,7 @@ async function setup() {
   ]);
   const mark = vi.spyOn(api, "markRead").mockResolvedValue({ channelId: "", lastReadId: "" });
   const live = realtime();
-  const hook = renderHook(() => useUnread(live.client, 1, { userId: me.id, serverId: "server-1" }));
+  const hook = renderHook(() => useUnread(live.client, 1, { userId: me.id }));
   await waitFor(() => expect(hook.result.current.counts.geral).toBe(2));
   return { ...live, hook, mark };
 }
@@ -79,7 +79,7 @@ describe("unread state", () => {
     const { hook } = await setup();
     expect(hook.result.current.loaded).toBe(true);
     vi.spyOn(api, "reads").mockRejectedValue(new Error("offline"));
-    const failed = renderHook(() => useUnread(realtime().client, 1, { userId: me.id, serverId: null }));
+    const failed = renderHook(() => useUnread(realtime().client, 1, { userId: me.id }));
     expect(failed.result.current.loaded).toBe(false);
     await waitFor(() => expect(failed.result.current.loaded).toBe(true));
   });

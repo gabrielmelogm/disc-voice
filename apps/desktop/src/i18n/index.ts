@@ -1,4 +1,5 @@
 import { Fragment, createElement, useCallback, useSyncExternalStore, type ReactNode } from "react";
+import { loadTranslations, type Tables } from "./lazyTranslations";
 
 /**
  * Interface language. The texts live in `src/locales/<locale>/<namespace>.ts`:
@@ -54,14 +55,46 @@ function readSaved(): LanguagePreference {
 }
 
 let preference: LanguagePreference = readSaved();
-let current: Locale = preference ?? systemLocale();
+/** The language asked for; `current` follows once its texts are loaded. */
+let wanted: Locale = preference ?? systemLocale();
+let current: Locale = FALLBACK_LOCALE;
 const listeners = new Set<() => void>();
 
-function apply(next: Locale) {
+/** English and Spanish texts, once downloaded; Portuguese is always in the bundle. */
+const translations = new Map<Locale, Tables>();
+const loading = new Map<Locale, Promise<void>>();
+const loaded = (locale: Locale) => locale === FALLBACK_LOCALE || translations.has(locale);
+
+/** Downloads a language's texts (once). */
+export function loadLocale(locale: Locale): Promise<void> {
+  if (loaded(locale)) return Promise.resolve();
+  const pending = loading.get(locale);
+  if (pending) return pending;
+  const result = loadTranslations(locale as Exclude<Locale, "pt-BR">);
+  if (!(result instanceof Promise)) { translations.set(locale, result); return Promise.resolve(); }
+  const promise = result.then(tables => { translations.set(locale, tables); }).finally(() => loading.delete(locale));
+  loading.set(locale, promise);
+  return promise;
+}
+
+/** Resolves once the chosen language can be shown (or failed to load: Portuguese stays). */
+export function languageReady(): Promise<void> {
+  return loadLocale(wanted).catch(() => {});
+}
+
+function show(next: Locale) {
   if (typeof document !== "undefined") document.documentElement.lang = next;
   if (next === current) return;
   current = next;
   for (const listener of listeners) listener();
+}
+
+/** Switches once the language's texts are here, so a screen never shows half of each. */
+function apply(next: Locale) {
+  wanted = next;
+  const pending = loadLocale(next);
+  if (loaded(next)) { show(next); return; }
+  pending.then(() => { if (wanted === next) show(next); }, () => {});
 }
 
 /** The language the interface is shown in now. */
@@ -95,8 +128,8 @@ function subscribe(listener: () => void) {
 if (typeof window !== "undefined") {
   // Following the system: a new system language applies at once.
   window.addEventListener("languagechange", () => { if (!preference) apply(systemLocale()); });
-  if (typeof document !== "undefined") document.documentElement.lang = current;
 }
+apply(wanted);
 
 /** The current language; the component updates when it changes. */
 export function useLocale(): Locale {
@@ -119,7 +152,8 @@ export type Vars = Record<string, string | number>;
 export type Translate<T extends Messages> = (key: MessageKey<T>, vars?: Vars) => string;
 
 export interface Namespace<T extends Messages> {
-  readonly messages: Record<Locale, Translation<T>>;
+  /** The Portuguese source, for typing keys. */
+  readonly messages: { "pt-BR": T };
   /** Translates in the current language (outside components, or in handlers). */
   t: Translate<T>;
   /** Like `t`, with React nodes (links, bold names) in the placeholders. */
@@ -176,18 +210,28 @@ function formatRich(template: string, locale: Locale, vars: Record<string, React
  * Brings the translations of one area of the app together. Portuguese sets
  * the keys; the other languages must have exactly the same ones.
  */
-export function defineMessages<T extends Messages>(messages: { "pt-BR": T; en: Translation<T>; es: Translation<T> }): Namespace<T> {
-  const tables = messages as Record<Locale, Messages>;
+export function defineMessages<T extends Messages>(namespace: string, source: T): Namespace<T>;
+/** With every language at hand (tests, small tables). */
+export function defineMessages<T extends Messages>(messages: { "pt-BR": T; en: Translation<T>; es: Translation<T> }): Namespace<T>;
+/**
+ * `namespace` is the file name under `src/locales/<locale>/`: English and Spanish
+ * are downloaded only when chosen (`loadLocale`).
+ */
+export function defineMessages<T extends Messages>(first: string | { "pt-BR": T; en: Translation<T>; es: Translation<T> }, given?: T): Namespace<T> {
+  const own = typeof first === "string" ? null : first as Record<Locale, Messages>;
+  const source: Messages = own ? own["pt-BR"] : given!;
+  const table = (locale: Locale): Messages => locale === FALLBACK_LOCALE ? source
+    : (own ? own[locale] : translations.get(locale)?.[first as string]) ?? source;
   const t: Translate<T> = (key, vars) => {
     const locale = getLocale();
-    return format(lookup(tables[locale], locale, key, vars), locale, vars);
+    return format(lookup(table(locale), locale, key, vars), locale, vars);
   };
   const rich = (key: MessageKey<T>, vars: Record<string, ReactNode>) => {
     const locale = getLocale();
     const count = typeof vars.count === "number" ? { count: vars.count } : undefined;
-    return formatRich(lookup(tables[locale], locale, key, count), locale, vars);
+    return formatRich(lookup(table(locale), locale, key, count), locale, vars);
   };
-  return { messages, t, rich };
+  return { messages: { "pt-BR": source as T }, t, rich };
 }
 
 /**
@@ -245,5 +289,6 @@ export function lower(text: string, locale = getLocale()) {
 /** Only in tests: start each test in the given language. */
 export function resetLanguageForTests(locale: LanguagePreference = FALLBACK_LOCALE) {
   preference = locale;
-  current = locale ?? systemLocale();
+  wanted = current = locale ?? systemLocale();
+  void loadLocale(current);
 }

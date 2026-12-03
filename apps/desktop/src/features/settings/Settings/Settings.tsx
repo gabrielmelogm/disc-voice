@@ -16,7 +16,7 @@ import type { Voice, VoiceState } from "@/lib/voice";
 import { requestDesktopPermission, useNotificationPrefs } from "@/lib/notifications";
 import { useTraySupported, useWindowPrefs } from "@/lib/tray";
 import { useShowCallOnDiscord } from "@/lib/discordPresence";
-import { useAnimations } from "@/lib/motion";
+import { setAnimations, setGifsAlways, setMotionPreset, useMotionPrefs, type MotionPreset } from "@/lib/motion";
 import { lookForUpdates, UPDATE_CHANNELS, useAppVersion, useUpdateChannel, useUpdaterSupported, useUpdateState } from "@/lib/updater";
 import {
   addTheme, fetchTheme, MAX_THEME_BYTES, parseTheme, removeTheme, resolveTheme, THEME_EXAMPLE, THEME_TOKENS, ThemeError,
@@ -159,7 +159,7 @@ function Overview({ user, onUserChange, onEditProfile, onThemes, onDeleteAccount
   const [showEmail, setShowEmail] = useState(false);
   const [notifications, setNotifications] = useNotificationPrefs();
   const [windowPrefs, setWindowPrefs] = useWindowPrefs();
-  const [animations, setAnimations] = useAnimations();
+  const motion = useMotionPrefs();
   const traySupported = useTraySupported();
   return <>
     <section className={styles.accountCard}>
@@ -181,8 +181,17 @@ function Overview({ user, onUserChange, onEditProfile, onThemes, onDeleteAccount
       <RadioCards name="appearance" value={appearance} options={appearanceOptions.map(option => ({ value: option.value, label: t(option.label) }))} onChange={setAppearance} />
       {custom && <p className="field-help">{t.rich("importedThemeInUse", { name: custom.name, link: <button className="link-button" onClick={onThemes}>{t("seeThemes")}</button> })}</p>}
       <LanguageField onUserChange={onUserChange} />
+    </section>
+
+    <section aria-labelledby="light-mode-title">
+      <h2 id="light-mode-title" className="settings-section-title">{t("lightMode")}</h2>
+      <RadioCards<MotionPreset | "custom"> name="motion-preset" value={motion.preset}
+        options={[{ value: "full", label: t("presetFull") }, { value: "light", label: t("presetLight") }]}
+        onChange={preset => { if (preset !== "custom") setMotionPreset(preset); }} />
+      <p className="field-help">{t(motion.preset === "full" ? "presetFullHelp" : motion.preset === "light" ? "presetLightHelp" : "presetCustom")}</p>
       <div className="switch-list">
-        <Switch id="animations" checked={animations} onChange={setAnimations} label={t("animations")} description={t("animationsHelp")} />
+        <Switch id="gifs-always" checked={motion.gifs} onChange={setGifsAlways} label={t("gifsAlways")} description={t("gifsAlwaysHelp")} />
+        <Switch id="reduce-animations" checked={!motion.animations} onChange={reduce => setAnimations(!reduce)} label={t("reduceAnimations")} description={t("reduceAnimationsHelp")} />
       </div>
     </section>
 

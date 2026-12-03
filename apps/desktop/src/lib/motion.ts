@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 
 const QUERY = "(prefers-reduced-motion: reduce)";
 const KEY = "noxxie.animations";
+const GIFS_KEY = "noxxie.gifs";
 const listeners = new Set<() => void>();
 
 function query() {
@@ -13,6 +14,12 @@ function readAnimations() {
 }
 
 let animations = readAnimations();
+
+function readGifs() {
+  try { return localStorage.getItem(GIFS_KEY) !== "still"; } catch { return true; }
+}
+
+let gifs = readGifs();
 
 /**
  * Marks <html data-motion="reduced"> when the user turned the app's
@@ -34,14 +41,39 @@ export function setAnimations(on: boolean) {
   listeners.forEach(listener => listener());
 }
 
+/** GIFs (photos, banners, chat) always play; off, they show their still frame and play under the pointer. */
+export function setGifsAlways(on: boolean) {
+  gifs = on;
+  try {
+    if (on) localStorage.removeItem(GIFS_KEY);
+    else localStorage.setItem(GIFS_KEY, "still");
+  } catch { /* The choice lasts for this session only. */ }
+  listeners.forEach(listener => listener());
+}
+
+/** "Completo": everything moves. "Leve": no interface animations, GIFs only under the pointer. */
+export type MotionPreset = "full" | "light";
+
+export function setMotionPreset(preset: MotionPreset) {
+  setAnimations(preset === "full");
+  setGifsAlways(preset === "full");
+}
+
+/** The preset the two options match, or `custom` when they were chosen apart. */
+export function motionPreset(state: { animations: boolean; gifs: boolean }): MotionPreset | "custom" {
+  return state.animations && state.gifs ? "full" : !state.animations && !state.gifs ? "light" : "custom";
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
 }
 
-/** The app's animations are on (Configurações › Aparência); turning them off makes it lighter. */
-export function useAnimations() {
-  return [useSyncExternalStore(subscribe, () => animations), setAnimations] as const;
+/** Both motion options at once, for the settings' "Modo leve" section. */
+export function useMotionPrefs() {
+  const animationsOn = useSyncExternalStore(subscribe, () => animations);
+  const gifsAlways = useSyncExternalStore(subscribe, () => gifs);
+  return { animations: animationsOn, gifs: gifsAlways, preset: motionPreset({ animations: animationsOn, gifs: gifsAlways }) };
 }
 
 /** Whether to skip motion now: the user turned animations off, or the system asks for less motion. */
@@ -49,9 +81,12 @@ export function motionReduced() {
   return !animations || !!query()?.matches;
 }
 
-/** Less motion (the app's setting or the system's): animated images then start paused. */
-export function useReducedMotion() {
-  const on = useSyncExternalStore(subscribe, () => animations);
+/**
+ * GIFs show their still frame (and play under the pointer or on request): the user turned
+ * "Sempre reproduzir os GIFs" off, or the system asks for less motion.
+ */
+export function useStillGifs() {
+  const on = useSyncExternalStore(subscribe, () => gifs);
   const [system, setSystem] = useState(() => !!query()?.matches);
   useEffect(() => {
     const media = query();

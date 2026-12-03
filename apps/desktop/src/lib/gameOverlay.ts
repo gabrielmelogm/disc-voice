@@ -83,8 +83,8 @@ const MAIN = "main";
 /** Whether this page is the game overlay window itself. */
 export const isGameOverlayWindow = () => typeof location !== "undefined" && location.hash === "#game-overlay";
 
-/** Who to show from the voice state, in the room's order. */
-export function overlayPeople(state: VoiceState): OverlayPerson[] {
+/** Who to show from the voice state, in the room's order, with who is `speaking` (peer ids). */
+export function overlayPeople(state: VoiceState, speaking: string[]): OverlayPerson[] {
   return state.participants.map(participant => {
     const me = participant.peerId === state.peerId;
     return {
@@ -93,7 +93,7 @@ export function overlayPeople(state: VoiceState): OverlayPerson[] {
       name: participant.user.name,
       avatar: participant.user.avatar ?? null,
       avatarStill: participant.user.avatarStill ?? null,
-      speaking: state.speaking.includes(participant.peerId),
+      speaking: speaking.includes(participant.peerId),
       // Our own switches answer at once; the others come from the server.
       muted: me ? state.muted || state.serverMuted : participant.muted,
       deafened: me ? state.deafened : participant.deafened,

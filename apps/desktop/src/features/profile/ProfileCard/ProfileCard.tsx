@@ -1,11 +1,11 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Ban, Gamepad2, MessageCircle, MonitorUp, PhoneCall, UserCheck, UserPlus, UserRound, UserX, Volume2 } from "lucide-react";
 import type { Activity, BannerColor, Channel, User } from "@noxxie/shared";
 import type { FriendsState } from "@/hooks/useFriends";
 import { activityDetail, activityLabel } from "@/lib/activity";
 import { mediaUrl, message } from "@/lib/api";
-import { motionSrc, useReducedMotion } from "@/lib/motion";
+import { motionSrc, useStillGifs } from "@/lib/motion";
 import { MediaViewer, type Media } from "@/features/chat/MessageContent";
 import { SEPARATOR, useContextMenu, type MenuEntry } from "@/shared/ContextMenu";
 import { friendshipWith } from "@/features/dms/Friends";
@@ -68,7 +68,7 @@ export function bannerColor(banner: BannerColor | undefined) {
 
 /** The banner color, with the user's GIF over it (a still frame under reduced motion). */
 export function ProfileBanner({ user }: { user: Pick<User, "banner" | "bannerGif" | "bannerStill"> }) {
-  const reduced = useReducedMotion();
+  const reduced = useStillGifs();
   const [failed, setFailed] = useState<string | null>(null);
   const gif = user.bannerGif ? motionSrc(user.bannerGif, user.bannerStill, reduced) : null;
   return <div className="profile-banner" style={{ background: bannerColor(user.banner) }}>
@@ -157,13 +157,14 @@ export function ProfileCardProvider({ profiles, activities = {}, rooms = {}, sel
   const t = useT(profile);
   const [open, setOpen] = useState<{ user: User; anchor: HTMLElement } | null>(null);
   const [viewing, setViewing] = useState<Media | null>(null);
-  const reduced = useReducedMotion();
+  const reduced = useStillGifs();
   const close = useCallback(() => setOpen(null), []);
   const user = open && (profiles[open.user.id] || open.user);
   const canMessage = !!onMessage && !!user && user.id !== selfId && !user.discord;
   const canCall = !!call && !!user && user.id !== selfId && !user.discord && call.canCall(user);
   const show = useCallback<Open>((user, anchor) => setOpen({ user, anchor }), []);
-  return <ActivityContext.Provider value={activities}><RoomContext.Provider value={rooms}><ProfileContext.Provider value={show}><UserActionsContext.Provider value={{ selfId, friends, onMessage, call }}>
+  const actions = useMemo(() => ({ selfId, friends, onMessage, call }), [selfId, friends, onMessage, call]);
+  return <ActivityContext.Provider value={activities}><RoomContext.Provider value={rooms}><ProfileContext.Provider value={show}><UserActionsContext.Provider value={actions}>
     {children}
     {open && user && <ProfilePopover user={user} anchor={open.anchor} onClose={close}
       onAvatarClick={() => {
