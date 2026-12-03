@@ -27,17 +27,29 @@ export function inviteLinkCode(value: string): string | null {
 }
 
 const invitePreviews = new Map<string, Promise<Invite>>();
+/** The most previews kept; the least recently shown go first. */
+export const INVITE_PREVIEWS_MAX = 200;
 /** Share in-flight and completed previews across messages during this account's session. */
 export function cachedInvite(code: string): Promise<Invite> {
   const key = code.toLowerCase();
   let preview = invitePreviews.get(key);
-  if (!preview) {
+  if (preview) {
+    // A Map keeps insertion order: moving it to the end marks it as recent.
+    invitePreviews.delete(key);
+    invitePreviews.set(key, preview);
+  } else {
     preview = api.previewInvite(key).catch(error => {
       // Unknown (404) and expired (410) links stay that way.
-      if (!(error instanceof ApiError && [404, 410].includes(error.status))) invitePreviews.delete(key);
+      if (!(error instanceof ApiError && [404, 410].includes(error.status)) && invitePreviews.get(key) === preview) {
+        invitePreviews.delete(key);
+      }
       throw error;
     });
     invitePreviews.set(key, preview);
+    for (const oldest of invitePreviews.keys()) {
+      if (invitePreviews.size <= INVITE_PREVIEWS_MAX) break;
+      invitePreviews.delete(oldest);
+    }
   }
   return preview;
 }
@@ -233,7 +245,17 @@ export const api = {
   /** Declines or cancels a request, or ends a friendship. */
   removeFriend: (userId: string) => request<void>(`/friends/${userId}`, { method: "DELETE" }),
   profile: (userId: string, signal?: AbortSignal) => request<UserProfile>(`/users/${userId}/profile`, { signal }),
-  voiceConfig: () => request<{ iceServers: RTCIceServer[] }>("/voice/config"),
+  // TESTE: TURN desligado. Remove as URLs turn:/turns: para ver quem conecta
+  // só com STUN (conexão direta). Reverter depois do teste.
+  voiceConfig: async () => {
+    const config = await request<{ iceServers: RTCIceServer[] }>("/voice/config");
+    const isTurn = (url: string) => url.startsWith("turn:") || url.startsWith("turns:");
+    const iceServers = config.iceServers.flatMap(server => {
+      const urls = (Array.isArray(server.urls) ? server.urls : [server.urls]).filter(url => !isTurn(url));
+      return urls.length ? [{ urls }] : [];
+    });
+    return { iceServers };
+  },
   /** Silences someone in the server's voice rooms (needs "Silenciar membros"), or lifts it. */
   voiceMute: (channelId: string, userId: string, muted: boolean) =>
     request<void>(`/channels/${channelId}/voice/${userId}/mute`, { method: muted ? "PUT" : "DELETE" }),

@@ -27,7 +27,8 @@ export type AudioAction =
   | { type: "playTone"; deviceId: string; volume: number }
   | { type: "playRecording"; deviceId: string; volume: number }
   | { type: "stopOutput" }
-  | { type: "stopAll" };
+  | { type: "stopAll" }
+  | { type: "discardRecording" };
 
 export const MAX_RECORDING_SECONDS = 10;
 

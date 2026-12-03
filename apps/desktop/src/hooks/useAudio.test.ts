@@ -65,7 +65,7 @@ describe("native audio controller", () => {
     expect(result.current.error).toBe("O microfone foi desconectado");
     expect(result.current.busy).toBe(false);
     unmount();
-    expect(nativeAudio.action).toHaveBeenLastCalledWith({ type: "stopAll" });
+    expect(nativeAudio.action).toHaveBeenLastCalledWith({ type: "discardRecording" });
   });
 
   it("does not pretend native devices are available in a browser", async () => {

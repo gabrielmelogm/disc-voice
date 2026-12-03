@@ -312,6 +312,7 @@ impl Session {
         for task in self.tasks.drain(..) {
             task.abort();
         }
+        self.shared.hub.clear();
         self.shared.frames.clear();
     }
 }
@@ -378,7 +379,20 @@ impl CallEngine {
         let playback = Playback::start(&config.output_id, shared.clone())?;
         let _guard = self.inner.runtime.enter();
         let tasks = vec![
-            tokio::spawn(shared.hub.clone().run(frames)),
+            tokio::spawn(shared.hub.clone().run(frames, {
+                // Weak: the hub lives in `shared`.
+                let shared = Arc::downgrade(&shared);
+                move |kind| {
+                    let source = match kind {
+                        Kind::Screen => VideoSource::Screen,
+                        Kind::Camera => VideoSource::Camera,
+                        Kind::Audio | Kind::ScreenAudio => return,
+                    };
+                    if let Some(shared) = shared.upgrade() {
+                        shared.keyframe(source).store(true, Ordering::Relaxed);
+                    }
+                }
+            })),
             tokio::spawn(speaking(shared.clone())),
             tokio::spawn(meter(shared.clone())),
         ];

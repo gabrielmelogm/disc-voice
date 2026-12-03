@@ -53,6 +53,7 @@ pub enum AudioAction {
     PlayRecording { device_id: String, volume: f32 },
     StopOutput,
     StopAll,
+    DiscardRecording,
 }
 
 enum Request {
@@ -314,6 +315,13 @@ impl<B: Backend> Worker<B> {
             AudioAction::StopAll => {
                 self.input = None;
                 self.output = None;
+                Ok(())
+            }
+            // The test was closed: nothing keeps its recording any more.
+            AudioAction::DiscardRecording => {
+                self.input = None;
+                self.output = None;
+                self.recording = None;
                 Ok(())
             }
         }
@@ -664,6 +672,21 @@ mod tests {
         assert!(!status.input_active);
         assert!(status.recording_ready);
         assert!((status.recorded_seconds - 0.2).abs() < 1e-9);
+    }
+
+    #[test]
+    fn closing_the_test_discards_the_recording() {
+        let (mut worker, state) = worker();
+        start_mic(&mut worker, "audio-1").unwrap();
+        state.borrow().sinks[0].capture([[0.5], [0.5]]);
+        worker.action(AudioAction::DiscardRecording).unwrap();
+        assert!(worker.recording.is_none());
+        let status = worker.status();
+        assert!(!status.input_active);
+        assert!(!status.recording_ready);
+        assert_eq!(status.recorded_seconds, 0.0);
+        let action: AudioAction = serde_json::from_str(r#"{"type":"discardRecording"}"#).unwrap();
+        assert!(matches!(action, AudioAction::DiscardRecording));
     }
 
     #[test]

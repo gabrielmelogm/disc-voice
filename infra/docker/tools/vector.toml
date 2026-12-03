@@ -1,0 +1,121 @@
+# Vector: logs dos containers e métricas do host, dos containers e do
+# PostgreSQL para o OpenObserve.
+data_dir = "/var/lib/vector"
+
+# Credenciais na pasta `secrets` ao lado do compose (chmod 600), um arquivo por
+# chave: `user` e `password` do OpenObserve. O Vector não interpola variáveis
+# de ambiente por padrão desde a 0.5x.
+[secret.tools]
+type = "directory"
+path = "/run/secrets/tools"
+remove_trailing_whitespace = true
+
+# ---------------------------------------------------------------- logs
+
+# Logs de todos os containers do host (o próprio Vector fica de fora).
+[sources.docker]
+type = "docker_logs"
+exclude_containers = ["disc-voice-tools-vector"]
+
+[transforms.logs]
+type = "remap"
+inputs = ["docker"]
+source = '''
+ts = timestamp(.timestamp) ?? now()
+service = string(.label."com.docker.compose.service") ?? ""
+message = strip_ansi_escape_codes(string(.message) ?? "")
+base = {
+  "_timestamp": to_unix_timestamp(ts, unit: "milliseconds") * 1000,
+  "container": .container_name,
+  "project": .label."com.docker.compose.project",
+  "service": service,
+  "image": .image,
+  "stream": .stream,
+  "message": message,
+}
+
+if service == "api" {
+  # tracing: "2026-12-03T21:13:35.321543Z  INFO disc_api::discord::gateway: texto campo=valor"
+  parsed, err = parse_regex(message, r'^\S+\s+(?P<level>TRACE|DEBUG|INFO|WARN|ERROR)\s+(?P<target>[\w:]+?):\s(?P<text>.*)$')
+  if err == null {
+    base.level = downcase(string(parsed.level) ?? "")
+    base.target = parsed.target
+  }
+} else if service == "db" {
+  # "2026-12-03 21:00:00.000 UTC [123] LOG:  duration: 812.3 ms  statement: ..."
+  parsed, err = parse_regex(message, r'^\S+ \S+ \S+ \[(?P<pid>\d+)\] (?P<level>[A-Z]+):\s+(?P<text>.*)$')
+  if err == null {
+    base.level = downcase(string(parsed.level) ?? "")
+    base.pid = to_int(parsed.pid) ?? null
+    took, derr = parse_regex(parsed.text, r'^duration: (?P<ms>[\d.]+) ms')
+    if derr == null { base.duration_ms = to_float(took.ms) ?? null }
+  }
+}
+
+# Linhas em JSON (o log de acesso do Caddy) viram campos pesquisáveis; os
+# campos acima têm prioridade.
+parsed, err = parse_json(message)
+if err == null && is_object(parsed) {
+  . = merge(object!(parsed), base)
+  # Caddy: "logger": "http.log.access...", "level": "info", "status": 200
+  if starts_with(string(.logger) ?? "", "http.log.access") {
+    .access = true
+    .duration_ms = (to_float(.duration) ?? 0.0) * 1000
+  }
+} else {
+  . = base
+}
+'''
+
+# Stream "docker" da organização "default".
+[sinks.openobserve_logs]
+type = "http"
+inputs = ["logs"]
+uri = "http://openobserve:5080/api/default/docker/_json"
+method = "post"
+encoding.codec = "json"
+auth.strategy = "basic"
+auth.user = "SECRET[tools.user]"
+auth.password = "SECRET[tools.password]"
+batch.max_events = 500
+batch.timeout_secs = 5
+healthcheck.enabled = false
+
+# ------------------------------------------------------------- métricas
+
+# Host: CPU, memória, carga, disco e rede.
+[sources.host]
+type = "host_metrics"
+collectors = ["cpu", "memory", "load", "disk", "filesystem", "network"]
+scrape_interval_secs = 30
+filesystem.mountpoints.includes = ["/"]
+network.devices.excludes = ["veth*", "br-*", "docker*", "lo"]
+
+# Containers (CPU, memória, rede, reinícios) pelo cAdvisor.
+[sources.containers]
+type = "prometheus_scrape"
+endpoints = ["http://cadvisor:8080/metrics"]
+scrape_interval_secs = 30
+
+# Só os containers do Compose: sem o rótulo, a série é do host ou de um
+# cgroup do sistema.
+[transforms.containers_named]
+type = "filter"
+inputs = ["containers"]
+condition = 'exists(.tags.container_label_com_docker_compose_service)'
+
+# PostgreSQL pelo postgres-exporter (a fonte postgresql_metrics do Vector
+# ainda lê pg_stat_bgwriter.checkpoints_timed, que o PostgreSQL 17 removeu).
+[sources.postgres]
+type = "prometheus_scrape"
+endpoints = ["http://postgres-exporter:9187/metrics"]
+scrape_interval_secs = 30
+
+[sinks.openobserve_metrics]
+type = "prometheus_remote_write"
+inputs = ["host", "containers_named", "postgres"]
+endpoint = "http://openobserve:5080/api/default/prometheus/api/v1/write"
+auth.strategy = "basic"
+auth.user = "SECRET[tools.user]"
+auth.password = "SECRET[tools.password]"
+healthcheck.enabled = false

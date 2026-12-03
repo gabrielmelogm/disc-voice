@@ -1,0 +1,120 @@
+# Ferramentas de operação do host de produção, num projeto separado do app
+# e numa pasta própria no servidor: o deploy da API roda
+# `up --remove-orphans` na pasta do app e não pode derrubar estes serviços.
+#
+# - Portainer: painel do Docker.
+# - OpenObserve: logs e métricas, com busca, dashboards e alertas.
+# - Vector: coleta os logs de todos os containers e as métricas do host, dos
+#   containers e do PostgreSQL e envia ao OpenObserve.
+# - cAdvisor e postgres-exporter: métricas dos containers e do PostgreSQL,
+#   lidas pelo Vector.
+#
+# Nenhuma porta é publicada: o Caddy do app (infra/docker/prod) serve o
+# Portainer e o OpenObserve pela rede `disc-voice_default` (nos domínios
+# PORTAINER_DOMAIN e LOGS_DOMAIN do `.env` do app), por isso o app precisa
+# estar no ar antes.
+# O `.env` ao lado deste arquivo (chmod 600) define:
+# - ZO_ROOT_USER_EMAIL e ZO_ROOT_USER_PASSWORD (8 a 128 caracteres, com
+#   maiúscula, minúscula, dígito e caractere especial; sem `$`). O OpenObserve
+#   só lê esses valores ao criar o usuário root, na primeira vez que sobe.
+# - PG_MONITOR_USER, o usuário de monitoramento do PostgreSQL.
+#
+# A pasta `secrets` (chmod 700, arquivos 600) guarda `user` e `password`
+# (os mesmos do OpenObserve, lidos pelo Vector) e `pg_password`, a senha do
+# usuário de monitoramento (lida pelo postgres-exporter), criado no banco com:
+#   CREATE ROLE <usuário> LOGIN PASSWORD '<senha>';
+#   GRANT pg_monitor TO <usuário>;
+# Consultas lentas aparecem nos logs do banco porque o PostgreSQL foi ajustado
+# com ALTER SYSTEM (fica no volume do banco):
+#   log_min_duration_statement = 500ms, log_lock_waits = on,
+#   log_parameter_max_length = 0, log_parameter_max_length_on_error = 0
+name: disc-voice-tools
+services:
+  portainer:
+    image: portainer/portainer-ce:lts
+    command: -H unix:///var/run/docker.sock
+    volumes:
+      # O socket dá controle total do Docker (equivale a root na máquina).
+      - /var/run/docker.sock:/var/run/docker.sock
+      - portainer-data:/data
+    networks: [proxy]
+    mem_limit: 192m
+    restart: unless-stopped
+
+  openobserve:
+    image: public.ecr.aws/zinclabs/openobserve:v1.2.0
+    environment:
+      ZO_ROOT_USER_EMAIL: ${ZO_ROOT_USER_EMAIL:?defina ZO_ROOT_USER_EMAIL}
+      ZO_ROOT_USER_PASSWORD: ${ZO_ROOT_USER_PASSWORD:?defina ZO_ROOT_USER_PASSWORD}
+      ZO_DATA_DIR: /data
+      ZO_TELEMETRY: "false"
+      ZO_COMPACT_DATA_RETENTION_DAYS: ${ZO_RETENTION_DAYS:-14}
+      # A máquina tem 2 GB e divide a memória com a API e o Postgres.
+      ZO_MEMORY_CACHE_MAX_SIZE: "96"
+      ZO_MEMORY_CACHE_DATAFUSION_MAX_SIZE: "128"
+    volumes:
+      - openobserve-data:/data
+    networks: [proxy]
+    mem_limit: 512m
+    restart: unless-stopped
+
+  vector:
+    image: timberio/vector:0.63.0-alpine
+    command: --config /etc/vector/vector.toml
+    environment:
+      PROCFS_ROOT: /host/proc
+      SYSFS_ROOT: /host/sys
+    volumes:
+      - ./vector.toml:/etc/vector/vector.toml:ro
+      - ./secrets:/run/secrets/tools:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - vector-data:/var/lib/vector
+    networks: [proxy]
+    depends_on: [openobserve, cadvisor, postgres-exporter]
+    mem_limit: 128m
+    restart: unless-stopped
+
+  # Métricas do PostgreSQL (conexões, transações, cache, bloqueios, tamanho,
+  # checkpoints), lidas pelo Vector.
+  postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.21.1
+    # Roda com o uid/gid do dono de secrets/ para ler o pg_password (chmod 600).
+    user: ${SECRETS_UID:-1000}:${SECRETS_GID:-1000}
+    environment:
+      DATA_SOURCE_URI: db:5432/discvoice?sslmode=disable
+      DATA_SOURCE_USER: ${PG_MONITOR_USER:?defina PG_MONITOR_USER}
+      DATA_SOURCE_PASS_FILE: /run/secrets/pg_password
+    volumes:
+      - ./secrets/pg_password:/run/secrets/pg_password:ro
+    networks: [proxy]
+    mem_limit: 64m
+    restart: unless-stopped
+
+  cadvisor:
+    image: ghcr.io/google/cadvisor:v0.61.1
+    command:
+      - --docker_only=true
+      - --housekeeping_interval=30s
+      - --enable_metrics=cpu,memory,network,oom_event
+      - --store_container_labels=false
+      - --whitelisted_container_labels=com.docker.compose.project,com.docker.compose.service
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    networks: [proxy]
+    mem_limit: 128m
+    restart: unless-stopped
+
+networks:
+  proxy:
+    external: true
+    name: disc-voice_default
+
+volumes:
+  portainer-data:
+  openobserve-data:
+  vector-data:
