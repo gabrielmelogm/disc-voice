@@ -81,7 +81,8 @@ export function useAudio() {
       clearTimeout(timer);
       navigator.mediaDevices?.removeEventListener("devicechange", refresh);
       window.removeEventListener("pagehide", stop);
-      stop();
+      // Leaving the test: its recording (up to 10 s of audio) is not kept.
+      void nativeAudio.action({ type: "discardRecording" }).catch(() => {});
     };
   }, [available, refresh, acceptStatus]);
 

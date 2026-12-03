@@ -1479,6 +1479,9 @@ export class Voice {
           clearTimeout(timer);
           this.nativeTimers.delete(id);
           this.resendScreenRequests(id);
+          // The engine forgets a peer's volumes when its connection closes.
+          this.applyVoiceVolume(id);
+          this.applyScreenVolume(id);
         } else if ((event.state === "failed" || event.state === "disconnected") && !timer) {
           // The engine restarts ICE itself; give it the browser's grace period.
           this.nativeTimers.set(id, setTimeout(() => {

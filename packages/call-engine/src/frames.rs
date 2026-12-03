@@ -8,7 +8,10 @@
 
 use std::{
     collections::HashMap,
-    sync::{Condvar, Mutex},
+    sync::{
+        atomic::{AtomicBool, AtomicU64, Ordering},
+        Condvar, Mutex,
+    },
     time::{Duration, Instant},
 };
 
@@ -136,15 +139,25 @@ struct Slot {
     picture: Option<Picture>,
     /// A buffer of a picture already shown or skipped, for the next one.
     spare: Option<Vec<u8>>,
+    /// Left by [`Frames::release_any`]: `owner` is then the first receiver
+    /// that may use the slot again, so a decoder that is still finishing
+    /// (its peer left) cannot bring the picture back.
+    closed: bool,
 }
 
 #[derive(Default)]
 pub(crate) struct Frames {
     slots: Mutex<HashMap<String, Slot>>,
     ready: Condvar,
+    next_owner: AtomicU64,
 }
 
 impl Frames {
+    /// A new receiver's owner ID.
+    pub fn owner(&self) -> u64 {
+        self.next_owner.fetch_add(1, Ordering::Relaxed)
+    }
+
     fn slots(&self) -> std::sync::MutexGuard<'_, HashMap<String, Slot>> {
         self.slots
             .lock()
@@ -162,10 +175,29 @@ impl Frames {
     }
 
     /// Replaces the slot's picture; true when `owner` just took the slot.
+    #[cfg(test)]
     pub fn publish(&self, key: &str, owner: u64, picture: Picture) -> bool {
+        self.publish_while(key, owner, picture, &AtomicBool::new(true)) == Some(true)
+    }
+
+    /// [`Frames::publish`], unless `live` is false (`None`: the picture was
+    /// refused). Checked under the lock, so a receiver that clears `live`
+    /// and then releases its slot never sees its decoder, still finishing a
+    /// picture, fill the slot again.
+    pub fn publish_while(
+        &self,
+        key: &str,
+        owner: u64,
+        picture: Picture,
+        live: &AtomicBool,
+    ) -> Option<bool> {
         let mut slots = self.slots();
+        if !live.load(Ordering::Acquire) {
+            return None;
+        }
         let taken = match slots.get_mut(key) {
-            Some(slot) if slot.owner == owner => {
+            Some(slot) if slot.closed && owner < slot.owner => return None,
+            Some(slot) if slot.owner == owner && !slot.closed => {
                 // Skipped by a slow (or absent) reader: its buffer is reused.
                 if let Some(skipped) = slot.picture.replace(picture) {
                     slot.spare = Some(skipped.i420);
@@ -179,6 +211,7 @@ impl Frames {
                         owner,
                         picture: Some(picture),
                         spare: None,
+                        closed: false,
                     },
                 );
                 true
@@ -186,22 +219,36 @@ impl Frames {
         };
         drop(slots);
         self.ready.notify_all();
-        taken
+        Some(taken)
     }
 
     /// Removes the slot if `owner` still holds it; true when it did.
     pub fn release(&self, key: &str, owner: u64) -> bool {
         let mut slots = self.slots();
-        if slots.get(key).is_some_and(|slot| slot.owner == owner) {
+        if slots
+            .get(key)
+            .is_some_and(|slot| slot.owner == owner && !slot.closed)
+        {
             slots.remove(key);
             return true;
         }
         false
     }
 
-    /// Removes the slot whoever owns it; true when there was one.
+    /// Removes the slot whoever owns it, and keeps every receiver started
+    /// before now from filling it again; true when there was a picture slot.
     pub fn release_any(&self, key: &str) -> bool {
-        self.slots().remove(key).is_some()
+        let mut slots = self.slots();
+        let floor = self.next_owner.load(Ordering::Relaxed);
+        let closed = Slot {
+            owner: floor,
+            picture: None,
+            spare: None,
+            closed: true,
+        };
+        slots
+            .insert(key.to_owned(), closed)
+            .is_some_and(|slot| !slot.closed)
     }
 
     pub fn clear(&self) {
@@ -318,6 +365,23 @@ pub(crate) mod tests {
         assert!(!frames.release("peer", 1));
         assert!(frames.next("peer", Duration::ZERO).is_some());
         assert!(frames.release("peer", 2));
+    }
+
+    #[test]
+    fn a_decoder_still_finishing_cannot_bring_back_a_peer_that_left() {
+        let frames = Frames::default();
+        let old = frames.owner();
+        frames.publish("peer", old, picture(16, 8));
+        assert!(frames.release_any("peer"));
+        assert!(!frames.publish("peer", old, picture(16, 8)));
+        assert!(frames.next("peer", Duration::ZERO).is_none());
+        assert!(frames.spare("peer", old).is_empty());
+        assert!(!frames.release("peer", old));
+        assert!(!frames.release_any("peer"), "no picture slot left");
+        // The same peer back in the call gets a new receiver.
+        let new = frames.owner();
+        assert!(frames.publish("peer", new, picture(16, 8)));
+        assert!(frames.next("peer", Duration::ZERO).is_some());
     }
 
     #[test]

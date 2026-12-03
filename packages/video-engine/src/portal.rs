@@ -149,6 +149,9 @@ pub fn request(
                 }
             }
             connection.signal_unsubscribe(subscription);
+            // GDBus frees the handler from this context: let it, before the
+            // context goes away.
+            while context.iteration(false) {}
             call.map_err(|error| error.to_string())?;
             if let Some(outcome) = stopped {
                 // Closes the dialog, if the portal still shows one.

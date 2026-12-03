@@ -27,17 +27,29 @@ export function inviteLinkCode(value: string): string | null {
 }
 
 const invitePreviews = new Map<string, Promise<Invite>>();
+/** The most previews kept; the least recently shown go first. */
+export const INVITE_PREVIEWS_MAX = 200;
 /** Share in-flight and completed previews across messages during this account's session. */
 export function cachedInvite(code: string): Promise<Invite> {
   const key = code.toLowerCase();
   let preview = invitePreviews.get(key);
-  if (!preview) {
+  if (preview) {
+    // A Map keeps insertion order: moving it to the end marks it as recent.
+    invitePreviews.delete(key);
+    invitePreviews.set(key, preview);
+  } else {
     preview = api.previewInvite(key).catch(error => {
       // Unknown (404) and expired (410) links stay that way.
-      if (!(error instanceof ApiError && [404, 410].includes(error.status))) invitePreviews.delete(key);
+      if (!(error instanceof ApiError && [404, 410].includes(error.status)) && invitePreviews.get(key) === preview) {
+        invitePreviews.delete(key);
+      }
       throw error;
     });
     invitePreviews.set(key, preview);
+    for (const oldest of invitePreviews.keys()) {
+      if (invitePreviews.size <= INVITE_PREVIEWS_MAX) break;
+      invitePreviews.delete(oldest);
+    }
   }
   return preview;
 }

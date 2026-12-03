@@ -159,7 +159,9 @@ pub mod native {
     /// Our local volume (0 to 1) for the audio of a peer's screen.
     #[tauri::command]
     pub fn call_screen_volume(engine: State<'_, CallEngine>, peer_id: String, volume: f32) {
-        engine.set_screen_volume(&peer_id, volume);
+        if peer_id.len() <= MAX_PEER_ID {
+            engine.set_screen_volume(&peer_id, volume);
+        }
     }
 
     /// Microphone volume, voice activity threshold and push-to-talk mode.
