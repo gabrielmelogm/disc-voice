@@ -61,11 +61,12 @@ export function VoiceWidget({ people, room, layout, showUsers, avatarSize }: {
   if (layout === "pill") {
     return <div className={`${styles.pill} ${large ? styles.large : ""}`} role="list" aria-label={t("widgetLabel")}>
       {shown.map(person =>
-        <span key={person.peerId} role="listitem" className={`${styles.pillPerson} ${person.speaking ? styles.speaking : ""} ${person.muted || person.deafened ? styles.quiet : ""}`}>
-          <PersonAvatar person={person} size={large ? "sm" : "xs"} />
-          {person.live && <LiveTag />}
-          {person.speaking && <span className={styles.name}>{person.me ? t("you") : firstName(person.name)}</span>}
-          {!person.speaking && <span className="sr-only">{name(person)}</span>}
+        <span key={person.peerId} role="listitem" className={`${styles.pillPerson} ${person.live ? styles.pillLive : ""} ${person.speaking ? styles.speaking : ""} ${person.muted || person.deafened ? styles.quiet : ""}`}>
+          <span className={styles.columnAvatar}>
+            <PersonAvatar person={person} size={large ? "sm" : "xs"} />
+            {person.live && <span className={styles.columnLive}><LiveTag /></span>}
+          </span>
+          <span className="sr-only">{name(person)}</span>
         </span>)}
       {shown.length > 0 && <span className={styles.divider} aria-hidden="true" />}
       <span className={styles.room}><span className={styles.roomDot} aria-hidden="true" />{room}</span>
