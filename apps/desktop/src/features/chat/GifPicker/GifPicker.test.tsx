@@ -1,12 +1,15 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Attachment, Gif, RealtimeEvent } from "@noxxie/shared";
 import { api, ApiError } from "@/lib/api";
 import type { Realtime } from "@/lib/realtime";
-import { GifPicker } from "./GifPicker";
+import { forgetTrendingGifs, GifPicker } from "./GifPicker";
 import { Attachments } from "@/features/chat/MessageContent";
 import { TextChannel } from "@/features/chat/TextChannel";
+
+// Trending GIFs are cached between openings: each test starts without them.
+beforeEach(forgetTrendingGifs);
 
 const gif = (id: string, title: string): Gif => ({
   id, slug: `slug-${id}`, title, width: 320, height: 240,
@@ -20,6 +23,16 @@ function reduceMotion(reduce: boolean) {
 }
 
 describe("GIF picker", () => {
+  it("reuses the trending GIFs when opened again", async () => {
+    const gifs = vi.spyOn(api, "gifs").mockResolvedValue({ results: [gif("1", "Oi")], page: 1, hasNext: false });
+    const first = render(<GifPicker onPick={() => {}} onClose={() => {}} />);
+    expect(await screen.findByRole("button", { name: "GIF: Oi" })).toBeVisible();
+    first.unmount();
+    render(<GifPicker onPick={() => {}} onClose={() => {}} />);
+    expect(await screen.findByRole("button", { name: "GIF: Oi" })).toBeVisible();
+    expect(gifs).toHaveBeenCalledTimes(1);
+  });
+
   it("shows trending, searches, and previews before picking", async () => {
     const user = userEvent.setup();
     const gifs = vi.spyOn(api, "gifs").mockImplementation(async q => ({

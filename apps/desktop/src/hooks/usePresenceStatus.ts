@@ -26,7 +26,12 @@ export function usePresenceStatus(realtime: Realtime, revision: number) {
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
+    let last = -Infinity;
+    // Moving the pointer fires dozens of events a second: a second's precision is plenty for 10 minutes.
     const active = () => {
+      const now = Date.now();
+      if (now - last < 1_000) return;
+      last = now;
       clearTimeout(timer);
       setAway(false);
       timer = setTimeout(() => setAway(true), IDLE_AFTER_MS);

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Pause, Play, Search, X } from "lucide-react";
-import type { Gif, GifChoice } from "@noxxie/shared";
+import type { Gif, GifChoice, GifPage } from "@noxxie/shared";
 import { useT } from "@/i18n";
 import { api, ApiError, message } from "@/lib/api";
 import { motionSrc, useReducedMotion } from "@/lib/motion";
@@ -57,6 +57,15 @@ export function KlipyAttribution() {
  * Search and trending GIFs from Klipy, with a preview before using one.
  * `confirmLabel` names the action ("Enviar", "Usar como avatar"...).
  */
+/** Trending GIFs change slowly and each request to Klipy costs: reopening the picker reuses them. */
+const TRENDING_FOR_MS = 5 * 60_000;
+let trending: { at: number; page: GifPage } | null = null;
+
+/** Only in tests. */
+export function forgetTrendingGifs() {
+  trending = null;
+}
+
 export function GifPicker({ onPick, onClose, confirmLabel, className = "", label }: {
   onPick: (gif: GifChoice) => void;
   onClose: () => void;
@@ -88,11 +97,20 @@ export function GifPicker({ onPick, onClose, confirmLabel, className = "", label
   }, [query]);
 
   useEffect(() => {
+    const first = !search && page === 1;
+    if (first && trending && Date.now() - trending.at < TRENDING_FOR_MS) {
+      setResults(trending.page.results);
+      setHasNext(trending.page.hasNext);
+      setError("");
+      setLoading(false);
+      return;
+    }
     const controller = new AbortController();
     setLoading(true);
     setError("");
     api.gifs(search, page, controller.signal)
       .then(result => {
+        if (first) trending = { at: Date.now(), page: result };
         setResults(current => page === 1 ? result.results : [...current, ...result.results.filter(gif => !current.some(c => c.id === gif.id))]);
         setHasNext(result.hasNext);
       })

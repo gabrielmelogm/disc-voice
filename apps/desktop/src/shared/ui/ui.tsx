@@ -22,11 +22,16 @@ export function Avatar({ name, src, still, size = "md", status, speaking = false
   className?: string;
 }) {
   const [failed, setFailed] = useState<string | null>(null);
+  const [hovered, setHovered] = useState(false);
   const reduced = useReducedMotion();
+  // An animated photo keeps every frame decoded and repaints all the time: lists show
+  // its still frame and play it under the pointer; the big one (profile card) plays.
+  const playing = !reduced && (size === "xl" || hovered);
   // Images kept by the API (e.g. server icons) come as `/api/files/...`.
-  const shown = src ? mediaUrl(motionSrc(src, still, reduced)) : null;
+  const shown = src ? mediaUrl(motionSrc(src, still, !playing)) : null;
   const photo = shown && failed !== shown ? shown : null;
-  return <span className={`avatar avatar-${size} ${square ? "avatar-square" : ""} ${speaking ? "is-speaking" : ""} ${className}`} aria-hidden="true">
+  return <span className={`avatar avatar-${size} ${square ? "avatar-square" : ""} ${speaking ? "is-speaking" : ""} ${className}`} aria-hidden="true"
+    onPointerEnter={still ? () => setHovered(true) : undefined} onPointerLeave={still ? () => setHovered(false) : undefined}>
     {photo
       // Google photos refuse requests that carry a Referer from other sites.
       ? <img className="avatar-photo" src={photo} alt="" referrerPolicy="no-referrer" draggable={false} onError={() => setFailed(photo)} />

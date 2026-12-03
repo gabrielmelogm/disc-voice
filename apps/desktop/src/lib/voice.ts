@@ -414,7 +414,7 @@ export class Voice {
   private deadline?: ReturnType<typeof setTimeout>;
   private meter?: ReturnType<typeof setInterval>;
   private context?: AudioContext;
-  private analysers = new Map<string, { source: MediaStreamAudioSourceNode; analyser: AnalyserNode }>();
+  private analysers = new Map<string, { source: MediaStreamAudioSourceNode; analyser: AnalyserNode; samples: Float32Array<ArrayBuffer> }>();
   private offEvent?: () => void;
   private offStatus?: () => void;
   private wasConnected = false;
@@ -1813,14 +1813,16 @@ export class Voice {
     const analyser = this.context.createAnalyser();
     analyser.fftSize = 512;
     source.connect(analyser);
-    this.analysers.set(id, { source, analyser });
+    // Read into the same buffer every 150 ms instead of allocating one each time.
+    this.analysers.set(id, { source, analyser, samples: new Float32Array(analyser.fftSize) });
     if (!this.meter) this.meter = setInterval(() => {
       const speaking: string[] = [];
-      this.analysers.forEach(({ analyser }, peerId) => {
+      this.analysers.forEach(({ analyser, samples }, peerId) => {
         if (peerId === this.peerId && (this.state.muted || this.state.deafened)) return;
-        const samples = new Float32Array(analyser.fftSize);
         analyser.getFloatTimeDomainData(samples);
-        const rms = Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length);
+        let sum = 0;
+        for (const value of samples) sum += value * value;
+        const rms = Math.sqrt(sum / samples.length);
         if (rms > 0.015) speaking.push(peerId);
       });
       if (speaking.join() !== this.state.speaking.join()) this.update({ speaking });
