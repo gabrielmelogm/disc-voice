@@ -76,8 +76,11 @@ export function DirectMessagesSidebar({ conversations, selectedId, selfId, unrea
 }
 
 /** The open conversation, or an invitation to start one. */
-export function DirectMessages({ conversation, realtime, revision, self, readState, onRead, onNew, profileOpen, onProfile, servers = [], onJoined, onInviteOpen, covered = false }: {
+export function DirectMessages({ conversation, realtime, revision, self, readState, onRead, onNew, profileOpen, onProfile, servers = [], onJoined, onInviteOpen, covered = false, focusId, focusKey }: {
   conversation: DirectConversation | undefined;
+  /** Opens the history at this message and highlights it; a new `focusKey` jumps again. */
+  focusId?: string;
+  focusKey?: number;
   realtime: Realtime;
   revision: number;
   self: User;
@@ -112,7 +115,7 @@ export function DirectMessages({ conversation, realtime, revision, self, readSta
       {onProfile && <button className={`icon-button ${profileOpen ? "active" : ""}`} aria-pressed={profileOpen}
         aria-label={profileOpen ? t("hideProfile") : t("showProfile")} title={profileOpen ? t("hideProfile") : t("showProfile")} onClick={onProfile}><Users size={20} /></button>}
     </header>
-    <TextChannel key={channel.id} channel={channel} peer={user} autoFocus realtime={realtime} revision={revision} self={self}
+    <TextChannel key={`${channel.id}:${focusId ? focusKey ?? "" : ""}`} channel={channel} peer={user} autoFocus realtime={realtime} revision={revision} self={self} focusId={focusId}
       servers={servers} onJoined={onJoined} onInviteOpen={onInviteOpen} covered={covered}
       readState={readState} onRead={readHere} />
   </main>;

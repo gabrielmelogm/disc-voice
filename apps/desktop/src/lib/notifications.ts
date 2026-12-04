@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import { initials } from "./display";
 
@@ -157,18 +158,50 @@ export async function avatarPng(name: string) {
   return { key: `${key}-${AVATAR_BACKGROUND.slice(1)}`, png };
 }
 
-/** Shows an OS notification; `from` is whose avatar goes beside the text. */
-export async function showDesktopNotification(title: string, body: string, from?: string) {
+/** The message a click on the notification opens. */
+export type NotificationTarget =
+  | { kind: "dm"; channelId: string; messageId: string }
+  | { kind: "channel"; serverId: string; channelId: string; messageId: string };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MESSAGE_ID = /^[1-9]\d{0,18}$/;
+
+/** Accepts only a target with well-formed IDs: they end up in selectors and API paths. */
+export function notificationTarget(value: unknown): NotificationTarget | null {
+  if (!value || typeof value !== "object") return null;
+  const { kind, serverId, channelId, messageId } = value as Record<string, unknown>;
+  if (typeof channelId !== "string" || !UUID.test(channelId)) return null;
+  if (typeof messageId !== "string" || !MESSAGE_ID.test(messageId)) return null;
+  if (kind === "dm") return { kind, channelId, messageId };
+  if (kind === "channel" && typeof serverId === "string" && UUID.test(serverId)) return { kind, serverId, channelId, messageId };
+  return null;
+}
+
+/**
+ * Shows an OS notification; `from` is whose avatar goes beside the text, and a click
+ * opens `target` (Windows and Linux; elsewhere it only brings the app back).
+ */
+export async function showDesktopNotification(title: string, body: string, from?: string, target?: NotificationTarget) {
   if (!isTauri()) return;
   try {
     if (!await allowed()) return;
     const avatar = from ? await avatarPng(from).catch(() => null) : null;
     try {
-      await invoke("show_notification", { title, body, avatar });
+      await invoke("show_notification", { title, body, avatar, target: target ?? null });
     } catch {
       sendNotification({ title, body });
     }
   } catch { /* Notifications are best effort. */ }
+}
+
+/** Runs `open` when a notification is clicked; returns a function that stops listening. */
+export function onNotificationClick(open: (target: NotificationTarget) => void) {
+  if (!isTauri()) return () => {};
+  const listening = listen<unknown>("notification-clicked", event => {
+    const target = notificationTarget(event.payload);
+    if (target) open(target);
+  }).catch(() => () => {});
+  return () => { void listening.then(unlisten => unlisten()); };
 }
 
 /** Test hook: forgets the throttles, the cached audio elements and the platform check. */

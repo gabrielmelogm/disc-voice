@@ -4,7 +4,7 @@ import { mentionText } from "@/lib/mentions";
 import type { Realtime } from "@/lib/realtime";
 import type { VoiceState } from "@/lib/voice";
 import { notifications } from "@/locales/notifications";
-import { notificationPrefs, playNotificationSound, playVoiceConnectSound, showDesktopNotification } from "@/lib/notifications";
+import { notificationPrefs, playNotificationSound, playVoiceConnectSound, showDesktopNotification, type NotificationTarget } from "@/lib/notifications";
 
 const PREVIEW_LENGTH = 100;
 
@@ -15,6 +15,17 @@ function preview(content: string) {
 
 function focused() {
   return typeof document.hasFocus === "function" ? document.hasFocus() : true;
+}
+
+/**
+ * Where a click on a message's OS notification goes: the conversation, or the server's
+ * text channel. A call room's chat has none (the room is only open during the call).
+ */
+function messageTarget(event: Extract<RealtimeEvent, { type: "message.created" }>): NotificationTarget | undefined {
+  const { message } = event;
+  if (event.channelType === "voice") return undefined;
+  if (!event.serverId) return { kind: "dm", channelId: message.channelId, messageId: message.id };
+  return { kind: "channel", serverId: event.serverId, channelId: message.channelId, messageId: message.id };
 }
 
 /** Title of a message's OS notification: the author, plus where it was posted unless it is a direct message. */
@@ -62,7 +73,7 @@ export function useNotifications({ realtime, user, status, voiceState, viewingCh
       if (!background && message.channelId === viewingChannelId) return;
       if (prefs.messageSounds) playNotificationSound();
       if (background && prefs.desktop) {
-        void showDesktopNotification(messageTitle(event, channels), preview(mentionText(message.content, message.mentions)), message.author.name);
+        void showDesktopNotification(messageTitle(event, channels), preview(mentionText(message.content, message.mentions)), message.author.name, messageTarget(event));
       }
       return;
     }

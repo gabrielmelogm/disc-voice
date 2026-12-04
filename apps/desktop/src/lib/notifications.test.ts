@@ -6,8 +6,21 @@ const plugin = vi.hoisted(() => ({
   requestPermission: vi.fn(async () => "granted"),
   sendNotification: vi.fn(),
 }));
+const events = vi.hoisted(() => ({
+  handlers: new Map<string, (event: { payload: unknown }) => void>(),
+  unlisten: vi.fn(),
+}));
 vi.mock("@tauri-apps/api/core", () => tauri);
 vi.mock("@tauri-apps/plugin-notification", () => plugin);
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: vi.fn(async (name: string, handler: (event: { payload: unknown }) => void) => {
+    events.handlers.set(name, handler);
+    return events.unlisten;
+  }),
+}));
+
+const SERVER = "0b9f3c1e-6d2a-4f5b-9c8e-1a2b3c4d5e6f";
+const CHANNEL = "7e1d2c3b-4a59-4687-9a0b-c1d2e3f40516";
 
 /** Sounds start once the platform check resolves. */
 const flush = () => new Promise(resolve => setTimeout(resolve));
@@ -125,8 +138,60 @@ describe("notifications", () => {
     expect(tauri.invoke).not.toHaveBeenCalled();
     tauri.isTauri.mockReturnValue(true);
     await showDesktopNotification("Amigo", "Oi");
-    expect(tauri.invoke).toHaveBeenCalledWith("show_notification", { title: "Amigo", body: "Oi", avatar: null });
+    expect(tauri.invoke).toHaveBeenCalledWith("show_notification", { title: "Amigo", body: "Oi", avatar: null, target: null });
     expect(plugin.sendNotification).not.toHaveBeenCalled();
+  });
+
+  it("sends where a click on the notification goes", async () => {
+    tauri.isTauri.mockReturnValue(true);
+    const { showDesktopNotification } = await load();
+    const target = { kind: "dm", channelId: CHANNEL, messageId: "42" } as const;
+    await showDesktopNotification("Amigo", "Oi", undefined, target);
+    expect(tauri.invoke).toHaveBeenCalledWith("show_notification", { title: "Amigo", body: "Oi", avatar: null, target });
+  });
+
+  it("opens the target of a clicked notification until stopped", async () => {
+    tauri.isTauri.mockReturnValue(true);
+    events.handlers.clear();
+    const { onNotificationClick } = await load();
+    const open = vi.fn();
+    const stop = onNotificationClick(open);
+    await vi.waitFor(() => expect(events.handlers.has("notification-clicked")).toBe(true));
+    const clicked = events.handlers.get("notification-clicked")!;
+    clicked({ payload: { kind: "channel", serverId: SERVER, channelId: CHANNEL, messageId: "7" } });
+    clicked({ payload: { kind: "dm", channelId: CHANNEL, messageId: "8" } });
+    expect(open).toHaveBeenNthCalledWith(1, { kind: "channel", serverId: SERVER, channelId: CHANNEL, messageId: "7" });
+    expect(open).toHaveBeenNthCalledWith(2, { kind: "dm", channelId: CHANNEL, messageId: "8" });
+    stop();
+    await vi.waitFor(() => expect(events.unlisten).toHaveBeenCalledOnce());
+  });
+
+  it("ignores clicked targets that are not well formed", async () => {
+    tauri.isTauri.mockReturnValue(true);
+    events.handlers.clear();
+    const { onNotificationClick } = await load();
+    const open = vi.fn();
+    onNotificationClick(open);
+    await vi.waitFor(() => expect(events.handlers.has("notification-clicked")).toBe(true));
+    const clicked = events.handlers.get("notification-clicked")!;
+    for (const payload of [
+      null, "dm",
+      { kind: "file", channelId: CHANNEL, messageId: "1" },
+      { kind: "dm", channelId: "../x", messageId: "1" },
+      { kind: "dm", channelId: CHANNEL, messageId: "1\"] *" },
+      { kind: "dm", channelId: CHANNEL, messageId: "0" },
+      { kind: "dm", channelId: CHANNEL, messageId: 1 },
+      { kind: "channel", channelId: CHANNEL, messageId: "1" },
+      { kind: "channel", serverId: "server-1", channelId: CHANNEL, messageId: "1" },
+    ]) clicked({ payload });
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it("listens for no clicks outside the desktop app", async () => {
+    events.handlers.clear();
+    const { onNotificationClick } = await load();
+    onNotificationClick(vi.fn())();
+    expect(events.handlers.size).toBe(0);
   });
 
   it("sends the sender's avatar along", async () => {
@@ -139,7 +204,7 @@ describe("notifications", () => {
     await notifications.showDesktopNotification("Gabriel Melo em #main", "Oi", "Gabriel Melo");
     expect(context.fillText).toHaveBeenCalledWith("GM", 64, expect.any(Number));
     expect(tauri.invoke).toHaveBeenCalledWith("show_notification", {
-      title: "Gabriel Melo em #main", body: "Oi", avatar: { key: "47-4d-d4f542", png: [137, 80, 78, 71] },
+      title: "Gabriel Melo em #main", body: "Oi", avatar: { key: "47-4d-d4f542", png: [137, 80, 78, 71] }, target: null,
     });
   });
 
