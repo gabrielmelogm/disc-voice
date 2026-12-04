@@ -1,35 +1,10 @@
-.call-chip { display: flex; flex: 0 1 auto; min-width: 0; align-items: center; gap: 4px; height: 44px; padding: 0 6px; border-radius: var(--radius-full); background: var(--success-soft); }
-.call-chip-main { display: flex; flex: 0 1 auto; align-items: center; gap: 8px; height: 44px; min-width: 0; padding: 0 8px 0 0; border: 0; background: none; color: var(--ink); text-align: left; }
-.call-chip-icon { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-full); background: var(--speaking); color: #fff; }
-.call-chip-text { display: flex; flex-direction: column; min-width: 0; }
-.call-chip-text strong { max-width: 180px; font-size: 13px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.call-chip-text span { color: var(--success-text); font-size: 12px; line-height: 16px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.call-chip-text span.is-muted { color: var(--danger-text); }
-.call-chip-main:hover strong { text-decoration: underline; }
-/* Quick controls: the strip grows from the arrow and the buttons come out of it, right to left.
-   Closing plays it backwards: the buttons shrink back into the arrow, then the strip closes.
-   Only the left side clips, so a button can slide under the arrow on its way in. */
-.call-chip-controls { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 4px; max-width: 0; margin-left: -4px; clip-path: inset(-6px -48px -6px 0); transition: max-width .26s cubic-bezier(.4, 0, .2, 1) .14s, margin-left .26s cubic-bezier(.4, 0, .2, 1) .14s; }
-.call-chip-controls.open { max-width: 112px; margin-left: 0; transition-timing-function: cubic-bezier(.2, .8, .2, 1); transition-delay: 0s; }
-.call-chip-controls .chip-button { --from: 36px; opacity: 0; transform: translateX(var(--from)) scale(.3); transform-origin: right center; transition: transform .3s cubic-bezier(.36, 0, .66, -.56), opacity .16s ease-in .14s; }
-.call-chip-controls .chip-button:first-child { --from: 108px; }
-.call-chip-controls .chip-button:nth-child(2) { --from: 72px; }
-.call-chip-controls.open .chip-button { opacity: 1; transform: none; transition: transform .36s cubic-bezier(.34, 1.56, .64, 1), opacity .2s ease-out; }
-/* Opening: the one next to the arrow first. Closing: the farthest goes back first. */
-.call-chip-controls.open .chip-button:nth-child(2) { transition-delay: .035s; }
-.call-chip-controls.open .chip-button:first-child { transition-delay: .07s; }
-.call-chip-controls:not(.open) .chip-button:nth-child(2) { transition-delay: .03s, .17s; }
-.call-chip-controls:not(.open) .chip-button:last-child { transition-delay: .06s, .2s; }
-.chip-button.toggle { position: relative; z-index: 1; }
-.chip-button.toggle svg { transition: transform .3s cubic-bezier(.2, .8, .2, 1); }
-.chip-button.toggle.open svg { transform: rotate(180deg); }
-.chip-button { display: grid; flex: none; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--radius-full); background: var(--surface-raised); color: var(--ink); }
-.chip-button:hover { background: var(--fill-hover); }
-.chip-button:global(.off) { background: var(--danger-soft); color: var(--danger-text); }
-.chip-button:global(.danger) { background: var(--danger); color: var(--on-danger); }
-.chip-button:global(.danger):hover { background: var(--danger-hover); }
-
+/* Sits on the bar's top edge, centered, like a tab: the bar places it (see AppBar.module.css). */
+.call-banner { display: flex; align-items: center; gap: 6px; max-width: min(420px, calc(100vw - 48px)); height: 28px; box-sizing: border-box; padding: 0 10px 0 12px; border: 0; border-radius: var(--radius-md) var(--radius-md) 0 0; background: var(--speaking); color: #fff; font-size: 12px; line-height: 16px; white-space: nowrap; }
+.call-banner strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+.call-banner span { flex: none; opacity: .85; font-weight: 600; font-variant-numeric: tabular-nums; }
+.call-banner svg { flex: none; }
+.call-banner:hover strong { text-decoration: underline; }
 
 @media (max-width: 720px) {
-  .call-chip-text span { display: none; }
+  .call-banner span { display: none; }
 }

@@ -7,7 +7,7 @@ import type { ChosenStatus, Server, User } from "@noxxie/shared";
 import { CHOSEN_STATUSES, statusLabel } from "@/lib/presence";
 import { desktopOverlay } from "@/lib/desktopOverlay";
 import { CAMERA_QUALITIES, screenLabel, type CameraQuality, type Voice, type VoiceState } from "@/lib/voice";
-import { CallChip } from "@/features/voice/CallNav";
+import { CallBanner } from "@/features/voice/CallNav";
 import { ScreenShareDialog } from "@/features/voice/ScreenShareDialog";
 import { UpdateButton } from "@/features/settings/UpdateDialog";
 import { Avatar, Badge, unreadLabel } from "@/shared/ui";
@@ -361,7 +361,8 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
   const screenButton = showScreen && <ScreenButton voice={voice} state={voiceState} onAsk={onAskScreen && (() => { setMenu(null); onAskScreen(); })} />;
 
   // The buttons share one label, which glides from one to the next.
-  return <WarmTooltipGroup><nav ref={ref} className={`${styles.appBar} ${fitClasses}`} data-fit={level} aria-label={t("appBar")}>
+  return <WarmTooltipGroup><nav ref={ref} className={`${styles.appBar} ${mode === "away" ? styles.hasBanner : ""} ${fitClasses}`} data-fit={level} aria-label={t("appBar")}>
+    {mode === "away" && <CallBanner state={voiceState} serverName={callServerName} onOpen={onOpenCall ?? onVoice} className={styles.callBanner} />}
     <div className={`${styles.serverDock} ${rowOpen ? styles.open : ""}`}>
       <button className={styles.serverSwitch} aria-expanded={rowOpen} aria-controls={rowId}
         aria-label={t("switchServerCurrent", { server: server?.name || t("noServer") }) + (callServerName ? t("switchServerInCall", { server: callServerName }) : "")}
@@ -391,39 +392,26 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
       </div>
     </div>
 
-    {mode === "away" && <>
-      <span className={styles.barDivider} />
-      <CallChip voice={voice} state={voiceState} serverName={callServerName} onOpen={onOpenCall ?? onVoice} />
-    </>}
-
-    {mode === "app" && <>
-      <span className={styles.barDivider} />
-      <div role="toolbar" aria-label={t("micAndAudio")} className={styles.barGroup}>
-        <MicButton voice={voice} state={voiceState} menuOpen={menu === "mic"} onMenu={() => setMenu(menu === "mic" ? null : "mic")} onPicked={() => setMenu(null)} onVoiceSettings={onVoiceSettings} />
-        <DeafenButton voice={voice} state={voiceState} />
-      </div>
-    </>}
-
-    {mode === "call" && <>
-      <span className={styles.barDivider} />
-      <div role="toolbar" aria-label={t("callControls")} className={styles.barGroup}>
-        <MicButton voice={voice} state={voiceState} menuOpen={menu === "mic"} onMenu={() => setMenu(menu === "mic" ? null : "mic")} onPicked={() => setMenu(null)} onVoiceSettings={onVoiceSettings} />
-        <DeafenButton voice={voice} state={voiceState} />
-        {moreControls
-          // No room: the camera and the screen wait behind "⋯", in a row of their own.
-          ? <div className="menu-anchor">
-            <button className={`bar-button ${menu === "more" ? "current" : ""}`} aria-haspopup="true" aria-expanded={menu === "more"} aria-label={t("moreCallControls")}
-              title={t("moreCallControls")} onClick={() => setMenu(menu === "more" ? null : "more")}><MoreHorizontal size={20} /></button>
-            {menu === "more" && <div className={styles.moreControls} role="group" aria-label={t("moreCallControls")}>
-              {cameraButton}{screenButton}
-            </div>}
-          </div>
-          : <>{cameraButton}{screenButton}</>}
-        <WarmTooltip content={t("leaveCall")}>
-          <button className={`bar-button danger ${styles.wide}`} aria-label={t("leaveCall")} onClick={voice.hangUp}><PhoneOff size={20} /></button>
-        </WarmTooltip>
-      </div>
-    </>}
+    {/* Mic and sound always; in a call, the screen and hanging up too (the camera only on the call screen). */}
+    <span className={styles.barDivider} />
+    <div role="toolbar" aria-label={inCall ? t("callControls") : t("micAndAudio")} className={styles.barGroup}>
+      <MicButton voice={voice} state={voiceState} menuOpen={menu === "mic"} onMenu={() => setMenu(menu === "mic" ? null : "mic")} onPicked={() => setMenu(null)} onVoiceSettings={onVoiceSettings} />
+      <DeafenButton voice={voice} state={voiceState} />
+      {mode === "call" && (moreControls
+        // No room: the camera and the screen wait behind "⋯", in a row of their own.
+        ? <div className="menu-anchor">
+          <button className={`bar-button ${menu === "more" ? "current" : ""}`} aria-haspopup="true" aria-expanded={menu === "more"} aria-label={t("moreCallControls")}
+            title={t("moreCallControls")} onClick={() => setMenu(menu === "more" ? null : "more")}><MoreHorizontal size={20} /></button>
+          {menu === "more" && <div className={styles.moreControls} role="group" aria-label={t("moreCallControls")}>
+            {cameraButton}{screenButton}
+          </div>}
+        </div>
+        : <>{cameraButton}{screenButton}</>)}
+      {mode === "away" && screenButton}
+      {inCall && <WarmTooltip content={t("leaveCall")}>
+        <button className={`bar-button danger ${styles.wide}`} aria-label={t("leaveCall")} onClick={voice.hangUp}><PhoneOff size={20} /></button>
+      </WarmTooltip>}
+    </div>
 
     <span className={styles.barDivider} />
     {!grouped && <>

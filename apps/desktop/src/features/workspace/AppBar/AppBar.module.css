@@ -1,4 +1,4 @@
-.app-bar { --avatar-cutout: var(--surface-raised); display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 6px; border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--shadow-md), 0 0 0 1px var(--line); }
+.app-bar { position: relative; --avatar-cutout: var(--surface-raised); display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 6px; border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--shadow-md), 0 0 0 1px var(--line); }
 /* B · the switch shows only the open server; the servers come up in a row above the bar. */
 .server-dock { position: relative; display: flex; flex: none; }
 .server-switch { display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 8px 0 2px; border: 0; border-radius: var(--radius-full); background: transparent; color: var(--ink); }
@@ -20,6 +20,10 @@
 .server-add { display: grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0; border: 1.5px dashed var(--line); border-radius: var(--radius-full); background: transparent; color: var(--ink-muted); }
 .server-add:hover { border-style: solid; background: var(--fill); color: var(--ink); }
 .server-row-empty { padding: 0 8px; color: var(--ink-muted); font-size: 13px; white-space: nowrap; }
+/* In a call, browsing elsewhere: the green strip on the bar's top edge; the row of servers goes above it. */
+.call-banner { position: absolute; left: 50%; bottom: 100%; translate: -50% 0; }
+.has-banner { margin-top: 28px; }
+.has-banner .server-row { padding-bottom: 40px; }
 @media (prefers-reduced-motion: reduce) { .server-row, .server-switch-chevron { transition: none; } }
 .bar-divider { width: 1px; height: 24px; flex: none; margin: 0 4px; background: var(--line); }
 .bar-group { display: flex; align-items: center; gap: 6px; }
