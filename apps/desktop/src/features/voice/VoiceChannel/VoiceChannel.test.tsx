@@ -560,6 +560,20 @@ describe("VoiceChannel webcam", () => {
     expect(screen.queryByLabelText("Chamada atual")).toBeNull();
   });
 
+  it("leaves the connecting progress to the call's screen while it is open", () => {
+    const controls = voice() as unknown as Voice;
+    const view = render(<CallStatus voice={controls} state={state({ status: "connecting" })} onOpen={vi.fn()} />);
+    expect(screen.getByLabelText("Chamada atual")).toHaveTextContent("Conectando áudio…");
+    view.rerender(<CallStatus voice={controls} state={state({ status: "connecting" })} viewing onOpen={vi.fn()} />);
+    expect(screen.queryByLabelText("Chamada atual")).toBeNull();
+    // A failure still needs its card, with the way to try again.
+    view.rerender(<CallStatus voice={controls} state={state({ status: "error", error: "A conexão de voz demorou demais." })} viewing onOpen={vi.fn()} />);
+    const card = screen.getByLabelText("Chamada atual");
+    expect(screen.getByRole("alert")).toHaveTextContent("A conexão de voz demorou demais.");
+    expect(screen.getByRole("alert").parentElement).toBe(screen.getByRole("button", { name: /Falha na conexão/ }).parentElement);
+    expect(card.lastElementChild).toBe(screen.getByRole("button", { name: "Tentar novamente" }));
+  });
+
   it("chooses the camera and the quality before turning it on", async () => {
     const controls = voice();
     const onMenu = vi.fn();

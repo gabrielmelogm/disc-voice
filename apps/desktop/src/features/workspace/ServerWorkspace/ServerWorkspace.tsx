@@ -635,7 +635,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
     </div></ServerRolesProvider>}
 
       <div className={styles.barDock} {...SLEEPS_IN_TRAY}>
-        <CallStatus voice={voice} state={voiceState} serverName={callServerName} onOpen={goToVoice} />
+        <CallStatus voice={voice} state={voiceState} serverName={callServerName} viewing={viewingCall} onOpen={goToVoice} />
         <AppBar user={user} status={myStatus.status} chosenStatus={myStatus.chosen} onStatus={myStatus.choose} servers={servers} server={server} view={view} voice={voice} voiceState={voiceState}
           viewingCall={viewingCall} onOpenCall={goToVoice} dmUnread={unread.dmUnread} onSelectServer={selectServer}
           onCreateServer={() => setDialog({ kind: "create" })} onJoinServer={() => setDialog({ kind: "join" })}
