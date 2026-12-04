@@ -59,8 +59,12 @@
   .dm-dialog[data-pane="open"] > .dm-stage { transform: none; visibility: visible; transition: transform .26s cubic-bezier(.2, .8, .2, 1), visibility 0s; }
   .dm-dialog[data-pane="list"] > :not(:global(.sidebar)):not(.dm-stage) { display: none; }
   .dm-expand { display: none; }
-  .dm-back { display: grid; position: absolute; top: 24px; left: 12px; z-index: 1; background: var(--fill); color: var(--ink); }
+  /* Back and close sit on the header's first row (12px padding + a 42px row: centered at 33px). */
+  .dm-back { display: grid; position: absolute; top: 15px; left: 12px; z-index: 1; background: var(--fill); color: var(--ink); }
+  .dm-close { top: 15px; right: 12px; }
   .dm-stage :global(.channel-header) { padding-left: 60px; padding-right: 60px; }
+  /* A conversation's header has no tabs below: room under its row, as above it. */
+  .dm-stage :global(.channel-header):not(:has(:global(.channel-tabs))) { padding-bottom: 12px; }
 }
 .notice-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 16px 0; padding: 8px 8px 8px 14px; border-radius: var(--radius-md); background: var(--warning-soft); color: var(--warning-text); font-size: 14px; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .workspace-body > :global(.stage), .dm-stage { transition: none !important; } }
