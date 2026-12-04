@@ -14,7 +14,7 @@ import {
   type SpeakingSource,
 } from "@/lib/voice";
 import { useSpeaking } from "@/hooks/useVoice";
-import { isCompact } from "@/hooks/useCompact";
+import { isCompact, useCompact } from "@/hooks/useCompact";
 import { NativeFramePreview } from "@/features/voice/NativeFramePreview";
 import { AnnotationLayer, DrawPermissions, DrawToolbar, PointersBadge, ToolButton, useAnnotations, type AnnotationTool } from "@/features/voice/ScreenAnnotations";
 import { ProfileButton, useUserMenu } from "@/features/profile/ProfileCard";
@@ -708,6 +708,7 @@ export function VoiceChannel({ channel, voice, state, participants, online, real
   back?: ReactNode;
 }) {
   const t = useT(messages);
+  const compact = useCompact();
   const active = state.channel?.id === channel.id && state.status !== "error";
   // Remembered, so leaving for a text channel and coming back keeps the chat as it was.
   // On a phone the chat covers the whole room, so it starts closed and isn't remembered.
@@ -844,7 +845,8 @@ export function VoiceChannel({ channel, voice, state, participants, online, real
     {/* Only the panel closes: the call goes on. */}
     {showPanel && <FloatingPanel title={t("roomChat")} label={t("callChat")} closeLabel={t("closeRoomChat")} width={chatWidth} min={CHAT_MIN} max={CHAT_MAX}
       onResize={setChatWidth} onClose={() => setChatOpen(false)}
-      actions={channel.serverId && <button type="button" className="icon-button small" onClick={popOut} aria-label={t("undockChat")} title={t("undockChat")}>
+      // A phone has no windows to pop the chat out into.
+      actions={channel.serverId && !compact && <button type="button" className="icon-button small" onClick={popOut} aria-label={t("undockChat")} title={t("undockChat")}>
         <ExternalLink size={18} /></button>}>
       {popOutError && <p className={styles.popOutError} role="alert">{t("popOutFailed")}</p>}
       <div className={styles.roomChat}>

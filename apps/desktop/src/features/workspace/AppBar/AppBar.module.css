@@ -34,10 +34,9 @@
 .app-bar.dense { gap: 4px; padding: 4px; }
 .dense .bar-group { gap: 4px; }
 .dense .bar-divider { display: none; }
-.dense .server-switch { flex: none; gap: 2px; height: 40px; padding: 0 4px; }
-.dense :global(.bar-button), .dense .bar-avatar,
-.dense .split-button > :global(.bar-button), .dense .split-button > .bar-tip-anchor > :global(.bar-button) { width: 40px; height: 40px; }
-.dense :global(.bar-button).wide { width: 48px; }
+/* The buttons keep their full size (easy to tap); only the gaps and the dividers go. */
+.dense .server-switch { flex: none; gap: 2px; padding: 0 6px; }
+.dense :global(.bar-button).wide { width: 52px; }
 /* Last resort: the buttons shrink, down to a size still easy to tap. */
 .squeeze > *, .squeeze .bar-group, .squeeze .bar-group > * { min-width: 0; }
 .squeeze :global(.bar-button), .squeeze .bar-avatar, .squeeze .split-button, .squeeze .bar-tip-anchor,

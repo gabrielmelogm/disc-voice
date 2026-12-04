@@ -1,5 +1,5 @@
-.call-chip { display: flex; flex: none; align-items: center; gap: 4px; height: 44px; padding: 0 6px; border-radius: var(--radius-full); background: var(--success-soft); }
-.call-chip-main { display: flex; align-items: center; gap: 8px; height: 44px; min-width: 0; padding: 0 8px 0 0; border: 0; background: none; color: var(--ink); text-align: left; }
+.call-chip { display: flex; flex: 0 1 auto; min-width: 0; align-items: center; gap: 4px; height: 44px; padding: 0 6px; border-radius: var(--radius-full); background: var(--success-soft); }
+.call-chip-main { display: flex; flex: 0 1 auto; align-items: center; gap: 8px; height: 44px; min-width: 0; padding: 0 8px 0 0; border: 0; background: none; color: var(--ink); text-align: left; }
 .call-chip-icon { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-full); background: var(--speaking); color: #fff; }
 .call-chip-text { display: flex; flex-direction: column; min-width: 0; }
 .call-chip-text strong { max-width: 180px; font-size: 13px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
