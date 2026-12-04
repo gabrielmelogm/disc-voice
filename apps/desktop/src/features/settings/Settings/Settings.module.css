@@ -81,9 +81,13 @@
 @media (max-width: 720px) {
   .settings-shell { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
   .settings-dialog { width: calc(100vw - 16px); height: calc(100vh - 16px); }
-  .settings-nav { flex-direction: row; flex-wrap: wrap; padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--line); }
+  /* The pages become one row of tabs that scrolls sideways. */
+  .settings-nav { flex-direction: row; flex-wrap: nowrap; gap: 4px; padding: 8px 12px; overflow-x: auto; overflow-y: hidden; border-right: 0; border-bottom: 1px solid var(--line); scrollbar-width: none; overscroll-behavior-x: contain; }
+  .settings-nav::-webkit-scrollbar { display: none; }
+  .settings-nav > :global(.settings-link) { flex: none; white-space: nowrap; }
   .settings-search { display: none; }
-  .settings-nav-footer { margin-top: 0; padding-top: 0; border-top: 0; }
+  .settings-nav-footer { flex: none; flex-direction: row; align-items: center; margin-top: 0; padding-top: 0; border-top: 0; }
+  .settings-nav-footer > :global(.settings-link) { white-space: nowrap; }
   .danger-zone { flex-direction: column !important; align-items: flex-start; }
 }
 .section-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

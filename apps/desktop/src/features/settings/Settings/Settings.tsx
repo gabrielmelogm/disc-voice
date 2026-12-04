@@ -94,6 +94,11 @@ export function Settings({ user, page, onPage, onClose, onLogout, onDeleteAccoun
   }, []);
   // Each page starts at the top.
   useEffect(() => { main.current?.scrollTo?.(0, 0); }, [page]);
+  // On a phone the pages are tabs in a row that scrolls: the open one comes into view.
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => {
+    nav.current?.querySelector("[aria-current='page']")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [page]);
 
   return <dialog ref={ref} className={styles.settingsDialog} aria-labelledby="settings-title"
     onCancel={event => { event.preventDefault(); onClose(); }}
@@ -104,7 +109,7 @@ export function Settings({ user, page, onPage, onClose, onLogout, onDeleteAccoun
       <button className="icon-button" aria-label={t("closeSettings")} title={t("closeHint")} onClick={onClose}><X size={20} /></button>
     </header>
     <div className={styles.settingsShell}>
-      <nav className={styles.settingsNav} aria-label={t("title")}>
+      <nav ref={nav} className={styles.settingsNav} aria-label={t("title")}>
         <div className={`search-field ${styles.settingsSearch}`}>
           <Search size={16} />
           <input className="search-input" type="search" aria-label={t("searchLabel")} placeholder={t("searchPlaceholder")} value={filter}
