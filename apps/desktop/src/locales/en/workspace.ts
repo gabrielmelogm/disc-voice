@@ -54,6 +54,7 @@ export default {
   home: "Home",
   servers: "Servers",
   yourServers: "Your servers",
+  serverActions: "Add and manage servers",
   openServer: "Open server {name}",
   openServerInCall: "Open server {name}, in a call",
   noServers: "You're not in any server yet.",

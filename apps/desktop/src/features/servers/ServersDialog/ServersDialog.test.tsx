@@ -146,6 +146,7 @@ describe("opening the grid and its actions", () => {
       onSelectServer={() => {}} onCreateServer={() => {}} onJoinServer={() => {}} onManageServers={onManageServers} onDms={() => {}} onVoice={() => {}}
       onSettings={() => {}} onVoiceSettings={() => {}} onSearch={() => {}} />);
     await user.click(screen.getByRole("button", { name: /^Trocar de servidor/ }));
+    await user.click(screen.getByRole("button", { name: "Adicionar e gerenciar servidores" }));
     await user.click(within(screen.getByRole("menu", { name: "Servidores" })).getByRole("menuitem", { name: "Gerenciar servidores" }));
     expect(onManageServers).toHaveBeenCalled();
     expect(screen.queryByRole("menu", { name: "Servidores" })).not.toBeInTheDocument();
@@ -160,6 +161,7 @@ describe("opening the grid and its actions", () => {
       onSelectServer={() => {}} onCreateServer={() => {}} onJoinServer={() => {}} onLeaveServer={onLeaveServer} onDms={() => {}} onVoice={() => {}}
       onSettings={() => {}} onVoiceSettings={() => {}} onSearch={() => {}} />);
     await user.click(screen.getByRole("button", { name: /^Trocar de servidor/ }));
+    await user.click(screen.getByRole("button", { name: "Adicionar e gerenciar servidores" }));
     await user.click(screen.getByRole("menuitem", { name: `Sair de ${servers[0].name}` }));
     expect(onLeaveServer).toHaveBeenCalled();
     expect(screen.queryByRole("menu", { name: "Servidores" })).not.toBeInTheDocument();

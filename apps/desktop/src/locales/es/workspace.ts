@@ -54,6 +54,7 @@ export default {
   home: "Inicio",
   servers: "Servidores",
   yourServers: "Tus servidores",
+  serverActions: "Añadir y gestionar servidores",
   openServer: "Abrir servidor {name}",
   openServerInCall: "Abrir servidor {name}, en llamada",
   noServers: "Todavía no estás en ningún servidor.",

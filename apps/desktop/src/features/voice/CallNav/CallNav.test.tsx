@@ -1,5 +1,5 @@
 import { DEFAULT_INPUT } from "@/lib/voiceInput";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Channel, RealtimeEvent, Server, VoiceParticipant } from "@noxxie/shared";
@@ -67,15 +67,16 @@ describe("in-call navigation", () => {
     expect(onOpenCall).toHaveBeenCalled();
   });
 
-  it("marks the server with the call in the switcher menu", async () => {
+  it("marks the server with the call in the row of servers", async () => {
     render(bar(state(), false));
-    expect(screen.getByRole("button", { name: /Trocar de servidor.*Em chamada em Estúdio Norte/ })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: /Trocar de servidor/ }));
-    const callServer = screen.getByRole("menuitem", { name: "Abrir servidor Estúdio Norte, em chamada" });
-    expect(callServer).toHaveTextContent("Sala de reunião");
-    expect(callServer).not.toHaveTextContent("você está lá");
-    expect(callServer).not.toHaveTextContent("Em chamada");
-    expect(screen.getByRole("menuitem", { name: "Abrir servidor Clube do Livro" })).not.toHaveTextContent("Em chamada");
+    const toggle = screen.getByRole("button", { name: /Trocar de servidor.*Em chamada em Estúdio Norte/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const row = screen.getByRole("navigation", { name: "Seus servidores" });
+    const callServer = within(row).getByRole("button", { name: "Abrir servidor Estúdio Norte, em chamada" });
+    expect(callServer.querySelector(".call-mark")).not.toBeNull();
+    expect(within(row).getByRole("button", { name: "Abrir servidor Clube do Livro" }).querySelector(".call-mark")).toBeNull();
   });
 
   it("fits a phone: search moves into the account menu and an unsupported screen share leaves the bar", async () => {
