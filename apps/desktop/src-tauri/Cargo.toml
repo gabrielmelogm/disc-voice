@@ -1,6 +1,6 @@
 [package]
 name = "noxxie"
-version = "0.1.0-beta.5"
+version = "0.1.0-beta.6"
 description = "Comunidades, servidores e dispositivos de voz e vídeo para Windows e Linux"
 edition = "2021"
 rust-version = "1.85"

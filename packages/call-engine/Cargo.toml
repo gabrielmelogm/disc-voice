@@ -1,6 +1,6 @@
 [package]
 name = "disc-call"
-version = "0.1.0-beta.5"
+version = "0.1.0-beta.6"
 edition = "2021"
 rust-version = "1.91"
 description = "Native WebRTC voice calls and screen sharing for Linux, where WebKitGTK ships without RTCPeerConnection"
