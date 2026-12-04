@@ -9,10 +9,13 @@
 # - cAdvisor e postgres-exporter: métricas dos containers e do PostgreSQL,
 #   lidas pelo Vector.
 #
-# Nenhuma porta é publicada: o Caddy do app (infra/docker/prod) serve o
-# Portainer e o OpenObserve pela rede `disc-voice_default` (nos domínios
-# PORTAINER_DOMAIN e LOGS_DOMAIN do `.env` do app), por isso o app precisa
-# estar no ar antes.
+# Nenhuma porta é publicada na internet. O Caddy do app (infra/docker/prod)
+# serve só o Portainer, pela rede `disc-voice_default` (no domínio
+# PORTAINER_DOMAIN do `.env` do app), por isso o app precisa estar no ar antes.
+# O OpenObserve guarda todos os logs de acesso e não tem domínio: a porta 5080
+# só escuta em 127.0.0.1 do servidor, e o acesso é por túnel SSH:
+#   ssh -L 5080:127.0.0.1:5080 <usuário>@<servidor>
+# e depois http://localhost:5080 no navegador.
 # O `.env` ao lado deste arquivo (chmod 600) define:
 # - ZO_ROOT_USER_EMAIL e ZO_ROOT_USER_PASSWORD (8 a 128 caracteres, com
 #   maiúscula, minúscula, dígito e caractere especial; sem `$`). O OpenObserve
@@ -54,6 +57,9 @@ services:
       ZO_MEMORY_CACHE_DATAFUSION_MAX_SIZE: "128"
     volumes:
       - openobserve-data:/data
+    # Só no loopback do servidor, para o túnel SSH; o firewall não abre a 5080.
+    ports:
+      - "127.0.0.1:5080:5080"
     networks: [proxy]
     mem_limit: 512m
     restart: unless-stopped

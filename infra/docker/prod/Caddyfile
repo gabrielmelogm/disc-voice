@@ -71,17 +71,13 @@
 	}
 }
 
-# Os domínios ficam só no `.env` do servidor (o repositório é público); sem
-# eles, os blocos caem em nomes `.localhost`, que não saem da máquina.
+# O domínio fica só no `.env` do servidor (o repositório é público); sem ele,
+# o bloco cai num nome `.localhost`, que não sai da máquina.
+# O OpenObserve não tem domínio: guarda todos os logs de acesso e só abre por
+# túnel SSH (veja infra/docker/tools/compose.yaml).
 
 # Portainer: painel do Docker.
 {$PORTAINER_DOMAIN} {
 	import tool_headers
 	reverse_proxy portainer:9000
-}
-
-# OpenObserve: logs e métricas.
-{$LOGS_DOMAIN} {
-	import tool_headers
-	reverse_proxy openobserve:5080
 }

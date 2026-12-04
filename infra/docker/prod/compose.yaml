@@ -64,10 +64,9 @@ services:
       APP_DOMAIN: ${APP_DOMAIN:-app.noxxie.io}
       API_DOMAIN: ${API_DOMAIN:-api.noxxie.io}
       LEGACY_DOMAIN: ${DOMAIN:-discvoice.devgabrielmelo.shop}
-      # Ferramentas de operação (infra/docker/tools): os domínios reais ficam
-      # só no .env do servidor.
+      # Ferramentas de operação (infra/docker/tools): o domínio real fica só
+      # no .env do servidor.
       PORTAINER_DOMAIN: ${PORTAINER_DOMAIN:-portainer.localhost}
-      LOGS_DOMAIN: ${LOGS_DOMAIN:-logs.localhost}
     ports:
       - "80:80"
       - "443:443"
