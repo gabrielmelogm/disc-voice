@@ -14,14 +14,14 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/gabrielmelogm/noxxie/releases"><img src="https://img.shields.io/badge/Baixar%20para%20Windows-0.1.0--beta.5-D4F542?style=for-the-badge&amp;logo=windows11&amp;logoColor=1B1B1B" alt="Baixar para Windows" /></a>
+  <a href="https://github.com/gabrielmelogm/noxxie/releases"><img src="https://img.shields.io/badge/Baixar%20para%20Windows-0.1.0--beta.6-D4F542?style=for-the-badge&amp;logo=windows11&amp;logoColor=1B1B1B" alt="Baixar para Windows" /></a>
   <a href="https://github.com/gabrielmelogm/noxxie/releases"><img src="https://img.shields.io/badge/Baixar%20para%20Linux-AppImage-D4F542?style=for-the-badge&amp;logo=linux&amp;logoColor=1B1B1B" alt="Baixar para Linux (AppImage)" /></a>
   <a href="DOCS.md"><img src="https://img.shields.io/badge/Documenta%C3%A7%C3%A3o-DOCS.md-242424?style=for-the-badge&amp;logo=readthedocs&amp;logoColor=white" alt="Documentação" /></a>
   <a href="https://github.com/gabrielmelogm/noxxie/issues/new"><img src="https://img.shields.io/badge/Reportar%20bug-Abrir%20issue-f397aa?style=for-the-badge&amp;logo=github&amp;logoColor=1B1B1B" alt="Reportar bug" /></a>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/vers%C3%A3o-0.1.0--beta.5-D4F542?style=flat-square" alt="Versão 0.1.0-beta.5" />
+  <img src="https://img.shields.io/badge/vers%C3%A3o-0.1.0--beta.6-D4F542?style=flat-square" alt="Versão 0.1.0-beta.6" />
   <img src="https://img.shields.io/badge/Windows-10%2F11%20x64-0078D4?style=flat-square&amp;logo=windows11&amp;logoColor=white" alt="Windows 10/11 x64" />
   <img src="https://img.shields.io/badge/Linux-AppImage%20x86__64-FCC624?style=flat-square&amp;logo=linux&amp;logoColor=black" alt="Linux AppImage x86_64" />
   <img src="https://img.shields.io/badge/Web-navegador-4D5E0A?style=flat-square&amp;logo=googlechrome&amp;logoColor=white" alt="Web no navegador" />
@@ -55,7 +55,7 @@ Ao criar um canal, escolha **Texto** ou **Voz**. As chamadas continuam enquanto 
 
 ## 🖥️ Plataformas e instalação
 
-**Versão atual:** `0.1.0-beta.5`
+**Versão atual:** `0.1.0-beta.6`
 
 | Plataforma | Instalação | Disponibilidade |
 |:--|:--|:--|
@@ -71,7 +71,7 @@ Ao criar um canal, escolha **Texto** ou **Voz**. As chamadas continuam enquanto 
 
 ### Instalar no Windows
 
-1. **Baixe o instalador** `noxxie_0.1.0-beta.5_x64-setup.exe` na página de
+1. **Baixe o instalador** `noxxie_0.1.0-beta.6_x64-setup.exe` na página de
    [Releases](https://github.com/gabrielmelogm/noxxie/releases) ou pelo botão de download
    do [site](https://noxxie.io). O arquivo `SHA256SUMS` da release
    serve para conferir o download.
@@ -81,7 +81,7 @@ Ao criar um canal, escolha **Texto** ou **Voz**. As chamadas continuam enquanto 
 
 ### Usar no Linux
 
-1. **Baixe o AppImage** `noxxie_0.1.0-beta.5_x86_64.AppImage` na página de
+1. **Baixe o AppImage** `noxxie_0.1.0-beta.6_x86_64.AppImage` na página de
    [Releases](https://github.com/gabrielmelogm/noxxie/releases). O `SHA256SUMS` da release
    também lista o AppImage.
 2. **Dê permissão de execução** e abra: `chmod +x noxxie_*.AppImage && ./noxxie_*.AppImage`.
@@ -89,7 +89,7 @@ Ao criar um canal, escolha **Texto** ou **Voz**. As chamadas continuam enquanto 
 3. **Ícone na bandeja:** no GNOME, instale a extensão AppIndicator. Se a janela ficar em
    branco (comum com placas NVIDIA), abra com `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
 
-**Prefere Flatpak?** Baixe `noxxie_0.1.0-beta.5_x86_64.flatpak` na mesma página e instale com
+**Prefere Flatpak?** Baixe `noxxie_0.1.0-beta.6_x86_64.flatpak` na mesma página e instale com
 `flatpak install --user ./noxxie_*.flatpak` (o runtime do GNOME vem do Flathub). Quando sai
 uma versão nova, o app avisa e o botão de atualização baixa o novo `.flatpak`: abra o arquivo
 para atualizar, sem perder a conta nem as configurações.
@@ -134,7 +134,7 @@ Toda ajuda é bem-vinda! Antes de abrir uma issue:
 
 - 🔍 Procure nas [issues existentes](https://github.com/gabrielmelogm/noxxie/issues)
   para evitar relatos duplicados.
-- ⬆️ Confirme se o problema acontece na versão mais recente (**0.1.0-beta.5**).
+- ⬆️ Confirme se o problema acontece na versão mais recente (**0.1.0-beta.6**).
 - 🧪 Se possível, tente reproduzir o bug mais de uma vez.
 
 ### Como abrir uma issue
@@ -143,7 +143,7 @@ Toda ajuda é bem-vinda! Antes de abrir uma issue:
 2. Use um título claro e descritivo, como `[Bug] Microfone não aparece após conectar via USB`.
 3. Descreva o que aconteceu com o máximo de detalhes: passos para reproduzir, comportamento
    esperado e comportamento atual.
-4. Informe a **versão do noxxie** (`0.1.0-beta.5`), o sistema (versão do Windows ou distro Linux e desktop), o modelo do
+4. Informe a **versão do noxxie** (`0.1.0-beta.6`), o sistema (versão do Windows ou distro Linux e desktop), o modelo do
    microfone, da saída de áudio ou da webcam quando o problema for relacionado a dispositivos.
 5. Anexe prints, vídeos ou logs que ajudem a entender o problema.
 6. Clique em **Submit new issue** e acompanhe as respostas.
@@ -167,7 +167,7 @@ O que deveria ter acontecido.
 O que realmente aconteceu.
 
 ## Ambiente
-- Versão do noxxie: 0.1.0-beta.5
+- Versão do noxxie: 0.1.0-beta.6
 - Sistema: Windows 10/11 (build) ou Linux (distro, versão e desktop, ex.: Ubuntu 24.04 GNOME)
 - Microfone/saída/webcam (se aplicável):
 - Versão instalada ou versão web:
@@ -201,6 +201,6 @@ Sugestões e ideias de novas funcionalidades também são bem-vindas na
 <p align="center">
   <img src="public/app-icon.png" alt="" width="40" />
   <br />
-  <sub><strong>noxxie</strong> · versão 0.1.0-beta.5 · feito com Tauri, React, Rust e TypeScript</sub><br />
+  <sub><strong>noxxie</strong> · versão 0.1.0-beta.6 · feito com Tauri, React, Rust e TypeScript</sub><br />
   <sub>Projeto independente, sem vínculo com o Discord.</sub>
 </p>

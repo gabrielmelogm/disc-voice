@@ -1420,7 +1420,7 @@ dependencies = [
 
 [[package]]
 name = "disc-api"
-version = "0.1.0-beta.5"
+version = "0.1.0-beta.6"
 dependencies = [
  "aes-gcm",
  "axum",
@@ -1448,7 +1448,7 @@ dependencies = [
 
 [[package]]
 name = "disc-audio"
-version = "0.1.0-beta.5"
+version = "0.1.0-beta.6"
 dependencies = [
  "cpal",
  "libpulse-binding",
@@ -1461,7 +1461,7 @@ dependencies = [
 
 [[package]]
 name = "disc-call"
-version = "0.1.0-beta.5"
+version = "0.1.0-beta.6"
 dependencies = [
  "async-trait",
  "bytes",
@@ -1482,7 +1482,7 @@ dependencies = [
 
 [[package]]
 name = "disc-video"
-version = "0.1.0-beta.5"
+version = "0.1.0-beta.6"
 dependencies = [
  "gio",
  "gstreamer",
@@ -3641,7 +3641,7 @@ dependencies = [
 
 [[package]]
 name = "noxxie"
-version = "0.1.0-beta.5"
+version = "0.1.0-beta.6"
 dependencies = [
  "disc-audio",
  "disc-call",
