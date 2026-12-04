@@ -30,9 +30,9 @@
 .no-name .server-switch { gap: 4px; padding-right: 8px; }
 .no-arrows .split-button > :global(.menu-anchor) { display: none; }
 .no-arrows .split-button > :global(.bar-button), .no-arrows .split-button > .bar-tip-anchor > :global(.bar-button) { width: 44px; padding: 0; border-radius: var(--radius-full); }
-/* Dense: the bar spans the width, the call controls in the middle and the switcher and account at the ends. */
-.app-bar.dense { display: flex; gap: 4px; width: 100%; padding: 4px; }
-.dense .bar-group { flex: 1 1 auto; justify-content: center; gap: 4px; }
+/* Dense: smaller buttons, closer together. The bar keeps the size of what it holds (centered by the dock). */
+.app-bar.dense { gap: 4px; padding: 4px; }
+.dense .bar-group { gap: 4px; }
 .dense .bar-divider { display: none; }
 .dense .server-switch { flex: none; gap: 2px; height: 40px; padding: 0 4px; }
 .dense :global(.bar-button), .dense .bar-avatar,
