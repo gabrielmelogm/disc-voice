@@ -2,6 +2,12 @@ import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
+function apiProxy(target?: string) {
+  if (!target) return { target: "http://127.0.0.1:3001", ws: true };
+  const origin = new URL(target).origin;
+  return { target: origin, ws: true, changeOrigin: true, secure: true, headers: { origin } };
+}
+
 export default defineConfig(({ mode }) => ({
   plugins: [react()],
   // "@/..." is src/, so imports read the same from any folder.
@@ -16,7 +22,10 @@ export default defineConfig(({ mode }) => ({
   server: {
     port: 1420,
     strictPort: true,
-    proxy: { "/api": { target: "http://127.0.0.1:3001", ws: true } },
+    // API_PROXY=https://app.noxxie.io points the web client at another API
+    // (production) without CORS: the proxy presents itself as that site, whose
+    // origin the realtime upgrade accepts.
+    proxy: { "/api": apiProxy(process.env.API_PROXY) },
   },
   build: {
     target: "es2022",
