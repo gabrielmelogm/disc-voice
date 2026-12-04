@@ -42,11 +42,19 @@ mod tray;
 mod webview2;
 #[cfg(target_os = "linux")]
 mod x11_windows;
+#[cfg(target_os = "linux")]
+mod xwayland_overlay;
 
 #[cfg(any(windows, target_os = "linux"))]
 fn main() {
     #[cfg(target_os = "linux")]
     linux::use_bundled_fonts();
+    // The overlay over games in GNOME through XWayland: a helper of the app (xwayland_overlay.rs).
+    #[cfg(target_os = "linux")]
+    if std::env::args().any(|arg| arg == xwayland_overlay::ARG) {
+        xwayland_overlay::run_helper();
+        return;
+    }
     migrate::legacy_data();
     app::run();
 }

@@ -28,9 +28,14 @@ export function useGameOverlaySupported() {
   return useSyncExternalStore(gameOverlay.onSupport, gameOverlay.supported);
 }
 
-/** In GNOME on Wayland, where the extension the overlay needs stands; `null` elsewhere. */
+/** In GNOME on Wayland with the extension, where it stands; `null` elsewhere. */
 export function useGnomeOverlaySetup() {
   return useSyncExternalStore(gameOverlay.onSupport, gameOverlay.gnomeSetup);
+}
+
+/** In GNOME on Wayland, how the overlay works; `null` elsewhere. */
+export function useGnomeOverlayMode() {
+  return useSyncExternalStore(gameOverlay.onSupport, gameOverlay.gnomeMode);
 }
 
 /** What a press of an overlay shortcut does: the interactive mode only over a game, the switch always. */

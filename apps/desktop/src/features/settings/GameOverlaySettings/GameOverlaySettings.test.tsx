@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { gameOverlay } from "@/lib/gameOverlay";
 import { gameOverlayPrefs, setGameOverlayPrefs } from "@/lib/gameOverlayPrefs";
-import { GameOverlaySettings, GnomeSetupCard } from "./GameOverlaySettings";
+import { GameOverlaySettings, GnomeModePicker, GnomeSetupCard } from "./GameOverlaySettings";
 
 afterEach(() => {
   setGameOverlayPrefs({ games: {} });
@@ -62,5 +62,13 @@ describe("GameOverlaySettings", () => {
     render(<GnomeSetupCard setup="disabled" />);
     fireEvent.click(screen.getByRole("button", { name: "Ativar extensão" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Não deu certo");
+  });
+
+  it("picks the extension instead of XWayland in GNOME", () => {
+    const setMode = vi.spyOn(gameOverlay, "setGnomeMode").mockResolvedValue();
+    render(<GnomeModePicker mode="xwayland" />);
+    expect(screen.getByRole("radio", { name: /Padrão/ })).toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: /Extensão do GNOME/ }));
+    expect(setMode).toHaveBeenCalledWith("extension");
   });
 });
