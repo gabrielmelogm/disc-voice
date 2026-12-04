@@ -24,7 +24,11 @@ pub struct Avatar {
 
 /// Where a click on the notification takes the user: the message that raised it.
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum Target {
     Dm {
         channel_id: String,
@@ -297,7 +301,9 @@ mod imp {
     static PENDING: Mutex<Pending> = Mutex::new(Pending(std::collections::VecDeque::new()));
 
     fn pending() -> std::sync::MutexGuard<'static, Pending> {
-        PENDING.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        PENDING
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     /// Listens for clicks on the app's notifications. GDBus delivers the signals on the
