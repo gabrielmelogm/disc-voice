@@ -38,21 +38,25 @@ export const voiceStatusKeys = {
 /**
  * Status pill above the app bar. A healthy call is already shown by the bar's call
  * controls, so this only appears while connecting, on errors or when autoplay is blocked.
+ * With the call's screen open (`viewing`), that screen shows the progress instead.
  */
-export function CallStatus({ voice, state, serverName, onOpen }: {
-  voice: Voice; state: VoiceState; serverName?: string; onOpen: () => void;
+export function CallStatus({ voice, state, serverName, viewing = false, onOpen }: {
+  voice: Voice; state: VoiceState; serverName?: string; viewing?: boolean; onOpen: () => void;
 }) {
   const t = useT(messages);
   const tc = useT(common);
   // Being moved, disconnected or silenced by the moderation.
   const notice = state.notice ? <p className={styles.callStatus} role="status">{state.notice}</p> : null;
   if (!state.channel) return state.error ? <p className={`${styles.callStatus} error`} role="status">{state.error}</p> : notice;
-  if (state.status === "connected" && !state.playbackBlocked && !state.error) return notice;
+  const healthy = state.status === "connected" || (viewing && state.status !== "error");
+  if (healthy && !state.playbackBlocked && !state.error) return notice;
   return <section className={`${styles.callStatus} ${state.status === "error" ? "error" : ""}`} aria-label={t("currentCall")}>
     <span className={`status-dot ${state.status === "connected" ? "ok" : ""}`} />
-    <button className={styles.callStatusMain} onClick={onOpen}><strong role="status">{t(voiceStatusKeys[state.status])}</strong><span>{state.channel.name}{serverName ? ` · ${serverName}` : ""}</span></button>
-    {state.error && <span role="alert">{state.error}</span>}
-    {state.status === "error" && <button className="link-button" onClick={() => void voice.join(state.channel!)}>{tc("retry")}</button>}
+    <div className={styles.callStatusBody}>
+      <button className={styles.callStatusMain} onClick={onOpen}><strong role="status">{t(voiceStatusKeys[state.status])}</strong><span>{state.channel.name}{serverName ? ` · ${serverName}` : ""}</span></button>
+      {state.error && <span className={styles.callStatusError} role="alert">{state.error}</span>}
+    </div>
+    {state.status === "error" && <button className="button secondary small" onClick={() => void voice.join(state.channel!)}>{tc("retry")}</button>}
     {state.playbackBlocked && <button className="button secondary small" onClick={() => void voice.resumePlayback()}>{t("enablePlayback")}</button>}
   </section>;
 }

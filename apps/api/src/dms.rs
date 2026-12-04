@@ -16,6 +16,9 @@ pub(crate) struct ConversationView {
     last_message_id: Option<String>,
     /// Preview of the newest message; null when empty.
     last_message: Option<LastMessage>,
+    /// When the conversation was opened. With the newest message's time, it
+    /// orders the list: the most recent activity first.
+    started_at: chrono::DateTime<Utc>,
 }
 
 #[derive(Serialize)]
@@ -41,6 +44,7 @@ impl From<crate::entities::message::Model> for LastMessage {
 impl ConversationView {
     fn new(channel: channel::Model, user: UserView, last: Option<LastMessage>) -> Self {
         Self {
+            started_at: channel.created_at,
             channel: channel.into(),
             user,
             last_message_id: last.as_ref().map(|m| m.id.clone()),
@@ -125,7 +129,7 @@ pub(crate) async fn list(
                    WHERE channel_id = d.channel_id ORDER BY id DESC LIMIT 1
                ) latest ON true
                WHERE d.user_a = $1 OR d.user_b = $1
-               ORDER BY latest.id DESC NULLS FIRST, c.created_at DESC, c.id"#,
+               ORDER BY COALESCE(latest.created_at, c.created_at) DESC, latest.id DESC NULLS FIRST, c.id"#,
             [user.id.into()],
         ))
         .await?;
