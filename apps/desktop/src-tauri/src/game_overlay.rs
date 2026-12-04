@@ -5,9 +5,8 @@
 //!
 //! Nothing is injected into the game: the window only sits above it, so it
 //! shows over windowed and borderless fullscreen games, not over exclusive
-//! fullscreen. On Windows, and on Linux in KDE Plasma's Wayland session:
-//! there a layer-shell surface keeps the overlay above the game
-//! (layer_shell.rs), KWin says which window is in front (kwin.rs) and the
+//! fullscreen. On Windows, and on Linux in KDE Plasma and GNOME on Wayland
+//! and in X11 sessions (see `native` for how each one works); on Wayland the
 //! shortcuts go through the GlobalShortcuts portal (ptt.rs).
 //!
 //! Here also live the watcher of the window in the foreground (which game is
@@ -64,7 +63,7 @@ pub struct Foreground {
     pub fullscreen: bool,
 }
 
-/// The desktop and the shell of Windows and of KDE Plasma: never offered as games.
+/// The desktop and the shell of Windows, KDE Plasma and GNOME: never offered as games.
 const SHELL: &[&str] = &[
     "explorer.exe",
     "applicationframehost.exe",
@@ -85,6 +84,9 @@ const SHELL: &[&str] = &[
     "org.kde.polkit-kde-authentication-agent-1",
     "xwaylandvideobridge",
     "org.kde.xwaylandvideobridge",
+    "gnome-shell",
+    "org.gnome.shell",
+    "org.gnome.shell.extensions",
 ];
 
 /// Programs that cover the screen without being games, besides the shell:
@@ -120,6 +122,11 @@ const NOT_GAMES: &[&str] = &[
     "mpv",
     "io.mpv.mpv",
     "org.kde.haruna",
+    "totem",
+    "org.gnome.totem",
+    "org.gnome.showtime",
+    "epiphany",
+    "org.gnome.epiphany",
     "io.github.celluloid_player.celluloid",
     "discord",
     "com.discordapp.discord",
@@ -579,10 +586,28 @@ pub mod native {
             .collect()
     }
 
+    /// Whether the overlay works, in the shape of Linux's answer (`setup` is
+    /// GNOME's extension, which Windows doesn't need).
+    #[derive(Clone, Copy, Debug, serde::Serialize)]
+    pub struct Support {
+        supported: bool,
+        setup: Option<()>,
+    }
+
     /// The overlay over games works on every supported Windows.
     #[tauri::command]
-    pub fn game_overlay_supported() -> bool {
-        true
+    pub fn game_overlay_supported() -> Support {
+        Support {
+            supported: true,
+            setup: None,
+        }
+    }
+
+    /// Only GNOME on Linux has an extension to set up.
+    #[tauri::command]
+    pub fn game_overlay_setup(action: String) -> Result<(), String> {
+        let _ = action;
+        Err("game_overlay_unsupported".into())
     }
 
     /// Nothing to start on Windows: each look at the foreground asks the system.
@@ -793,10 +818,12 @@ pub mod native {
     }
 }
 
-/// What KWin reports about the windows (Linux), and how it becomes the
-/// foreground the page follows. Kept apart from the window code to be tested.
+/// What the window manager reports about the windows (Linux): KWin's script,
+/// the GNOME Shell extension (gnome-extension/extension.js) and X11's
+/// properties (x11_windows.rs) all say it in this shape; and how it becomes
+/// the foreground the page follows. Kept apart from the window code to be tested.
 #[cfg(target_os = "linux")]
-mod kde {
+pub(crate) mod wm {
     use super::{can_add, is_fullscreen, maybe_game, Foreground, Rect, MAX_TITLE};
     use serde::Deserialize;
 
@@ -1022,9 +1049,15 @@ callDBus(__SERVICE__, __PATH__, __INTERFACE__, "Report", JSON.stringify(apps));
 
     /// The open apps from the list KWin reported, without this one.
     pub fn apps(json: &str, own: &Own) -> Vec<(String, String)> {
-        serde_json::from_str::<Vec<App>>(json)
-            .unwrap_or_default()
-            .into_iter()
+        others(
+            serde_json::from_str::<Vec<App>>(json).unwrap_or_default(),
+            own,
+        )
+    }
+
+    /// The open apps, without this one, as (program, title).
+    pub fn others(apps: Vec<App>, own: &Own) -> Vec<(String, String)> {
+        apps.into_iter()
             .filter(|app| !own.owns(&app.class, &app.desktop_file, app.pid))
             .map(|app| (program(&app.class, &app.desktop_file), app.title))
             .collect()
@@ -1145,34 +1178,147 @@ callDBus(__SERVICE__, __PATH__, __INTERFACE__, "Report", JSON.stringify(apps));
     }
 }
 
-/// On Linux, in KDE Plasma's Wayland session: KWin says what is in front
-/// (kwin.rs) and the overlay is a layer-shell surface over the game's
-/// monitor (layer_shell.rs). The window commands are synchronous: GTK only
-/// runs on its main thread, where Tauri runs those.
+/// On Linux the overlay works in three ways, picked once by the session:
+///
+/// - KDE Plasma on Wayland: KWin says what is in front (kwin.rs) and the
+///   overlay is a layer-shell surface over the game's monitor (layer_shell.rs).
+/// - GNOME on Wayland: the app's GNOME Shell extension says what is in front
+///   and keeps the overlay above the game (gnome_shell.rs); the overlay is a
+///   fullscreen window on the game's monitor.
+/// - X11 (GNOME on Xorg and any other desktop): the window manager's
+///   properties say what is in front (x11_windows.rs) and the overlay is an
+///   override-redirect window, which no window manager stacks below the
+///   others. It needs a compositor, for the transparency.
+///
+/// The window commands are synchronous: GTK only runs on its main thread,
+/// where Tauri runs those.
 #[cfg(target_os = "linux")]
 pub mod native {
-    use super::{kde, running_apps, Foreground, Rect, RunningApp, LABEL};
-    use crate::kwin;
+    use super::{running_apps, wm, Foreground, GameOverlay, Rect, RunningApp, LABEL};
     use crate::layer_shell::{self, is_wayland, Keyboard, LayerShell};
     use crate::overlay::{pick_monitor, Target};
+    use crate::{gnome_shell, kwin, x11_windows};
     use gtk::prelude::*;
-    use std::sync::{Arc, Mutex, OnceLock};
+    use serde::Serialize;
+    use std::sync::{atomic::Ordering, Arc, Mutex, OnceLock};
     use std::time::Duration;
-    use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder};
+    use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
-    pub fn foreground_hwnd() -> Option<isize> {
-        None
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Backend {
+        Kde,
+        Gnome,
+        X11,
     }
 
-    /// Plasma's Wayland session with layer-shell: elsewhere nothing says which
-    /// window is in front, or the overlay can't stay above it.
+    static BACKEND: OnceLock<Option<Backend>> = OnceLock::new();
+
+    /// The session's way, found once on the GTK main thread.
+    fn detect() -> Option<Backend> {
+        *BACKEND.get_or_init(|| {
+            let display = gtk::gdk::Display::default()?;
+            if display.type_().name().contains("X11") {
+                return Some(Backend::X11);
+            }
+            if !is_wayland(&display) {
+                return None;
+            }
+            if LayerShell::get().is_some_and(LayerShell::supported) && kwin::available() {
+                return Some(Backend::Kde);
+            }
+            gnome_shell::running().then_some(Backend::Gnome)
+        })
+    }
+
+    /// The session's way, from any thread, once [`detect`] ran (the page asks
+    /// for the support before anything else).
+    fn backend() -> Option<Backend> {
+        BACKEND.get().copied().flatten()
+    }
+
+    /// Runs [`detect`] on the main thread.
+    async fn detect_on_main<R: Runtime>(app: &AppHandle<R>) -> Option<Backend> {
+        if let Some(backend) = BACKEND.get() {
+            return *backend;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        app.run_on_main_thread(move || {
+            let _ = tx.send(detect());
+        })
+        .ok()?;
+        tauri::async_runtime::spawn_blocking(move || rx.recv().ok().flatten())
+            .await
+            .ok()
+            .flatten()
+    }
+
+    /// The window the overlay gives the keyboard back to (X11).
+    pub fn foreground_hwnd() -> Option<isize> {
+        if backend() != Some(Backend::X11) {
+            return None;
+        }
+        x11_windows::active()
+            .and_then(|(_, window)| window)
+            .map(|window| window as isize)
+    }
+
+    /// Whether the overlay works here; in GNOME on Wayland, also where its
+    /// extension stands (`setup`), which the settings help to install.
+    #[derive(Clone, Copy, Debug, Serialize)]
+    pub struct Support {
+        supported: bool,
+        setup: Option<gnome_shell::Setup>,
+    }
+
     #[tauri::command]
-    pub fn game_overlay_supported() -> bool {
-        static SUPPORTED: OnceLock<bool> = OnceLock::new();
-        *SUPPORTED.get_or_init(|| {
-            gtk::gdk::Display::default().is_some_and(|display| is_wayland(&display))
-                && LayerShell::get().is_some_and(LayerShell::supported)
-                && kwin::available()
+    pub async fn game_overlay_supported<R: Runtime>(app: AppHandle<R>) -> Support {
+        match detect_on_main(&app).await {
+            Some(Backend::Gnome) => {
+                let setup = tauri::async_runtime::spawn_blocking(gnome_shell::setup)
+                    .await
+                    .unwrap_or(gnome_shell::Setup::Error);
+                Support {
+                    supported: setup == gnome_shell::Setup::Ready,
+                    setup: Some(setup),
+                }
+            }
+            Some(_) => Support {
+                supported: true,
+                setup: None,
+            },
+            None => Support {
+                supported: false,
+                setup: None,
+            },
+        }
+    }
+
+    /// What the settings do with the GNOME Shell extension.
+    #[derive(Clone, Copy, Debug, serde::Deserialize)]
+    #[serde(rename_all = "lowercase")]
+    pub enum SetupAction {
+        Install,
+        Enable,
+    }
+
+    /// Installs or turns on the GNOME Shell extension; answers where it stands then.
+    #[tauri::command]
+    pub async fn game_overlay_setup<R: Runtime>(
+        app: AppHandle<R>,
+        action: SetupAction,
+    ) -> Result<gnome_shell::Setup, String> {
+        if detect_on_main(&app).await != Some(Backend::Gnome) {
+            return Err("game_overlay_unsupported".into());
+        }
+        tauri::async_runtime::spawn_blocking(move || match action {
+            SetupAction::Install => gnome_shell::install(),
+            SetupAction::Enable => gnome_shell::enable(),
+        })
+        .await
+        .map_err(|_| "gnome_extension_failed".to_string())?
+        .map_err(|error| {
+            eprintln!("noxxie: gnome extension: {error}");
+            "gnome_extension_failed".to_string()
         })
     }
 
@@ -1182,36 +1328,58 @@ pub mod native {
         format!("{}-{what}", app.config().identifier)
     }
 
-    /// The KWin script following the active window, while the watch runs.
+    /// How the window in front is known, while the watch runs.
+    enum Source {
+        /// The KWin script's last report.
+        Kde {
+            latest: Arc<Mutex<Option<wm::Report>>>,
+            _script: Option<kwin::Script>,
+        },
+        /// Asked to the GNOME Shell extension at every look.
+        Gnome,
+        /// Read from the X11 properties at every look.
+        X11,
+        None,
+    }
+
     pub struct Watch {
-        latest: Arc<Mutex<Option<kde::Report>>>,
-        own: kde::Own,
-        _script: Option<kwin::Script>,
+        source: Source,
+        own: wm::Own,
     }
 
     impl Watch {
         pub fn start<R: Runtime>(app: &AppHandle<R>) -> Self {
-            let latest = Arc::new(Mutex::new(None));
-            let sink = latest.clone();
-            let script = kwin::start(
-                script_name(app, "game-watch"),
-                kde::watch_script(&app.config().identifier),
-                Box::new(
-                    move |json| match serde_json::from_str::<kde::Report>(&json) {
-                        Ok(report) => {
-                            *sink.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) =
-                                Some(report);
-                        }
-                        Err(error) => eprintln!("noxxie: game watch: {error}"),
-                    },
-                ),
-            )
-            .map_err(|error| eprintln!("noxxie: game watch: {error}"))
-            .ok();
+            let source = match backend() {
+                Some(Backend::Kde) => {
+                    let latest = Arc::new(Mutex::new(None));
+                    let sink = latest.clone();
+                    let script = kwin::start(
+                        script_name(app, "game-watch"),
+                        wm::watch_script(&app.config().identifier),
+                        Box::new(
+                            move |json| match serde_json::from_str::<wm::Report>(&json) {
+                                Ok(report) => {
+                                    *sink.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) =
+                                        Some(report);
+                                }
+                                Err(error) => eprintln!("noxxie: game watch: {error}"),
+                            },
+                        ),
+                    )
+                    .map_err(|error| eprintln!("noxxie: game watch: {error}"))
+                    .ok();
+                    Source::Kde {
+                        latest,
+                        _script: script,
+                    }
+                }
+                Some(Backend::Gnome) => Source::Gnome,
+                Some(Backend::X11) => Source::X11,
+                None => Source::None,
+            };
             Watch {
-                latest,
-                own: kde::Own::new(&app.config().identifier),
-                _script: script,
+                source,
+                own: wm::Own::new(&app.config().identifier),
             }
         }
     }
@@ -1223,13 +1391,21 @@ pub mod native {
         _app: &AppHandle<R>,
         watch: &Watch,
     ) -> Option<Option<Foreground>> {
-        let latest = watch
-            .latest
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone();
-        match latest {
-            Some(report) => kde::foreground(&report, &watch.own),
+        let report = match &watch.source {
+            Source::Kde { latest, .. } => latest
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .clone(),
+            Source::Gnome => gnome_shell::active().and_then(|json| {
+                serde_json::from_str::<wm::Report>(&json)
+                    .map_err(|error| eprintln!("noxxie: game watch: {error}"))
+                    .ok()
+            }),
+            Source::X11 => x11_windows::active().map(|(report, _)| report),
+            Source::None => None,
+        };
+        match report {
+            Some(report) => wm::foreground(&report, &watch.own),
             None => Some(None),
         }
     }
@@ -1238,10 +1414,22 @@ pub mod native {
     #[tauri::command]
     pub async fn game_list_apps<R: Runtime>(app: AppHandle<R>) -> Vec<RunningApp> {
         let name = script_name(&app, "app-list");
-        let own = kde::Own::new(&app.config().identifier);
+        let own = wm::Own::new(&app.config().identifier);
+        let backend = detect_on_main(&app).await;
         tauri::async_runtime::spawn_blocking(move || {
-            match kwin::ask(name, kde::LIST_SCRIPT.into(), Duration::from_secs(3)) {
-                Ok(json) => running_apps(kde::apps(&json, &own)),
+            let windows = match backend {
+                Some(Backend::Kde) => {
+                    kwin::ask(name, wm::LIST_SCRIPT.into(), Duration::from_secs(3))
+                        .map(|json| wm::apps(&json, &own))
+                }
+                Some(Backend::Gnome) => gnome_shell::windows()
+                    .map(|json| wm::apps(&json, &own))
+                    .ok_or_else(|| "gnome_no_answer".to_string()),
+                Some(Backend::X11) => Ok(wm::others(x11_windows::windows(), &own)),
+                None => Err("game_overlay_unsupported".to_string()),
+            };
+            match windows {
+                Ok(windows) => running_apps(windows),
                 Err(error) => {
                     eprintln!("noxxie: open apps: {error}");
                     Vec::new()
@@ -1252,10 +1440,22 @@ pub mod native {
         .unwrap_or_default()
     }
 
-    /// The desktop's monitor at `rect` (KWin's geometry, in logical pixels).
-    fn gdk_monitor(rect: Rect) -> Option<gtk::gdk::Monitor> {
+    /// The desktop's monitor at `rect` and its index: `rect` in logical pixels
+    /// (KWin's and GNOME's), or in physical ones (X11's), which GDK divides
+    /// by its scale.
+    fn gdk_monitor(rect: Rect, physical: bool) -> Option<(i32, gtk::gdk::Monitor)> {
         let monitors = layer_shell::monitors();
-        let geometry: Vec<_> = monitors.iter().map(|(_, geometry)| *geometry).collect();
+        let geometry: Vec<_> = monitors
+            .iter()
+            .map(|(monitor, (x, y, width, height))| {
+                let scale = if physical {
+                    monitor.scale_factor().max(1)
+                } else {
+                    1
+                };
+                (x * scale, y * scale, width * scale, height * scale)
+            })
+            .collect();
         let target = Target {
             x: Some(rect.x),
             y: Some(rect.y),
@@ -1263,7 +1463,61 @@ pub mod native {
             height: rect.height as u32,
         };
         let index = pick_monitor(&geometry, target)?;
-        monitors.into_iter().nth(index).map(|(monitor, _)| monitor)
+        monitors
+            .into_iter()
+            .nth(index)
+            .map(|(monitor, _)| (index as i32, monitor))
+    }
+
+    /// The overlay's window, hidden, its clicks going through.
+    fn build<R: Runtime>(
+        app: &AppHandle<R>,
+        title: &str,
+        resizable: bool,
+    ) -> Result<(WebviewWindow<R>, gtk::ApplicationWindow), String> {
+        let window = WebviewWindowBuilder::new(
+            app,
+            LABEL,
+            WebviewUrl::App("index.html#game-overlay".into()),
+        )
+        .title(title)
+        .transparent(true)
+        .decorations(false)
+        .shadow(false)
+        .resizable(resizable)
+        .skip_taskbar(true)
+        .always_on_top(true)
+        .focused(false)
+        .focusable(false)
+        .visible(false)
+        .build()
+        .map_err(|error| error.to_string())?;
+        match window.gtk_window() {
+            Ok(gtk_window) => {
+                // Clicks go to the game. On the widget, not only its GdkWindow:
+                // GTK restores the window's input region from the widget's on
+                // every resize, like the one that covers the monitor.
+                gtk_window.input_shape_combine_region(Some(&gtk::cairo::Region::create()));
+                // Never asks for the keyboard while the game is played.
+                gtk_window.set_accept_focus(false);
+                Ok((window, gtk_window))
+            }
+            Err(error) => {
+                let _ = window.destroy();
+                Err(error.to_string())
+            }
+        }
+    }
+
+    fn reveal<R: Runtime>(window: &WebviewWindow<R>) -> Result<(), String> {
+        let shown = (|| -> tauri::Result<()> {
+            window.show()?;
+            window.set_ignore_cursor_events(true)
+        })();
+        shown.map_err(|error| {
+            let _ = window.destroy();
+            error.to_string()
+        })
     }
 
     /// Shows the overlay over `monitor` (the game's), or moves it there.
@@ -1272,61 +1526,108 @@ pub mod native {
         if !monitor.sane() {
             return Err("monitor_invalid".into());
         }
+        match detect() {
+            Some(Backend::Kde) => show_layered(&app, monitor),
+            Some(Backend::Gnome) => show_gnome(&app, monitor),
+            Some(Backend::X11) => show_x11(&app, monitor),
+            None => Err("game_overlay_unsupported".into()),
+        }
+    }
+
+    /// KDE Plasma: a layer-shell surface in the overlay layer of the monitor.
+    fn show_layered<R: Runtime>(app: &AppHandle<R>, monitor: Rect) -> Result<(), String> {
         let shell = LayerShell::get().ok_or("game_overlay_unsupported")?;
-        let gdk_monitor = gdk_monitor(monitor);
+        let gdk_monitor = gdk_monitor(monitor, false).map(|(_, monitor)| monitor);
         if let Some(window) = app.get_webview_window(LABEL) {
             let gtk_window = window.gtk_window().map_err(|error| error.to_string())?;
             // The surface is mapped again on the other monitor.
             shell.set_monitor(gtk_window.upcast_ref(), gdk_monitor.as_ref());
             return Ok(());
         }
-        let window = WebviewWindowBuilder::new(
-            &app,
-            LABEL,
-            WebviewUrl::App("index.html#game-overlay".into()),
-        )
-        .title("noxxie overlay")
-        .transparent(true)
-        .decorations(false)
-        .shadow(false)
-        .resizable(false)
-        .skip_taskbar(true)
-        .always_on_top(true)
-        .focused(false)
-        .focusable(false)
-        .visible(false)
-        .build()
-        .map_err(|error| error.to_string())?;
-        let gtk_window = match window.gtk_window() {
-            Ok(gtk_window) => gtk_window,
-            Err(error) => {
-                let _ = window.destroy();
-                return Err(error.to_string());
-            }
-        };
+        let (window, gtk_window) = build(app, "noxxie overlay", false)?;
         let layered = is_wayland(&gtk_window.display())
             && shell.attach(gtk_window.upcast_ref(), gdk_monitor.as_ref());
         if !layered {
             let _ = window.destroy();
             return Err("game_overlay_unsupported".into());
         }
-        // Clicks go to the game. On the widget, not only its GdkWindow: GTK
-        // restores the window's input region from the widget's on every
-        // resize, like the one the layer surface gets to cover the monitor.
-        gtk_window.input_shape_combine_region(Some(&gtk::cairo::Region::create()));
-        // Never asks for the keyboard while the game is played (the KWin
-        // script also hands the focus back if the desktop gives it anyway).
-        gtk_window.set_accept_focus(false);
+        // The KWin script also hands the focus back if the desktop gives it anyway.
         shell.keyboard(gtk_window.upcast_ref(), Keyboard::None);
-        let shown = (|| -> tauri::Result<()> {
-            window.show()?;
-            window.set_ignore_cursor_events(true)
-        })();
-        if let Err(error) = shown {
-            let _ = window.destroy();
-            return Err(error.to_string());
+        reveal(&window)
+    }
+
+    /// The title that names the overlay's window to the GNOME Shell extension:
+    /// apart for each run of the app.
+    fn gnome_title() -> &'static str {
+        static TITLE: OnceLock<String> = OnceLock::new();
+        TITLE.get_or_init(|| {
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|elapsed| elapsed.as_nanos())
+                .unwrap_or_default();
+            format!(
+                "noxxie overlay {:x}",
+                nanos ^ u128::from(std::process::id())
+            )
+        })
+    }
+
+    /// GNOME on Wayland: a fullscreen window on the monitor, which the
+    /// extension keeps above the game and gives the focus back from.
+    fn show_gnome<R: Runtime>(app: &AppHandle<R>, monitor: Rect) -> Result<(), String> {
+        let target = gdk_monitor(monitor, false);
+        let fullscreen =
+            |gtk_window: &gtk::ApplicationWindow| match (&target, GtkWindowExt::screen(gtk_window))
+            {
+                (Some((index, _)), Some(screen)) => {
+                    gtk_window.fullscreen_on_monitor(&screen, *index)
+                }
+                _ => gtk_window.fullscreen(),
+            };
+        if let Some(window) = app.get_webview_window(LABEL) {
+            let gtk_window = window.gtk_window().map_err(|error| error.to_string())?;
+            fullscreen(&gtk_window);
+            return Ok(());
         }
-        Ok(())
+        let (window, gtk_window) = build(app, gnome_title(), true)?;
+        // Named before it appears, so the extension takes it from the start.
+        if let Err(error) = gnome_shell::track(gnome_title()) {
+            eprintln!("noxxie: gnome overlay: {error}");
+            let _ = window.destroy();
+            return Err("game_overlay_unsupported".into());
+        }
+        fullscreen(&gtk_window);
+        reveal(&window).inspect_err(|_| gnome_shell::untrack())
+    }
+
+    /// X11: an override-redirect window over the monitor, above every window.
+    fn show_x11<R: Runtime>(app: &AppHandle<R>, monitor: Rect) -> Result<(), String> {
+        let area = gdk_monitor(monitor, true).map(|(_, monitor)| monitor.geometry());
+        let place = |gtk_window: &gtk::ApplicationWindow| {
+            if let Some(area) = &area {
+                gtk_window.move_(area.x(), area.y());
+                gtk_window.resize(area.width(), area.height());
+            }
+        };
+        if let Some(window) = app.get_webview_window(LABEL) {
+            let gtk_window = window.gtk_window().map_err(|error| error.to_string())?;
+            place(&gtk_window);
+            return Ok(());
+        }
+        let (window, gtk_window) = build(app, "noxxie overlay", true)?;
+        // Without a compositor the transparent window would hide the game.
+        let composited =
+            GtkWindowExt::screen(&gtk_window).is_some_and(|screen| screen.is_composited());
+        gtk_window.realize();
+        let gdk_window = gtk_window.window();
+        let (true, Some(gdk_window)) = (composited, gdk_window) else {
+            let _ = window.destroy();
+            return Err("game_overlay_unsupported".into());
+        };
+        // Before it is mapped: the window manager never takes it.
+        gdk_window.set_override_redirect(true);
+        place(&gtk_window);
+        reveal(&window)
     }
 
     /// Closes the overlay, if open.
@@ -1334,12 +1635,22 @@ pub mod native {
     pub fn game_overlay_hide<R: Runtime>(app: AppHandle<R>) {
         if let Some(window) = app.get_webview_window(LABEL) {
             let _ = window.destroy();
+            if backend() == Some(Backend::Gnome) {
+                gnome_shell::untrack();
+            }
         }
     }
 
+    /// The X11 window of the overlay.
+    fn xid(gtk_window: &gtk::ApplicationWindow) -> Option<u32> {
+        let gdk_window = gtk_window.window()?;
+        let x11 = gdk_window.downcast::<gdkx11::X11Window>().ok()?;
+        u32::try_from(x11.xid()).ok()
+    }
+
     /// In the interactive mode the overlay takes the mouse and the keyboard
-    /// (to move or hide the widget); after it, KWin gives the keyboard back
-    /// to the window in front, the game.
+    /// (to move or hide the widget); after it, the keyboard goes back to the
+    /// game.
     #[tauri::command]
     pub fn game_overlay_interactive<R: Runtime>(
         app: AppHandle<R>,
@@ -1349,29 +1660,60 @@ pub mod native {
             return Ok(());
         };
         let gtk_window = window.gtk_window().map_err(|error| error.to_string())?;
-        // The widget's input region, which GTK keeps across resizes (see game_overlay_show).
+        // The widget's input region, which GTK keeps across resizes (see `build`).
         if interactive {
             gtk_window.input_shape_combine_region(None);
         } else {
             gtk_window.input_shape_combine_region(Some(&gtk::cairo::Region::create()));
         }
-        if let Some(shell) = LayerShell::get() {
-            let keyboard = if interactive {
-                Keyboard::Exclusive
-            } else {
-                Keyboard::None
-            };
-            shell.keyboard(gtk_window.upcast_ref(), keyboard);
-        }
-        (|| -> tauri::Result<()> {
-            window.set_focusable(interactive)?;
-            window.set_ignore_cursor_events(!interactive)?;
-            if interactive {
-                window.set_focus()?;
+        window
+            .set_ignore_cursor_events(!interactive)
+            .map_err(|error| error.to_string())?;
+        match backend() {
+            Some(Backend::Kde) => {
+                if let Some(shell) = LayerShell::get() {
+                    let keyboard = if interactive {
+                        Keyboard::Exclusive
+                    } else {
+                        Keyboard::None
+                    };
+                    shell.keyboard(gtk_window.upcast_ref(), keyboard);
+                }
+                // KWin gives the keyboard back to the window in front, the game.
+                (|| -> tauri::Result<()> {
+                    window.set_focusable(interactive)?;
+                    if interactive {
+                        window.set_focus()?;
+                    }
+                    Ok(())
+                })()
+                .map_err(|error| error.to_string())
             }
-            Ok(())
-        })()
-        .map_err(|error| error.to_string())
+            Some(Backend::Gnome) => {
+                gtk_window.set_accept_focus(interactive);
+                // Only the Shell may move the focus between windows on Wayland.
+                gnome_shell::interactive(interactive).map_err(|error| {
+                    eprintln!("noxxie: gnome overlay: {error}");
+                    "game_overlay_interactive_failed".to_string()
+                })
+            }
+            Some(Backend::X11) => {
+                if interactive {
+                    if let Some(overlay) = xid(&gtk_window) {
+                        x11_windows::focus(overlay, false);
+                    }
+                } else {
+                    let game = app.state::<GameOverlay>().game.load(Ordering::SeqCst);
+                    if let Ok(game) = u32::try_from(game) {
+                        if game != 0 {
+                            x11_windows::focus(game, true);
+                        }
+                    }
+                }
+                Ok(())
+            }
+            None => Ok(()),
+        }
     }
 }
 

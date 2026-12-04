@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { gameOverlay } from "@/lib/gameOverlay";
 import { gameOverlayPrefs, setGameOverlayPrefs } from "@/lib/gameOverlayPrefs";
-import { GameOverlaySettings } from "./GameOverlaySettings";
+import { GameOverlaySettings, GnomeSetupCard } from "./GameOverlaySettings";
 
-afterEach(() => setGameOverlayPrefs({ games: {} }));
+afterEach(() => {
+  setGameOverlayPrefs({ games: {} });
+  vi.restoreAllMocks();
+});
 
 describe("GameOverlaySettings", () => {
   it("adds a game by hand among the open apps, leaving out the known ones", async () => {
@@ -34,5 +37,30 @@ describe("GameOverlaySettings", () => {
     render(<GameOverlaySettings userName="Levi" onShortcuts={onShortcuts} />);
     fireEvent.click(screen.getByRole("button", { name: "Alterar em Atalhos" }));
     expect(onShortcuts).toHaveBeenCalledOnce();
+  });
+
+  it("installs the GNOME extension when it is missing", async () => {
+    const setup = vi.spyOn(gameOverlay, "setupGnome").mockResolvedValue();
+    render(<GnomeSetupCard setup="missing" />);
+    fireEvent.click(screen.getByRole("button", { name: "Instalar extensão" }));
+    expect(setup).toHaveBeenCalledWith("install");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Instalar extensão" })).toBeEnabled());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("asks to log in again, and only checks again until then", () => {
+    const refresh = vi.spyOn(gameOverlay, "refreshSupport").mockResolvedValue();
+    render(<GnomeSetupCard setup="relogin" />);
+    expect(screen.getByText(/Saia da sessão e entre de novo/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /extensão/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Verificar de novo" }));
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("turns the extension on, and says when it can't", async () => {
+    vi.spyOn(gameOverlay, "setupGnome").mockRejectedValue(new Error("gnome_extension_failed"));
+    render(<GnomeSetupCard setup="disabled" />);
+    fireEvent.click(screen.getByRole("button", { name: "Ativar extensão" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não deu certo");
   });
 });

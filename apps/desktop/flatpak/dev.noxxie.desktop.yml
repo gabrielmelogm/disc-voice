@@ -38,6 +38,12 @@ finish-args:
   # The overlay over games asks KDE Plasma's window manager which window is in
   # front, through a script it runs (src-tauri/src/kwin.rs).
   - --talk-name=org.kde.KWin
+  # In GNOME on Wayland, the app's GNOME Shell extension does it and keeps the
+  # overlay above the game (src-tauri/src/gnome_shell.rs): the app installs it
+  # in its own folder, turns it on and talks to it.
+  - --talk-name=dev.noxxie.GnomeOverlay
+  - --talk-name=org.gnome.Shell.Extensions
+  - --filesystem=~/.local/share/gnome-shell/extensions/noxxie-overlay@noxxie.dev:create
   # The camera and the screen go through the XDG portals (disc-video), links
   # through the OpenURI portal: no permission needed.
 modules:

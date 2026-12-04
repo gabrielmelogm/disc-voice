@@ -42,6 +42,10 @@ symphonia = { version = "0.5", default-features = false, features = ["mp3"] }
 webkit2gtk = { version = "2.0", features = ["v2_38"] }
 # The window over the shared monitor (overlay.rs): the same GTK as Tauri's.
 gtk = "0.18"
+# The X11 window of the overlay over games, to give it the keyboard (game_overlay.rs).
+gdkx11 = "0.18"
+# What the window manager of an X11 session says about the windows (x11_windows.rs).
+x11rb = { version = "0.13", features = ["randr"] }
 # The XDG GlobalShortcuts portal, for push-to-talk on Wayland (ptt.rs).
 gio = "0.18"
 # Checks for the AppIndicator library before the tray uses it (it panics without it).

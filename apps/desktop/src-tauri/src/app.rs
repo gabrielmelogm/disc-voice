@@ -362,6 +362,7 @@ pub fn run() {
             game_overlay::native::game_overlay_interactive,
             game_overlay::native::game_list_apps,
             game_overlay::native::game_overlay_supported,
+            game_overlay::native::game_overlay_setup,
             game_overlay::game_watch_start,
             game_overlay::game_watch_stop,
             game_overlay::game_overlay_bind,
