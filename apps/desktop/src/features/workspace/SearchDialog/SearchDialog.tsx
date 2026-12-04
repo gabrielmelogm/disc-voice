@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { CircleUserRound, LoaderCircle, MessageSquareText, Search, SquareSlash, Volume2 } from "lucide-react";
+import { CircleUserRound, LoaderCircle, MessageSquareText, Search, SquareSlash, Volume2, X } from "lucide-react";
 import type { Channel, ChannelHit, MessageHit, SearchResults, Server, User } from "@noxxie/shared";
 import { api, message } from "@/lib/api";
 import { messageTime } from "@/lib/display";
@@ -321,6 +321,8 @@ export function SearchDialog({ onClose, onPick, servers = [], serverId = null, c
           }
         }} />
       <kbd>Esc</kbd>
+      {/* On a phone there is no Esc: the screen-wide search closes here. */}
+      <button type="button" className={`icon-button ${styles.searchClose}`} aria-label={tc("close")} title={tc("close")} onClick={onClose}><X size={18} /></button>
     </div>
     <div ref={resultsRef} id="search-results" className={styles.searchResults} role="listbox" aria-label={t("results")} aria-busy={loading || running}>
       <span ref={pill} className="glide-menu__pill" aria-hidden="true" />

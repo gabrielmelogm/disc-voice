@@ -26,9 +26,45 @@
 .dm-backdrop.expanded { padding: 16px 16px 88px; }
 .dm-backdrop.expanded .dm-dialog { max-width: none; max-height: none; }
 
+.dm-back { display: none; }
+
+/* Phone: layers. The channel list fills the screen; a channel (text or voice) opens over it, sliding in
+   from the right, and "voltar" slides it away to show the list again (see `Pane` in ServerWorkspace). */
 @media (max-width: 720px) {
-  .workspace-body { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
-  .dm-backdrop { padding: 12px 12px 88px; }
-  .dm-dialog > :global(.sidebar) { display: none; }
+  .workspace-body { grid-template-columns: minmax(0, 1fr); }
+  .workspace-body > :global(.stage) {
+    position: absolute; inset: 0; z-index: 1;
+    transform: translateX(100%); visibility: hidden;
+    transition: transform .26s cubic-bezier(.2, .8, .2, 1), visibility 0s linear .26s;
+  }
+  .workspace-body[data-pane="open"] > :global(.stage) {
+    transform: none; visibility: visible; box-shadow: var(--shadow-md);
+    transition: transform .26s cubic-bezier(.2, .8, .2, 1), visibility 0s;
+  }
+  /* The list scrolls clear of the dock. */
+  .workspace-body > :global(.sidebar) { padding-bottom: 96px; }
+  .connection-banner { top: auto; bottom: 84px; }
+  .bar-dock { bottom: max(8px, env(safe-area-inset-bottom)); padding: 0 8px; }
+
+  /* Direct messages fill the screen above the dock. */
+  .dm-backdrop, .dm-backdrop.expanded { padding: 0 0 80px; background: var(--surface); }
+  .dm-dialog { max-height: none; border-radius: 0; box-shadow: none; }
+  .dm-dialog > :global(.sidebar) { flex: 1; width: auto; }
+  /* The same layers for direct messages: the conversation (or friends) slides over the list. */
+  .dm-stage {
+    position: absolute; inset: 0; z-index: 1; background: var(--surface);
+    transform: translateX(100%); visibility: hidden;
+    transition: transform .26s cubic-bezier(.2, .8, .2, 1), visibility 0s linear .26s;
+  }
+  .dm-dialog[data-pane="open"] > .dm-stage { transform: none; visibility: visible; transition: transform .26s cubic-bezier(.2, .8, .2, 1), visibility 0s; }
+  .dm-dialog[data-pane="list"] > :not(:global(.sidebar)):not(.dm-stage) { display: none; }
+  .dm-expand { display: none; }
+  /* Back and close sit on the header's first row (12px padding + a 42px row: centered at 33px). */
+  .dm-back { display: grid; position: absolute; top: 15px; left: 12px; z-index: 1; background: var(--fill); color: var(--ink); }
+  .dm-close { top: 15px; right: 12px; }
+  .dm-stage :global(.channel-header) { padding-left: 60px; padding-right: 60px; }
+  /* A conversation's header has no tabs below: room under its row, as above it. */
+  .dm-stage :global(.channel-header):not(:has(:global(.channel-tabs))) { padding-bottom: 12px; }
 }
 .notice-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 16px 0; padding: 8px 8px 8px 14px; border-radius: var(--radius-md); background: var(--warning-soft); color: var(--warning-text); font-size: 14px; font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .workspace-body > :global(.stage), .dm-stage { transition: none !important; } }

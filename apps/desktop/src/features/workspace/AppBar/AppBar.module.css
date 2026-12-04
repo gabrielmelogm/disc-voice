@@ -25,9 +25,27 @@
 .bar-tip span { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
 .bar-tip-anchor:hover .bar-tip, .bar-tip-anchor:focus-within .bar-tip { opacity: 1; visibility: visible; }
 .bar-avatar { display: grid; place-items: center; width: 44px; height: 44px; flex: none; padding: 0; border: 0; border-radius: var(--radius-full); background: none; }
-@media (max-width: 720px) {
-  .server-switch-name { display: none; }
-}
+/* Steps the bar takes when it runs out of room (`FIT` and `useBarFit` in AppBar.tsx). */
+.no-name .server-switch-name { display: none; }
+.no-name .server-switch { gap: 4px; padding-right: 8px; }
+.no-arrows .split-button > :global(.menu-anchor) { display: none; }
+.no-arrows .split-button > :global(.bar-button), .no-arrows .split-button > .bar-tip-anchor > :global(.bar-button) { width: 44px; padding: 0; border-radius: var(--radius-full); }
+/* Dense: smaller buttons, closer together. The bar keeps the size of what it holds (centered by the dock). */
+.app-bar.dense { gap: 4px; padding: 4px; }
+.dense .bar-group { gap: 4px; }
+.dense .bar-divider { display: none; }
+/* The buttons keep their full size (easy to tap); only the gaps and the dividers go. */
+.dense .server-switch { flex: none; gap: 2px; padding: 0 6px; }
+.dense :global(.bar-button).wide { width: 52px; }
+/* Last resort: the buttons shrink, down to a size still easy to tap. */
+.squeeze > *, .squeeze .bar-group, .squeeze .bar-group > * { min-width: 0; }
+.squeeze :global(.bar-button), .squeeze .bar-avatar, .squeeze .split-button, .squeeze .bar-tip-anchor,
+.squeeze .split-button > :global(.bar-button), .squeeze .split-button > .bar-tip-anchor > :global(.bar-button) { flex: 0 1 40px; width: auto; min-width: 32px; }
+.squeeze :global(.bar-button).wide { flex-basis: 48px; }
+/* The camera and the screen behind "⋯": a short row above the button. */
+.more-controls { position: absolute; left: 50%; bottom: calc(100% + 12px); z-index: 10; display: flex; gap: 6px; padding: 6px; transform: translateX(-50%); border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--shadow-md), 0 0 0 1px var(--line); }
+.more-controls :global(.bar-button), .more-controls .split-button { flex: none; width: 44px; height: 44px; min-width: 0; }
+@media (hover: none) { .bar-tip { display: none; } }
 .bar-badge { position: absolute; top: -4px; right: -4px; display: flex; pointer-events: none; }
 .bar-badge :global(.count-badge) { box-shadow: 0 0 0 2px var(--surface-raised); }
 

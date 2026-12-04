@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { LogIn, Maximize2, MessageSquareText, Minimize2, Plus, RefreshCw, WifiOff, X } from "lucide-react";
+import { ArrowLeft, LogIn, Maximize2, MessageSquareText, Minimize2, Plus, RefreshCw, WifiOff, X } from "lucide-react";
 import type { Channel, DiscordAccount, Server, User, VoiceParticipant } from "@noxxie/shared";
 import { api, message } from "@/lib/api";
 import { accessOf, can, rolesOf, type Access, type MemberBadge } from "@/lib/roles";
@@ -21,6 +21,7 @@ import { usePresenceStatus } from "@/hooks/usePresenceStatus";
 import { useNotifications } from "@/hooks/useNotifications";
 import { useRealtime } from "@/hooks/useRealtime";
 import { useStableCallback } from "@/hooks/useStableCallback";
+import { isCompact, useCompact } from "@/hooks/useCompact";
 import { synced } from "@/lib/realtime";
 import { useUnread } from "@/hooks/useUnread";
 import { useVoice } from "@/hooks/useVoice";
@@ -59,6 +60,8 @@ import { CallStatus, VoiceChannel, VoiceDevices } from "@/features/voice/VoiceCh
 import styles from "./ServerWorkspace.module.css";
 
 type View = "server" | "dms";
+/** On a phone only one shows at a time: the list (channels or conversations) or what is open from it. */
+type Pane = "list" | "open";
 
 const LAST_CHANNELS_KEY = "noxxie.lastChannels";
 
@@ -140,9 +143,13 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
   const [dmId, setDmId] = useState<string | null>(null);
   const [newDm, setNewDm] = useState(false);
   const [dmError, setDmError] = useState("");
-  const [detailsOpen, setDetailsOpen] = useState(true);
+  const compact = useCompact();
+  const [pane, setPane] = useState<Pane>("list");
+  const [dmPane, setDmPane] = useState<Pane>("list");
+  // On a phone the panel would cover the whole chat: it opens only when asked.
+  const [detailsOpen, setDetailsOpen] = useState(() => !isCompact());
   const [detailsWidth, setDetailsWidth] = usePanelWidth("noxxie.detailsWidth", 320, DETAILS_MIN, DETAILS_MAX);
-  const [profileOpen, setProfileOpen] = useState(true);
+  const [profileOpen, setProfileOpen] = useState(() => !isCompact());
   /** Width of the call chat panel while it is open. */
   const [roomPanel, setRoomPanel] = useState<number | null>(null);
   const dmDialog = useRef<HTMLDivElement>(null);
@@ -216,7 +223,9 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
     user,
     status: myStatus.status,
     voiceState,
-    viewingChannelId: view === "dms" ? conversation?.channel.id ?? null : view === "server" && channel && channel.type !== "dm" ? channel.id : null,
+    // On a phone, a list on screen hides the channel or conversation behind it.
+    viewingChannelId: compact && (view === "dms" ? dmPane : pane) === "list" ? null
+      : view === "dms" ? conversation?.channel.id ?? null : view === "server" && channel && channel.type !== "dm" ? channel.id : null,
     channels,
   });
 
@@ -385,12 +394,15 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
   function selectServer(next: Server) {
     setFocusMessage(null);
     setSelected(next.id);
+    // On a phone, another server starts on its channel list.
+    if (next.id !== selected) setPane("list");
     show("server");
   }
 
   function openChannel(next: Channel) {
     setFocusMessage(null);
     if (next.serverId === selected) setChannelId(next.id);
+    setPane("open");
     show("server");
   }
 
@@ -400,6 +412,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
       pendingChannel.current = id;
       setSelected(serverId);
     } else setChannelId(id);
+    setPane("open");
     show("server");
   }
 
@@ -411,6 +424,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
       pendingChannel.current = last ?? null;
       setSelected(next.id);
     } else if (last && channels.some(c => c.id === last)) setChannelId(last);
+    setPane("open");
     show("server");
   }
 
@@ -431,6 +445,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
     const opened = dms.conversations.find(c => c.user.id === person.id) ?? await dms.open(person.id);
     setDmError("");
     setDmId(opened.channel.id);
+    setDmPane("open");
     setSettingsOpen(false);
     show("dms");
   }
@@ -457,6 +472,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
         pendingChannel.current = voiceState.channel.id;
         setSelected(voiceState.channel.serverId);
       } else setChannelId(voiceState.channel.id);
+      setPane("open");
       show("server");
       return;
     }
@@ -532,6 +548,11 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
   const showDetails = channel?.type === "text" && detailsOpen;
   const showProfile = dmsOpen && !!conversation && profileOpen;
   const panelWidth = showDetails ? detailsWidth : viewingRoom ? roomPanel : null;
+  // Without a server there is no list to go back to: the welcome screen shows.
+  const serverPane: Pane = server && !loading ? pane : "open";
+  const listHidden = compact && serverPane === "list";
+  const backToChannels = compact ? <button type="button" className="icon-button back-button" aria-label={t("backToChannels")} title={t("backToChannels")}
+    onClick={() => setPane("list")}><ArrowLeft size={20} /></button> : undefined;
 
   const profileMessage = (person: User) => {
     void messagePerson(person).catch(cause => { setDmError(message(cause)); show("dms"); });
@@ -557,7 +578,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
     <GameOverlayHost state={voiceState} voice={voice} />
     {/* In the tray for a while: nothing drawn, so its memory goes back (see useTraySleep). */}
     {!asleep && <>
-    <div className={styles.workspaceBody} inert={dmsOpen} {...SLEEPS_IN_TRAY}>
+    <div className={styles.workspaceBody} data-pane={serverPane} inert={dmsOpen} {...SLEEPS_IN_TRAY}>
     {server ? <ChannelSidebar server={server} channels={channels} channelId={channelId} unread={unread.counts}
       participants={participants} voiceState={voiceState} calls={voice} selfId={user.id} loading={channelLoading} error={channelError}
       onSelect={openChannel} onJoin={joinVoice}
@@ -580,18 +601,18 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
         : channelLoading && !channel ? <div className="empty-state" role="status">{t("loadingChannels")}</div>
         : channel?.type === "text" ? <main className="channel-main"><ChannelHeader channel={channel} memberCount={members.members.length}
           tab={pinsOpen === channel.id ? "pins" : "chat"} onTab={tab => setPinsOpen(tab === "pins" ? channel.id : null)} pinCount={pins.pins.length}
-          detailsOpen={detailsOpen} onDetails={() => setDetailsOpen(open => !open)} />
+          detailsOpen={detailsOpen} onDetails={() => setDetailsOpen(open => !open)} back={backToChannels} />
           {pinsOpen === channel.id ? <PinnedMessages channel={channel} pins={pins} self={user}
             onJump={messageId => { setFocusMessage({ channelId: channel.id, messageId, nonce: Date.now() }); setPinsOpen(null); }} />
           : <TextChannel key={`${channel.id}:${focusMessage?.channelId === channel.id ? focusMessage.nonce : ""}`} channel={channel} realtime={realtime.client} revision={serverSync} self={user}
           members={people} focusId={focusMessage?.channelId === channel.id ? focusMessage.messageId : undefined} readState={unread.loaded ? unread.reads[channel.id] ?? null : undefined}
-          covered={dmsOpen} servers={servers} onJoined={onServerJoined} onInviteOpen={openInvite}
+          covered={dmsOpen || listHidden} servers={servers} onJoined={onServerJoined} onInviteOpen={openInvite}
           onRead={readChannel} />}
           {showDetails && <ChannelDetails user={user} selfStatus={myStatus.status} members={members} voiceChannels={voiceChannels} participants={participants}
             voiceState={voiceState} onShowMembers={() => setMembersOpen(true)} width={detailsWidth} onResize={setDetailsWidth} onClose={() => setDetailsOpen(false)} />}
         </main>
         : channel?.type === "voice" ? <VoiceChannel channel={channel} voice={voice} state={voiceState} online={realtime.status === "connected"} pip={pip.active}
-          realtime={realtime.client} revision={serverSync} self={user} members={people} rooms={voiceChannels} onPanel={setRoomPanel}
+          realtime={realtime.client} revision={serverSync} self={user} members={people} rooms={voiceChannels} onPanel={setRoomPanel} back={backToChannels}
           onBack={() => { const text = channels.find(c => c.type === "text"); if (text) openChannel(text); }}
           participants={voiceState.channel?.id === channel.id && inCall ? voiceState.participants : participants[channel.id] || []} />
         : <div className="empty-state">
@@ -610,18 +631,20 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
     </div>
 
     {dmsOpen && <ServerRolesProvider value={null}><div className={`${styles.dmBackdrop} ${dmExpanded ? styles.expanded : ""}`} {...SLEEPS_IN_TRAY} onClick={event => { if (event.target === event.currentTarget) show("server"); }}>
-      <div className={styles.dmDialog} role="dialog" aria-modal="true" aria-label={t("directMessages")} ref={dmDialog} tabIndex={-1}
+      <div className={styles.dmDialog} data-pane={dmPane} role="dialog" aria-modal="true" aria-label={t("directMessages")} ref={dmDialog} tabIndex={-1}
         onKeyDown={event => { if (event.key === "Escape" && !event.defaultPrevented) { event.stopPropagation(); show("server"); } }}>
         <DirectMessagesSidebar conversations={dms.conversations} selectedId={dmId} selfId={user.id} unread={unread.counts} presence={presence}
           friendsOpen={!dmId} requests={friends.incoming.length} loading={dms.loading}
-          error={dmError || dms.error} onSelect={next => { setDmError(""); setDmId(next.channel.id); }} onFriends={() => { setDmError(""); setDmId(null); }}
+          error={dmError || dms.error} onSelect={next => { setDmError(""); setDmId(next.channel.id); setDmPane("open"); }} onFriends={() => { setDmError(""); setDmId(null); setDmPane("open"); }}
           onNew={() => setNewDm(true)} onRetry={() => { setDmError(""); dms.retry(); }} />
         <div className={styles.dmStage}>
+          {compact && <button type="button" className={`icon-button ${styles.dmBack}`} aria-label={t("backToConversations")} title={t("backToConversations")}
+            onClick={() => setDmPane("list")}><ArrowLeft size={18} /></button>}
           {dmId
             ? <DirectMessages conversation={conversation} realtime={realtime.client} revision={accountSync} self={user}
               servers={servers} onJoined={acceptServer} onInviteOpen={code => setDialog({ kind: "join", code })}
               readState={conversation && unread.loaded ? unread.reads[conversation.channel.id] ?? null : undefined}
-              onRead={unread.markRead} onNew={() => setNewDm(true)} profileOpen={profileOpen} onProfile={() => setProfileOpen(open => !open)} />
+              onRead={unread.markRead} onNew={() => setNewDm(true)} covered={compact && dmPane === "list"} profileOpen={profileOpen} onProfile={() => setProfileOpen(open => !open)} />
             : <FriendsPage friends={friends} selfId={user.id} onMessage={messagePerson} />}
           <button type="button" className={`icon-button ${styles.dmClose}`} aria-label={t("closeMessages")} title={t("closeMessages")} onClick={() => show("server")}><X size={18} /></button>
           <button type="button" className={`icon-button ${styles.dmExpand}`} aria-pressed={dmExpanded}
@@ -640,7 +663,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
           viewingCall={viewingCall} onOpenCall={goToVoice} dmUnread={unread.dmUnread} onSelectServer={selectServer}
           onCreateServer={() => setDialog({ kind: "create" })} onJoinServer={() => setDialog({ kind: "join" })}
           onManageServers={() => setServersOpen(true)} onLeaveServer={() => setLeavingServer(true)}
-          onDms={() => show(view === "dms" ? "server" : "dms")} onVoice={goToVoice}
+          onDms={() => { if (view !== "dms") setDmPane("list"); show(view === "dms" ? "server" : "dms"); }} onVoice={goToVoice} compact={compact}
           onSettings={() => openSettings("overview")} onVoiceSettings={() => openSettings("voice")} onSearch={() => setSearching(true)} onFiles={() => setFilesOpen(true)}
           onAskScreen={() => setAskingScreen(true)} />
       </div>

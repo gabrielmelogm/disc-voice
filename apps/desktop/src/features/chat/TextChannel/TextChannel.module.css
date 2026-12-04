@@ -123,3 +123,4 @@
 .reply-bar strong { color: var(--ink); }
 .room-composer .reply-bar { margin: 0; border-radius: var(--radius-md); }
 @keyframes typing-dot { 0%, 60%, 100% { opacity: .3; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-2px); } }
+@media (max-width: 720px) { .enter-hint { display: none; } }

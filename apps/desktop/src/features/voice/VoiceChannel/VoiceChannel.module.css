@@ -141,3 +141,13 @@
 .call-left h2 { margin: 0; font-size: 22px; line-height: 28px; }
 .call-left :global(.button-row) { justify-content: center; gap: 8px; padding-top: 4px; }
 .pop-out-error { margin: 8px 16px 0; color: var(--danger-text); font-size: 13px; }
+
+/* Phone: the room's name keeps its room; the chat button shrinks to its icon (its label stays for screen readers). */
+@media (max-width: 720px) {
+  .call-stage { padding: 12px 12px 96px; }
+  .call-header h1 { min-width: 0; }
+  .call-header-end > span { display: none; }
+  .call-stage .open-chat { gap: 0; width: 36px; height: 36px; padding: 0; justify-content: center; font-size: 0; }
+  .call-grid { grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); align-content: start; }
+  .stage-header .viewers { display: none; }
+}

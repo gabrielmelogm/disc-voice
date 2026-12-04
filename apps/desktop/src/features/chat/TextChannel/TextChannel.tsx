@@ -1136,7 +1136,8 @@ export const TextChannel = memo(function TextChannel({ channel, realtime, revisi
         {emojiButton}
         {gifButton}
         {/* Who is typing takes the hint's place, so the composer never jumps. */}
-        <span className={styles.composerHint} aria-live="polite">{typingIndicator || (uploading ? t("waitingUploads") : t("enterHint"))}</span>
+        {/* The keyboard tip is left out on a phone (no Enter key to speak of); who is typing still shows. */}
+        <span className={styles.composerHint} aria-live="polite">{typingIndicator || (uploading ? t("waitingUploads") : <span className={styles.enterHint}>{t("enterHint")}</span>)}</span>
         <button className="button primary small" type="submit" disabled={!canSend} aria-label={t("sendMessage")}><SendHorizontal size={16} />{common.t("send")}</button>
       </div>
     </form>}

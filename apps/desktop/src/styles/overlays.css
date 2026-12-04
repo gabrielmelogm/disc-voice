@@ -29,3 +29,16 @@
 .popover-menu button .menu-text { display: flex; flex-direction: column; white-space: normal; }
 .popover-menu button .menu-text small { color: var(--ink-subtle); font-size: 12px; font-weight: 500; white-space: normal; }
 .popover-menu button span.presence-dot, .presence-dot { flex: none; display: block; width: 12px; height: 12px; border-radius: 50%; background: var(--presence, var(--offline)); }
+
+/* Phone: every dialog takes the whole screen. `!important` because each dialog sizes itself in its own
+   sheet (some with `[open]`), and this one rule must win over all of them. */
+@media (max-width: 720px) {
+  dialog[open] {
+    inset: 0;
+    width: 100% !important; height: 100% !important; height: 100dvh !important;
+    max-width: none !important; max-height: none !important;
+    margin: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+  }
+  .action-dialog[open] { padding: 20px 16px max(20px, env(safe-area-inset-bottom)); overflow-y: auto; }
+  .action-dialog[open] > .dialog-actions { margin-top: auto; }
+}

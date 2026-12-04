@@ -78,6 +78,18 @@ describe("in-call navigation", () => {
     expect(screen.getByRole("menuitem", { name: "Abrir servidor Clube do Livro" })).not.toHaveTextContent("Em chamada");
   });
 
+  it("fits a phone: search moves into the account menu and an unsupported screen share leaves the bar", async () => {
+    const onSearch = vi.fn();
+    render(<AppBar user={user} servers={[studio]} server={studio} view="server" voice={voice() as unknown as Voice}
+      voiceState={state({ screenSupported: false })} viewingCall onSelectServer={vi.fn()} onCreateServer={vi.fn()} onJoinServer={vi.fn()}
+      onDms={vi.fn()} onVoice={vi.fn()} onSettings={vi.fn()} onVoiceSettings={vi.fn()} onSearch={onSearch} compact />);
+    expect(screen.queryByRole("button", { name: "Buscar mensagens, pessoas e canais" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Compartilhar/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Sua conta e configurações" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Buscar mensagens, pessoas e canais" }));
+    expect(onSearch).toHaveBeenCalled();
+  });
+
   it("hides every indicator once the call ends", () => {
     render(bar(state({ status: "idle", channel: null, since: null, participants: [] }), false));
     expect(screen.queryByRole("group", { name: "Você está em uma chamada" })).not.toBeInTheDocument();

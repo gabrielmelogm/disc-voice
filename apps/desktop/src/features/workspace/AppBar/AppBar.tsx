@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
-  Check, ChevronUp, Cloud, DoorOpen, HeadphoneOff, Headphones, Home, LayoutGrid, LoaderCircle, LogIn, MessageCircle, Mic, MicOff, MonitorOff, MonitorUp,
+  Check, ChevronUp, Cloud, DoorOpen, HeadphoneOff, Headphones, Home, LayoutGrid, LoaderCircle, LogIn, MessageCircle, Mic, MicOff, MonitorOff, MonitorUp, MoreHorizontal,
   PhoneOff, Plus, Search, Settings2, Video, VideoOff,
 } from "lucide-react";
 import type { ChosenStatus, Server, User } from "@noxxie/shared";
@@ -193,6 +193,45 @@ export function DeafenButton({ voice, state }: { voice: Voice; state: VoiceState
   </ShortcutHint>;
 }
 
+/**
+ * How much the bar gives up to fit its width, one step at a time (each step keeps the ones before):
+ * the server's name, then search and files go into the account menu, then the device arrows
+ * (their choices stay in Configurações → Voz), then a denser bar, then the camera and the screen
+ * behind "⋯" in a call, and last the buttons shrink.
+ */
+const FIT = { full: 0, noName: 1, group: 2, noArrows: 3, dense: 4, more: 5, squeeze: 6 } as const;
+
+/**
+ * The fewest steps of `FIT` with which the bar fits, from `min` up. Measured again when the room
+ * around the bar changes and when `content` (what the bar holds) does.
+ */
+function useBarFit(ref: RefObject<HTMLElement | null>, min: number, content: string) {
+  const [level, setLevel] = useState(min);
+  const [room, setRoom] = useState(0);
+  // A new measure starts from `min`; until that render lands, the old level's overflow means nothing.
+  const restarting = useRef(false);
+  useEffect(() => {
+    const host = ref.current?.parentElement;
+    if (!host || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => setRoom(Math.round(entry.contentRect.width)));
+    observer.observe(host);
+    return () => observer.disconnect();
+  }, [ref]);
+  useLayoutEffect(() => {
+    restarting.current = true;
+    setLevel(min);
+  }, [min, room, content]);
+  useLayoutEffect(() => {
+    if (restarting.current) {
+      restarting.current = false;
+      if (level !== min) return;
+    }
+    const bar = ref.current;
+    if (bar && level < FIT.squeeze && bar.scrollWidth > bar.clientWidth + 1) setLevel(level + 1);
+  });
+  return level;
+}
+
 /** Small green headphones on a server's icon: the call is there. */
 function CallMark({ children, on }: { children: ReactNode; on: boolean }) {
   return <span className="call-mark-host">{children}{on && <span className="call-mark" aria-hidden="true"><Headphones size={10} /></span>}</span>;
@@ -204,8 +243,13 @@ function CallMark({ children, on }: { children: ReactNode; on: boolean }) {
  * shrinks them into a green chip anywhere else (`away`). Outside a call
  * (`app`) the mic and headphones stay, so the user can mute before joining.
  */
-export function AppBar({ user, status = "online", chosenStatus = status, onStatus = () => {}, servers, server, view, voice, voiceState, viewingCall = false, onOpenCall, dmUnread = 0, onSelectServer, onCreateServer, onJoinServer, onManageServers, onLeaveServer, onDms, onVoice, onSettings, onVoiceSettings, onSearch, onFiles, onAskScreen }: {
+export function AppBar({ user, status = "online", chosenStatus = status, onStatus = () => {}, servers, server, view, voice, voiceState, viewingCall = false, onOpenCall, dmUnread = 0, onSelectServer, onCreateServer, onJoinServer, onManageServers, onLeaveServer, onDms, onVoice, onSettings, onVoiceSettings, onSearch, onFiles, onAskScreen, compact = false }: {
   user: User;
+  /**
+   * Phone browser: starts with everything grouped (the bar also groups by itself when it runs out
+   * of room, see `useBarFit`), and leaves out the screen button where sharing isn't supported.
+   */
+  compact?: boolean;
   /** The status others see (an idle "online" shows as idle). */
   status?: ChosenStatus;
   /** The status the user picked. */
@@ -240,7 +284,7 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
   onAskScreen?: () => void;
 }) {
   const t = useT(workspace);
-  const [menu, setMenu] = useState<"servers" | "mic" | "camera" | "account" | null>(null);
+  const [menu, setMenu] = useState<"servers" | "mic" | "camera" | "more" | "account" | null>(null);
   const serversKeys = useAriaShortcuts("servers");
   const settingsKeys = useAriaShortcuts("settings");
   const ref = useRef<HTMLElement>(null);
@@ -260,9 +304,20 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
   }, [menu]);
 
   const pick = (action: () => void) => () => { setMenu(null); action(); };
+  // Phone browsers can't share the screen: there the always-dimmed button would only take room.
+  const showScreen = voiceState.screenSupported || !compact;
+  const level = useBarFit(ref, compact ? FIT.dense : 0, `${mode}:${showScreen}:${!!onFiles}:${dmUnread > 0}`);
+  const grouped = level >= FIT.group;
+  const moreControls = mode === "call" && level >= FIT.more;
+  const fitClasses = [
+    level >= FIT.noName && styles.noName, level >= FIT.noArrows && styles.noArrows,
+    level >= FIT.dense && styles.dense, level >= FIT.squeeze && styles.squeeze,
+  ].filter(Boolean).join(" ");
+  const cameraButton = <CameraButton voice={voice} state={voiceState} menuOpen={menu === "camera"} onMenu={() => setMenu(menu === "camera" ? null : "camera")} onPicked={() => setMenu(null)} />;
+  const screenButton = showScreen && <ScreenButton voice={voice} state={voiceState} onAsk={onAskScreen && (() => { setMenu(null); onAskScreen(); })} />;
 
   // The buttons share one label, which glides from one to the next.
-  return <WarmTooltipGroup><nav ref={ref} className={styles.appBar} aria-label={t("appBar")}>
+  return <WarmTooltipGroup><nav ref={ref} className={`${styles.appBar} ${fitClasses}`} data-fit={level} aria-label={t("appBar")}>
     <div className="menu-anchor">
       <button className={styles.serverSwitch} aria-haspopup="menu" aria-expanded={menu === "servers"} aria-label={t("switchServerCurrent", { server: server?.name || t("noServer") }) + (callServerName ? t("switchServerInCall", { server: callServerName }) : "")} title={t("switchServer")} onClick={() => setMenu(menu === "servers" ? null : "servers")}>
         {server ? <CallMark on={!!server && server.id === callServerId}><Avatar name={server.name} src={server.icon} size="sm" /></CallMark> :<span className="avatar avatar-sm"><Home size={15} /></span>}
@@ -309,8 +364,16 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
       <div role="toolbar" aria-label={t("callControls")} className={styles.barGroup}>
         <MicButton voice={voice} state={voiceState} menuOpen={menu === "mic"} onMenu={() => setMenu(menu === "mic" ? null : "mic")} onPicked={() => setMenu(null)} onVoiceSettings={onVoiceSettings} />
         <DeafenButton voice={voice} state={voiceState} />
-        <CameraButton voice={voice} state={voiceState} menuOpen={menu === "camera"} onMenu={() => setMenu(menu === "camera" ? null : "camera")} onPicked={() => setMenu(null)} />
-        <ScreenButton voice={voice} state={voiceState} onAsk={onAskScreen} />
+        {moreControls
+          // No room: the camera and the screen wait behind "⋯", in a row of their own.
+          ? <div className="menu-anchor">
+            <button className={`bar-button ${menu === "more" ? "current" : ""}`} aria-haspopup="true" aria-expanded={menu === "more"} aria-label={t("moreCallControls")}
+              title={t("moreCallControls")} onClick={() => setMenu(menu === "more" ? null : "more")}><MoreHorizontal size={20} /></button>
+            {menu === "more" && <div className={styles.moreControls} role="group" aria-label={t("moreCallControls")}>
+              {cameraButton}{screenButton}
+            </div>}
+          </div>
+          : <>{cameraButton}{screenButton}</>}
         <WarmTooltip content={t("leaveCall")}>
           <button className={`bar-button danger ${styles.wide}`} aria-label={t("leaveCall")} onClick={voice.hangUp}><PhoneOff size={20} /></button>
         </WarmTooltip>
@@ -318,10 +381,12 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
     </>}
 
     <span className={styles.barDivider} />
-    <ShortcutHint command="search" label={t("searchHint")}>
-      <button className="bar-button" aria-haspopup="dialog" aria-label={t("searchButton")} onClick={onSearch}><Search size={20} /></button>
-    </ShortcutHint>
-    {onFiles && <button className="bar-button" aria-haspopup="dialog" aria-label={t("filesButton")} title={t("filesButtonTitle")} onClick={onFiles}><Cloud size={20} /></button>}
+    {!grouped && <>
+      <ShortcutHint command="search" label={t("searchHint")}>
+        <button className="bar-button" aria-haspopup="dialog" aria-label={t("searchButton")} onClick={onSearch}><Search size={20} /></button>
+      </ShortcutHint>
+      {onFiles && <button className="bar-button" aria-haspopup="dialog" aria-label={t("filesButton")} title={t("filesButtonTitle")} onClick={onFiles}><Cloud size={20} /></button>}
+    </>}
     <button className={`bar-button ${view === "dms" ? "current" : ""}`} aria-current={view === "dms" ? "page" : undefined}
       aria-label={dmUnread > 0 ? t("directMessagesUnread", { unread: unreadLabel(dmUnread) }) : t("directMessages")} title={t("directMessages")} onClick={onDms}>
       <MessageCircle size={20} />{dmUnread > 0 && <span className={styles.barBadge}><Badge count={dmUnread} /></span>}
@@ -339,6 +404,12 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
           {option.value === chosenStatus && <Check size={16} />}
         </button>)}
         <hr />
+        {/* What left the bar for lack of room. */}
+        {grouped && <>
+          <button role="menuitem" aria-haspopup="dialog" aria-label={t("searchButton")} onClick={pick(onSearch)}><span className="menu-icon"><Search size={16} /></span>{t("searchMenu")}</button>
+          {onFiles && <button role="menuitem" aria-haspopup="dialog" aria-label={t("filesButton")} onClick={pick(onFiles)}><span className="menu-icon"><Cloud size={16} /></span>{t("filesButtonTitle")}</button>}
+        </>}
+        {level >= FIT.noArrows && <button role="menuitem" onClick={pick(onVoiceSettings)}><span className="menu-icon"><Mic size={16} /></span>{t("voiceDevices")}</button>}
         <button role="menuitem" aria-keyshortcuts={settingsKeys} onClick={pick(onSettings)}><span className="menu-icon"><Settings2 size={16} /></span>{t("settings")}</button>
       </GlideMenu>}
     </div>

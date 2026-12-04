@@ -52,9 +52,14 @@
 @media (max-width: 1100px) {
   .stage.has-panel { --panel-gutter: 0px; }
 }
+.back-button { flex: none; background: var(--fill); color: var(--ink); }
+.dark-stage .back-button { background: var(--video-surface); color: var(--on-video); }
 @media (max-width: 720px) {
-  .sidebar { max-height: 36vh; border-right: 0; border-bottom: 1px solid var(--line); }
-  .channel-header { padding-left: 16px; padding-right: 16px; }
+  .sidebar { border-right: 0; }
+  .channel-header { column-gap: 10px; padding: 12px 16px 0; }
+  .channel-header h1 { font-size: 19px; }
+  .channel-tabs { margin-top: 8px; overflow-x: auto; scrollbar-width: none; }
+  .channel-tabs > .tab { flex: none; white-space: nowrap; }
 }
 .people-list small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

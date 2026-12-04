@@ -21,3 +21,11 @@
 .search-more { align-self: center; margin: 8px 0; }
 .search-tip { margin-top: 8px; color: var(--ink-subtle); font-size: 13px; }
 .search-status code, .search-tip code { padding: 1px 5px; border-radius: var(--radius-sm); background: var(--surface-sunken); font-family: var(--font-mono); font-size: 12px; }
+.search-close { display: none; }
+@media (max-width: 720px) {
+  .search-dialog kbd { display: none; }
+  .search-dialog .search-close { display: grid; flex: none; margin-left: 8px; }
+  .search-dialog .search-close svg { position: static; }
+  .search-dialog :global(.search-input) { min-width: 0; }
+  .search-dialog[open] { margin-top: 0; }
+}

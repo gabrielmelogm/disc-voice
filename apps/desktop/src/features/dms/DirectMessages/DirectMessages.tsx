@@ -76,7 +76,7 @@ export function DirectMessagesSidebar({ conversations, selectedId, selfId, unrea
 }
 
 /** The open conversation, or an invitation to start one. */
-export function DirectMessages({ conversation, realtime, revision, self, readState, onRead, onNew, profileOpen, onProfile, servers = [], onJoined, onInviteOpen }: {
+export function DirectMessages({ conversation, realtime, revision, self, readState, onRead, onNew, profileOpen, onProfile, servers = [], onJoined, onInviteOpen, covered = false }: {
   conversation: DirectConversation | undefined;
   realtime: Realtime;
   revision: number;
@@ -89,6 +89,8 @@ export function DirectMessages({ conversation, realtime, revision, self, readSta
   /** The profile panel beside the conversation, and the button that shows or hides it. */
   profileOpen?: boolean;
   onProfile?: () => void;
+  /** Hidden behind the conversation list (on a phone): nothing counts as read. */
+  covered?: boolean;
 }) {
   const t = useT(dms);
   if (!conversation) {
@@ -111,7 +113,7 @@ export function DirectMessages({ conversation, realtime, revision, self, readSta
         aria-label={profileOpen ? t("hideProfile") : t("showProfile")} title={profileOpen ? t("hideProfile") : t("showProfile")} onClick={onProfile}><Users size={20} /></button>}
     </header>
     <TextChannel key={channel.id} channel={channel} peer={user} autoFocus realtime={realtime} revision={revision} self={self}
-      servers={servers} onJoined={onJoined} onInviteOpen={onInviteOpen}
+      servers={servers} onJoined={onJoined} onInviteOpen={onInviteOpen} covered={covered}
       readState={readState} onRead={readHere} />
   </main>;
 }
