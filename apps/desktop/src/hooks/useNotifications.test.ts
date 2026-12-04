@@ -80,16 +80,18 @@ describe("useNotifications", () => {
   it("plays a sound and shows an OS notification in the background", () => {
     focus(false);
     const emit = setup();
-    emit({ type: "message.created", message: chat(friend) });
+    emit({ type: "message.created", message: chat(friend), serverId: "server-1" });
     expect(lib.playNotificationSound).toHaveBeenCalledTimes(1);
-    expect(lib.showDesktopNotification).toHaveBeenCalledWith("Amigo em #geral", "Olá pessoal", "Amigo");
+    expect(lib.showDesktopNotification).toHaveBeenCalledWith("Amigo em #geral", "Olá pessoal", "Amigo",
+      { kind: "channel", serverId: "server-1", channelId: text.id, messageId: "m1" });
   });
 
   it("notifies direct messages in the background, titled with the sender only", () => {
     focus(false);
     setup()({ type: "message.created", message: chat(friend, dm) });
     expect(lib.playNotificationSound).toHaveBeenCalledTimes(1);
-    expect(lib.showDesktopNotification).toHaveBeenCalledWith("Amigo", "Olá pessoal", "Amigo");
+    expect(lib.showDesktopNotification).toHaveBeenCalledWith("Amigo", "Olá pessoal", "Amigo",
+      { kind: "dm", channelId: dm, messageId: "m1" });
   });
 
   it("stays quiet for the conversation on screen, but sounds for another one", () => {
@@ -104,7 +106,16 @@ describe("useNotifications", () => {
     focus(false);
     setup()(elsewhere(friend));
     expect(lib.playNotificationSound).toHaveBeenCalledTimes(1);
-    expect(lib.showDesktopNotification).toHaveBeenCalledWith("Amigo em #geral (Outro)", "Olá pessoal", "Amigo");
+    expect(lib.showDesktopNotification).toHaveBeenCalledWith("Amigo em #geral (Outro)", "Olá pessoal", "Amigo",
+      { kind: "channel", serverId: "server-2", channelId: "text-9", messageId: "m1" });
+  });
+
+  it("gives no click target to a call room's chat", () => {
+    focus(false);
+    setup({ inCall: true })({
+      type: "message.created", message: chat(friend, call.id), serverId: call.serverId, serverName: "Meu servidor", channelName: call.name, channelType: "voice",
+    });
+    expect(lib.showDesktopNotification).toHaveBeenCalledWith(expect.any(String), "Olá pessoal", "Amigo", undefined);
   });
 
   it("silences messages and room arrivals in do not disturb, but keeps the cue for our call", () => {

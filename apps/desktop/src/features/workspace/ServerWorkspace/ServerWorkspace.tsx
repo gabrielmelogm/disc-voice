@@ -5,6 +5,7 @@ import { api, message } from "@/lib/api";
 import { accessOf, can, rolesOf, type Access, type MemberBadge } from "@/lib/roles";
 import { usePictureInPicture } from "@/lib/pip";
 import { onTrayAction, recentServers, rememberServer, syncTray, syncTrayLabels } from "@/lib/tray";
+import { onNotificationClick, type NotificationTarget } from "@/lib/notifications";
 import { SLEEPS_IN_TRAY, useTraySleep } from "@/lib/traySleep";
 import { useT } from "@/i18n";
 import { common } from "@/locales/common";
@@ -313,6 +314,33 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
     toggleMute: () => trayActions.current.toggleMute(),
   }), []);
 
+  // A click on a message's OS notification opens where it was sent, at that message. A
+  // conversation, server or channel the user no longer has only leaves the app open.
+  const openNotification = useRef((_target: NotificationTarget) => {});
+  useEffect(() => {
+    openNotification.current = target => {
+      if (target.kind === "dm") {
+        if (!dms.conversations.some(c => c.channel.id === target.channelId)) return;
+        setSettingsOpen(false);
+        setSearching(false);
+        setFocusMessage({ channelId: target.channelId, messageId: target.messageId, nonce: Date.now() });
+        setDmError("");
+        setDmId(target.channelId);
+        setDmPane("open");
+        show("dms");
+        return;
+      }
+      if (!servers.some(s => s.id === target.serverId)) return;
+      if (target.serverId === selected && !channels.some(c => c.id === target.channelId && c.type === "text")) return;
+      setSettingsOpen(false);
+      setSearching(false);
+      setPinsOpen(null);
+      setFocusMessage({ channelId: target.channelId, messageId: target.messageId, nonce: Date.now() });
+      goToChannel(target.serverId, target.channelId);
+    };
+  });
+  useEffect(() => onNotificationClick(target => openNotification.current(target)), []);
+
   // Keyboard shortcuts (Configurações → Atalhos). The call ones do nothing outside a call,
   // nor where the button is unavailable.
   const [askingScreen, setAskingScreen] = useState(false);
@@ -444,6 +472,7 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
     // An existing conversation opens without asking the API (POST /dms is rate limited).
     const opened = dms.conversations.find(c => c.user.id === person.id) ?? await dms.open(person.id);
     setDmError("");
+    setFocusMessage(null);
     setDmId(opened.channel.id);
     setDmPane("open");
     setSettingsOpen(false);
@@ -635,13 +664,14 @@ export function ServerWorkspace({ user, joinedServer, onLogout, onAccountDeleted
         onKeyDown={event => { if (event.key === "Escape" && !event.defaultPrevented) { event.stopPropagation(); show("server"); } }}>
         <DirectMessagesSidebar conversations={dms.conversations} selectedId={dmId} selfId={user.id} unread={unread.counts} presence={presence}
           friendsOpen={!dmId} requests={friends.incoming.length} loading={dms.loading}
-          error={dmError || dms.error} onSelect={next => { setDmError(""); setDmId(next.channel.id); setDmPane("open"); }} onFriends={() => { setDmError(""); setDmId(null); setDmPane("open"); }}
+          error={dmError || dms.error} onSelect={next => { setDmError(""); setFocusMessage(null); setDmId(next.channel.id); setDmPane("open"); }} onFriends={() => { setDmError(""); setDmId(null); setDmPane("open"); }}
           onNew={() => setNewDm(true)} onRetry={() => { setDmError(""); dms.retry(); }} />
         <div className={styles.dmStage}>
           {compact && <button type="button" className={`icon-button ${styles.dmBack}`} aria-label={t("backToConversations")} title={t("backToConversations")}
             onClick={() => setDmPane("list")}><ArrowLeft size={18} /></button>}
           {dmId
             ? <DirectMessages conversation={conversation} realtime={realtime.client} revision={accountSync} self={user}
+              focusId={focusMessage?.channelId === dmId ? focusMessage.messageId : undefined} focusKey={focusMessage?.nonce}
               servers={servers} onJoined={acceptServer} onInviteOpen={code => setDialog({ kind: "join", code })}
               readState={conversation && unread.loaded ? unread.reads[conversation.channel.id] ?? null : undefined}
               onRead={unread.markRead} onNew={() => setNewDm(true)} covered={compact && dmPane === "list"} profileOpen={profileOpen} onProfile={() => setProfileOpen(open => !open)} />

@@ -6,12 +6,13 @@
 //! the avatar the page drew. On Linux they go straight to the notification server over
 //! D-Bus, since the plugin drops the hints that name the app and show the avatar.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::{
+    collections::VecDeque,
     path::{Path, PathBuf},
     time::SystemTime,
 };
-use tauri::{AppHandle, Manager, Runtime};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 #[derive(Deserialize)]
 pub struct Avatar {
@@ -21,16 +22,110 @@ pub struct Avatar {
     png: Vec<u8>,
 }
 
+/// Where a click on the notification takes the user: the message that raised it.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Target {
+    Dm {
+        channel_id: String,
+        message_id: String,
+    },
+    Channel {
+        server_id: String,
+        channel_id: String,
+        message_id: String,
+    },
+}
+
+impl Target {
+    /// Reads the page's target; anything malformed is dropped and the notification
+    /// only opens the app.
+    fn parse(value: serde_json::Value) -> Option<Self> {
+        let target: Self = serde_json::from_value(value).ok()?;
+        target.valid().then_some(target)
+    }
+
+    fn valid(&self) -> bool {
+        match self {
+            Self::Dm {
+                channel_id,
+                message_id,
+            } => is_uuid(channel_id) && is_message_id(message_id),
+            Self::Channel {
+                server_id,
+                channel_id,
+                message_id,
+            } => is_uuid(server_id) && is_uuid(channel_id) && is_message_id(message_id),
+        }
+    }
+}
+
+/// Servers and channels are UUIDs: 8-4-4-4-12 hex digits.
+fn is_uuid(id: &str) -> bool {
+    id.len() == 36
+        && id.bytes().enumerate().all(|(i, byte)| match i {
+            8 | 13 | 18 | 23 => byte == b'-',
+            _ => byte.is_ascii_hexdigit(),
+        })
+}
+
+/// Messages are positive 64-bit numbers.
+fn is_message_id(id: &str) -> bool {
+    (1..=20).contains(&id.len())
+        && id.bytes().all(|byte| byte.is_ascii_digit())
+        && id.parse::<i64>().is_ok_and(|id| id > 0)
+}
+
+/// Brings the app back and, when the notification came from a message, tells the page
+/// to open it.
+fn open_target<R: Runtime>(app: &AppHandle<R>, target: Option<Target>) {
+    crate::tray::show_main(app);
+    if let Some(target) = target {
+        let _ = app.emit("notification-clicked", target);
+    }
+}
+
 #[tauri::command]
 pub async fn show_notification<R: Runtime>(
     app: AppHandle<R>,
     title: String,
     body: String,
     avatar: Option<Avatar>,
+    target: Option<serde_json::Value>,
 ) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || imp::show(&app, &title, &body, avatar))
+    let target = target.and_then(Target::parse);
+    tauri::async_runtime::spawn_blocking(move || imp::show(&app, &title, &body, avatar, target))
         .await
         .map_err(|error| error.to_string())?
+}
+
+/// How many notifications remember where their click goes; the oldest are forgotten.
+#[cfg_attr(windows, allow(dead_code))]
+const MAX_PENDING: usize = 50;
+
+/// The targets of the notifications on screen, by the ID the notification server gave them.
+#[cfg_attr(windows, allow(dead_code))]
+#[derive(Default)]
+struct Pending(VecDeque<(u32, Target)>);
+
+#[cfg_attr(windows, allow(dead_code))]
+impl Pending {
+    fn remember(&mut self, id: u32, target: Target) {
+        self.forget(id);
+        if self.0.len() >= MAX_PENDING {
+            self.0.pop_front();
+        }
+        self.0.push_back((id, target));
+    }
+
+    fn take(&mut self, id: u32) -> Option<Target> {
+        let index = self.0.iter().position(|(known, _)| *known == id)?;
+        self.0.remove(index).map(|(_, target)| target)
+    }
+
+    fn forget(&mut self, id: u32) {
+        self.0.retain(|(known, _)| *known != id);
+    }
 }
 
 /// Prepares the OS to show the app's notifications; failures only lose the branding.
@@ -127,7 +222,7 @@ fn prune_avatars(dir: &Path, keep: usize) {
 
 #[cfg(windows)]
 mod imp {
-    use super::{avatar_file, icon_file, Avatar};
+    use super::{avatar_file, icon_file, open_target, Avatar, Target};
     use tauri::{AppHandle, Runtime};
     use tauri_winrt_notification::{IconCrop, Toast};
     use winreg::{enums::HKEY_CURRENT_USER, RegKey};
@@ -164,6 +259,7 @@ mod imp {
         title: &str,
         body: &str,
         avatar: Option<Avatar>,
+        target: Option<Target>,
     ) -> Result<(), String> {
         let mut toast = Toast::new(&app.config().identifier)
             .title(title)
@@ -176,7 +272,7 @@ mod imp {
         let app = app.clone();
         toast
             .on_activated(move |_| {
-                crate::tray::show_main(&app);
+                open_target(&app, target.clone());
                 Ok(())
             })
             .show()
@@ -186,13 +282,71 @@ mod imp {
 
 #[cfg(not(windows))]
 mod imp {
-    use super::{avatar_file, icon_file, Avatar};
+    use super::{avatar_file, icon_file, open_target, Avatar, Pending, Target};
     use gio::glib::{ToVariant, Variant, VariantTy};
     use gio::prelude::FileExt;
     use std::collections::HashMap;
-    use std::sync::OnceLock;
+    use std::sync::{Mutex, OnceLock};
     use tauri::{AppHandle, Runtime};
     use tauri_plugin_notification::NotificationExt;
+
+    const BUS_NAME: &str = "org.freedesktop.Notifications";
+    const PATH: &str = "/org/freedesktop/Notifications";
+
+    /// Where each notification on screen leads, until it is clicked or closed.
+    static PENDING: Mutex<Pending> = Mutex::new(Pending(std::collections::VecDeque::new()));
+
+    fn pending() -> std::sync::MutexGuard<'static, Pending> {
+        PENDING.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Listens for clicks on the app's notifications. GDBus delivers the signals on the
+    /// main context of the thread that subscribes, so this runs during `setup`, on the
+    /// main thread whose loop GTK runs.
+    fn listen<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+        let bus = bus()?;
+        let clicked = app.clone();
+        bus.signal_subscribe(
+            Some(BUS_NAME),
+            Some(BUS_NAME),
+            Some("ActionInvoked"),
+            Some(PATH),
+            None,
+            gio::DBusSignalFlags::NONE,
+            move |_, _, _, _, _, parameters| {
+                // (u id, s action_key)
+                let (Some(id), Some(action)) = (
+                    parameters.child_value(0).get::<u32>(),
+                    parameters.child_value(1).get::<String>(),
+                ) else {
+                    return;
+                };
+                if action != "default" {
+                    return;
+                }
+                // Another app's notification has an ID this app never stored.
+                if let Some(target) = pending().take(id) {
+                    open_target(&clicked, Some(target));
+                }
+            },
+        );
+        bus.signal_subscribe(
+            Some(BUS_NAME),
+            Some(BUS_NAME),
+            Some("NotificationClosed"),
+            Some(PATH),
+            None,
+            gio::DBusSignalFlags::NONE,
+            move |_, _, _, _, _, parameters| {
+                // (u id, u reason). A click sends ActionInvoked before this, and a closed
+                // notification can no longer be clicked.
+                if let Some(id) = parameters.child_value(0).get::<u32>() {
+                    pending().forget(id);
+                }
+            },
+        );
+        Ok(())
+    }
 
     /// The app's icon: a theme icon name, or the path of a PNG.
     static ICON: OnceLock<String> = OnceLock::new();
@@ -216,6 +370,9 @@ mod imp {
             .map(|file| file.display().to_string())
             .unwrap_or_else(|| desktop_entry(app));
         let _ = ICON.set(icon);
+        if let Err(error) = listen(app) {
+            eprintln!("Não foi possível ouvir os cliques nas notificações: {error}");
+        }
     }
 
     fn icon<R: Runtime>(app: &AppHandle<R>) -> String {
@@ -240,6 +397,7 @@ mod imp {
         title: &str,
         body: &str,
         avatar: Option<Avatar>,
+        target: Option<Target>,
     ) -> Result<(), String> {
         let mut hints: HashMap<String, Variant> = HashMap::new();
         // Lets the shell show the app's name and icon and open the app on a click.
@@ -255,13 +413,18 @@ mod imp {
             .product_name
             .clone()
             .unwrap_or_else(|| "noxxie".into());
-        let actions: Vec<String> = Vec::new();
+        // The "default" action is a click on the notification itself. Without a target the
+        // shell opens the app through `desktop-entry`, as before.
+        let actions: Vec<String> = match target {
+            Some(_) => vec!["default".into(), String::new()],
+            None => Vec::new(),
+        };
         let args = (name, 0u32, icon(app), title, body, actions, hints, -1i32).to_variant();
-        bus()?
+        let reply = bus()?
             .call_sync(
-                Some("org.freedesktop.Notifications"),
-                "/org/freedesktop/Notifications",
-                "org.freedesktop.Notifications",
+                Some(BUS_NAME),
+                PATH,
+                BUS_NAME,
                 "Notify",
                 Some(&args),
                 VariantTy::new("(u)").ok(),
@@ -269,8 +432,11 @@ mod imp {
                 5000,
                 gio::Cancellable::NONE,
             )
-            .map(|_| ())
-            .map_err(|error| error.to_string())
+            .map_err(|error| error.to_string())?;
+        if let (Some(id), Some(target)) = (reply.child_value(0).get::<u32>(), target) {
+            pending().remember(id, target);
+        }
+        Ok(())
     }
 
     pub fn show<R: Runtime>(
@@ -278,8 +444,9 @@ mod imp {
         title: &str,
         body: &str,
         avatar: Option<Avatar>,
+        target: Option<Target>,
     ) -> Result<(), String> {
-        let Err(error) = notify(app, title, body, avatar) else {
+        let Err(error) = notify(app, title, body, avatar, target) else {
             return Ok(());
         };
         eprintln!("Não foi possível mostrar a notificação pelo D-Bus: {error}");
@@ -295,8 +462,107 @@ mod imp {
 
 #[cfg(test)]
 mod tests {
-    use super::{prune_avatars, safe_key};
+    use super::{is_message_id, is_uuid, prune_avatars, safe_key, Pending, Target, MAX_PENDING};
+    use serde_json::json;
     use std::time::{Duration, SystemTime};
+
+    const SERVER: &str = "0b9f3c1e-6d2a-4f5b-9c8e-1a2b3c4d5e6f";
+    const CHANNEL: &str = "7E1D2C3B-4A59-4687-9A0B-C1D2E3F40516";
+
+    fn dm(message_id: &str) -> Target {
+        Target::Dm {
+            channel_id: CHANNEL.into(),
+            message_id: message_id.into(),
+        }
+    }
+
+    #[test]
+    fn uuids_are_checked_digit_by_digit() {
+        assert!(is_uuid(SERVER));
+        assert!(is_uuid(CHANNEL));
+        assert!(!is_uuid(""));
+        assert!(!is_uuid(&SERVER[1..]));
+        assert!(!is_uuid(&format!("{SERVER}0")));
+        assert!(!is_uuid("0b9f3c1e6-d2a-4f5b-9c8e-1a2b3c4d5e6f"));
+        assert!(!is_uuid("0b9f3c1e-6d2a-4f5b-9c8e-1a2b3c4d5e6g"));
+        assert!(!is_uuid("../../../../../../../../../etc/passw"));
+    }
+
+    #[test]
+    fn message_ids_are_positive_64_bit_numbers() {
+        assert!(is_message_id("1"));
+        assert!(is_message_id("9223372036854775807"));
+        assert!(!is_message_id("0"));
+        assert!(!is_message_id("-5"));
+        assert!(!is_message_id("+5"));
+        assert!(!is_message_id("12a"));
+        assert!(!is_message_id("1\"]"));
+        assert!(!is_message_id(""));
+        assert!(!is_message_id("9223372036854775808"));
+        assert!(!is_message_id("000000000000000000001"));
+    }
+
+    #[test]
+    fn reads_the_targets_the_page_sends() {
+        assert_eq!(
+            Target::parse(json!({ "kind": "dm", "channelId": CHANNEL, "messageId": "42" })),
+            Some(dm("42"))
+        );
+        assert_eq!(
+            Target::parse(json!({
+                "kind": "channel", "serverId": SERVER, "channelId": CHANNEL, "messageId": "7"
+            })),
+            Some(Target::Channel {
+                server_id: SERVER.into(),
+                channel_id: CHANNEL.into(),
+                message_id: "7".into(),
+            })
+        );
+        // The click event carries the same shape back to the page.
+        assert_eq!(
+            serde_json::to_value(dm("42")).unwrap(),
+            json!({ "kind": "dm", "channelId": CHANNEL, "messageId": "42" })
+        );
+    }
+
+    #[test]
+    fn drops_targets_it_does_not_trust() {
+        let bad = [
+            json!({ "kind": "file", "channelId": CHANNEL, "messageId": "1" }),
+            json!({ "kind": "dm", "channelId": CHANNEL }),
+            json!({ "kind": "channel", "channelId": CHANNEL, "messageId": "1" }),
+            json!({ "kind": "dm", "channelId": "../evil", "messageId": "1" }),
+            json!({ "kind": "dm", "channelId": CHANNEL, "messageId": "1\"] *" }),
+            json!({ "kind": "channel", "serverId": "x", "channelId": CHANNEL, "messageId": "1" }),
+            json!({ "kind": "dm", "channelId": CHANNEL, "messageId": 1 }),
+            json!("dm"),
+            json!(null),
+        ];
+        for value in bad {
+            assert_eq!(Target::parse(value.clone()), None, "{value}");
+        }
+    }
+
+    #[test]
+    fn remembers_a_limited_number_of_targets() {
+        let mut pending = Pending::default();
+        for id in 0..MAX_PENDING as u32 + 5 {
+            pending.remember(id, dm(&(id + 1).to_string()));
+        }
+        assert_eq!(pending.0.len(), MAX_PENDING);
+        // The oldest went first.
+        assert_eq!(pending.take(0), None);
+        assert_eq!(pending.take(5), Some(dm("6")));
+        // A target is used once.
+        assert_eq!(pending.take(5), None);
+        pending.forget(6);
+        assert_eq!(pending.take(6), None);
+        assert_eq!(pending.take(7), Some(dm("8")));
+        // The same ID again replaces its target.
+        pending.remember(8, dm("100"));
+        assert_eq!(pending.take(8), Some(dm("100")));
+        assert_eq!(pending.take(8), None);
+    }
 
     #[test]
     fn keeps_only_the_most_recently_used_avatars() {
