@@ -13,6 +13,8 @@ mod discord_rpc;
 #[cfg(any(windows, target_os = "linux"))]
 mod game_overlay;
 #[cfg(target_os = "linux")]
+mod gnome_shell;
+#[cfg(target_os = "linux")]
 mod kwin;
 #[cfg(target_os = "linux")]
 mod layer_shell;
@@ -38,6 +40,8 @@ mod sounds;
 mod tray;
 #[cfg(windows)]
 mod webview2;
+#[cfg(target_os = "linux")]
+mod x11_windows;
 
 #[cfg(any(windows, target_os = "linux"))]
 fn main() {

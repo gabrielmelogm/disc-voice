@@ -112,32 +112,60 @@ export function firstName(name: string) {
 const platform = (pattern: RegExp) => isTauri() && typeof navigator !== "undefined" && pattern.test(navigator.userAgent);
 
 /**
- * Whether the Linux app can show the overlay: only in KDE Plasma's Wayland
- * session, which the app asks once (`null` until it answers).
+ * Where the GNOME Shell extension stands, in GNOME on Wayland, where the
+ * overlay needs it (src-tauri/src/gnome_shell.rs): `ready` when it runs.
  */
-let linuxSupport: boolean | null = null;
+export type GnomeSetup = "ready" | "missing" | "relogin" | "disabled" | "error";
+
+/** What the Linux app says about the overlay. */
+interface Support {
+  supported: boolean;
+  setup: GnomeSetup | null;
+}
+
+/**
+ * Whether the Linux app can show the overlay: in KDE Plasma on Wayland, in
+ * GNOME on Wayland with the app's extension, and in X11 sessions with a
+ * compositor. The app is asked once (`null` until it answers), and again
+ * after the extension is installed or turned on.
+ */
+let linuxSupport: Support | null = null;
 let linuxAsked = false;
 const supportListeners = new Set<() => void>();
 
-function askLinux() {
-  if (linuxAsked || !platform(/Linux/)) return;
+function setLinuxSupport(support: Support) {
+  linuxSupport = support;
+  supportListeners.forEach(listener => listener());
+}
+
+function askLinux(force = false) {
+  if ((linuxAsked && !force) || !platform(/Linux/)) return Promise.resolve();
   linuxAsked = true;
-  void invoke<boolean>("game_overlay_supported")
-    .catch(() => false)
-    .then(supported => {
-      linuxSupport = supported;
-      supportListeners.forEach(listener => listener());
-    });
+  return invoke<Support>("game_overlay_supported")
+    .catch((): Support => ({ supported: false, setup: null }))
+    .then(setLinuxSupport);
 }
 
 export const gameOverlay = {
-  /** The Windows app shows an overlay over games; the Linux one, in KDE Plasma on Wayland. */
-  supported: () => platform(/Windows/) || linuxSupport === true,
+  /** The Windows app shows an overlay over games; the Linux one, where its session allows (see `askLinux`). */
+  supported: () => platform(/Windows/) || linuxSupport?.supported === true,
+  /** In GNOME on Wayland, where the extension the overlay needs stands; `null` elsewhere. */
+  gnomeSetup: (): GnomeSetup | null => linuxSupport?.setup ?? null,
   /** Follows `supported` (the Linux answer arrives later). */
   onSupport: (listener: () => void) => {
     supportListeners.add(listener);
     askLinux();
     return () => { supportListeners.delete(listener); };
+  },
+  /** Asks the Linux app again (the person may have logged in again with the extension). */
+  refreshSupport: () => askLinux(true),
+  /** Installs the GNOME Shell extension, or turns it on; the support follows. */
+  setupGnome: async (action: "install" | "enable") => {
+    try {
+      await invoke<GnomeSetup>("game_overlay_setup", { action });
+    } finally {
+      await askLinux(true);
+    }
   },
   show: (monitor: ScreenRect) => invoke<void>("game_overlay_show", { monitor }),
   hide: () => invoke<void>("game_overlay_hide"),

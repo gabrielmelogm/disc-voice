@@ -3646,6 +3646,7 @@ dependencies = [
  "disc-audio",
  "disc-call",
  "disc-video",
+ "gdkx11",
  "gio",
  "gtk",
  "libloading 0.8.9",
@@ -3669,6 +3670,7 @@ dependencies = [
  "webview2-com",
  "windows-core 0.62.2",
  "winreg",
+ "x11rb",
 ]
 
 [[package]]
