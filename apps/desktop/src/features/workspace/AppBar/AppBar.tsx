@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
-  Check, ChevronUp, Cloud, DoorOpen, HeadphoneOff, Headphones, Home, LayoutGrid, LoaderCircle, LogIn, MessageCircle, Mic, MicOff, MonitorOff, MonitorUp, MoreHorizontal,
+  Check, ChevronUp, Cloud, DoorOpen, HeadphoneOff, Headphones, Home, LoaderCircle, MessageCircle, Mic, MicOff, MonitorOff, MonitorUp, MoreHorizontal,
   PhoneOff, Plus, Search, Settings2, Video, VideoOff,
 } from "lucide-react";
 import type { ChosenStatus, Server, User } from "@noxxie/shared";
@@ -278,7 +278,7 @@ function CallMark({ children, on }: { children: ReactNode; on: boolean }) {
  * shrinks them into a green chip anywhere else (`away`). Outside a call
  * (`app`) the mic and headphones stay, so the user can mute before joining.
  */
-export function AppBar({ user, status = "online", chosenStatus = status, onStatus = () => {}, servers, server, view, voice, voiceState, viewingCall = false, onOpenCall, dmUnread = 0, onSelectServer, onCreateServer, onJoinServer, onManageServers, onLeaveServer, onDms, onVoice, onSettings, onVoiceSettings, onSearch, onFiles, onAskScreen, compact = false }: {
+export function AppBar({ user, status = "online", chosenStatus = status, onStatus = () => {}, servers, server, view, voice, voiceState, viewingCall = false, onOpenCall, dmUnread = 0, onSelectServer, onCreateServer, onManageServers, onLeaveServer, onDms, onVoice, onSettings, onVoiceSettings, onSearch, onFiles, onAskScreen, compact = false }: {
   user: User;
   /**
    * Phone browser: starts with everything grouped (the bar also groups by itself when it runs out
@@ -319,8 +319,8 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
   onAskScreen?: () => void;
 }) {
   const t = useT(workspace);
-  const [menu, setMenu] = useState<"servers" | "serverActions" | "mic" | "camera" | "more" | "account" | null>(null);
-  const rowOpen = menu === "servers" || menu === "serverActions";
+  const [menu, setMenu] = useState<"servers" | "mic" | "camera" | "more" | "account" | null>(null);
+  const rowOpen = menu === "servers";
   const rowId = useId();
   const rowRef = useRef<HTMLElement>(null);
   const serversKeys = useAriaShortcuts("servers");
@@ -383,20 +383,11 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
             </WarmTooltip>;
           })}
           {!servers.length && <span className={styles.serverRowEmpty}>{t("noServers")}</span>}
-          <WarmTooltip content={t("serverActions")} disabled={menu === "serverActions"}>
-            <button className={styles.serverAdd} aria-haspopup="menu" aria-expanded={menu === "serverActions"} aria-label={t("serverActions")}
-              onClick={() => setMenu(menu === "serverActions" ? "servers" : "serverActions")}><Plus size={16} /></button>
+          <WarmTooltip content={t("manageServers")}>
+            <button className={styles.serverAdd} aria-haspopup="dialog" aria-keyshortcuts={serversKeys} aria-label={t("manageServers")}
+              onClick={pick(onManageServers ?? onCreateServer)}><Plus size={16} /></button>
           </WarmTooltip>
         </nav>
-        {menu === "serverActions" && <GlideMenu className={`popover-menu ${styles.serverActions}`} role="menu" aria-label={t("servers")}>
-          {onManageServers && <button role="menuitem" aria-keyshortcuts={serversKeys} onClick={pick(onManageServers)}><span className="menu-icon"><LayoutGrid size={16} /></span>{t("manageServers")}</button>}
-          <button role="menuitem" onClick={pick(onCreateServer)}><span className="menu-icon"><Plus size={16} /></span>{t("createServer")}</button>
-          <button role="menuitem" onClick={pick(onJoinServer)}><span className="menu-icon"><LogIn size={16} /></span>{t("joinWithInvite")}</button>
-          {server && onLeaveServer && <>
-            <hr />
-            <button role="menuitem" className="danger" onClick={pick(onLeaveServer)}><span className="menu-icon"><DoorOpen size={16} /></span><span>{t("leaveServer", { name: server.name })}</span></button>
-          </>}
-        </GlideMenu>}
       </div>
     </div>
 
@@ -465,6 +456,10 @@ export function AppBar({ user, status = "online", chosenStatus = status, onStatu
         </>}
         {level >= FIT.noArrows && <button role="menuitem" onClick={pick(onVoiceSettings)}><span className="menu-icon"><Mic size={16} /></span>{t("voiceDevices")}</button>}
         <button role="menuitem" aria-keyshortcuts={settingsKeys} onClick={pick(onSettings)}><span className="menu-icon"><Settings2 size={16} /></span>{t("settings")}</button>
+        {server && view === "server" && onLeaveServer && <>
+          <hr />
+          <button role="menuitem" className="danger" onClick={pick(onLeaveServer)}><span className="menu-icon"><DoorOpen size={16} /></span><span>{t("leaveServer", { name: server.name })}</span></button>
+        </>}
       </GlideMenu>}
     </div>
   </nav></WarmTooltipGroup>;

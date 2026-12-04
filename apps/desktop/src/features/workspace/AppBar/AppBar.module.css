@@ -18,9 +18,8 @@
 .server-tile :global(.call-mark) { width: 13px; height: 13px; box-shadow: 0 0 0 2px var(--surface-raised); }
 .server-tile :global(.call-mark) svg { width: 8px; height: 8px; }
 .server-add { display: grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0; border: 1.5px dashed var(--line); border-radius: var(--radius-full); background: transparent; color: var(--ink-muted); }
-.server-add:hover, .server-add[aria-expanded="true"] { border-style: solid; background: var(--fill); color: var(--ink); }
+.server-add:hover { border-style: solid; background: var(--fill); color: var(--ink); }
 .server-row-empty { padding: 0 8px; color: var(--ink-muted); font-size: 13px; white-space: nowrap; }
-.server-row .server-actions { bottom: calc(100% + 4px); }
 @media (prefers-reduced-motion: reduce) { .server-row, .server-switch-chevron { transition: none; } }
 .bar-divider { width: 1px; height: 24px; flex: none; margin: 0 4px; background: var(--line); }
 .bar-group { display: flex; align-items: center; gap: 6px; }
