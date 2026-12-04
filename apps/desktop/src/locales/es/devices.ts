@@ -71,7 +71,7 @@ export default {
   screenSharing: "Compartir pantalla",
   sharing: "Compartiendo",
   screenTestHint: "Elige una pantalla o ventana y mira cómo se transmitiría. En esta prueba nada sale de tu dispositivo.",
-  screenUnavailable: "Compartir pantalla solo está disponible en la app para Windows y Linux.",
+  screenUnavailable: "Este navegador no comparte la pantalla. Usa Chrome, Edge o Firefox en una computadora, o la aplicación para Windows y Linux.",
   screenPreview: "Vista previa de la pantalla compartida",
   pickInSystem: "Elige una pantalla o ventana en la ventana del sistema.",
   screenHere: "Tu pantalla aparece aquí",

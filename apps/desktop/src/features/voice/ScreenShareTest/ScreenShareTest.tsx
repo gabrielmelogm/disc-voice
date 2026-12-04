@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { MonitorUp, Square } from "lucide-react";
 import type { ScreenSourceKind } from "@noxxie/shared";
 import type { ScreenShareController } from "@/hooks/useScreenShare";
@@ -23,6 +23,33 @@ const SOURCE_NAMES = {
   virtual: "sourceVirtual",
   unknown: "sourceUnknown",
 } as const satisfies Record<ScreenSourceKind, string>;
+
+/** The browser's capture (web client), with what its track reports each second. */
+function StreamPreview({ stream, label, onError, onStats }: {
+  stream: MediaStream; label: string; onError: (message?: string) => void; onStats: (stats: FrameStats) => void;
+}) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const video = ref.current;
+    if (!video) return;
+    let disposed = false;
+    video.srcObject = stream;
+    void video.play().catch(() => { if (!disposed) onError(); });
+    const report = () => {
+      const settings = stream.getVideoTracks()[0]?.getSettings();
+      if (settings) onStats({ fps: Math.round(settings.frameRate ?? 0), width: settings.width ?? 0, height: settings.height ?? 0 });
+    };
+    report();
+    const timer = setInterval(report, 1000);
+    return () => {
+      disposed = true;
+      clearInterval(timer);
+      video.pause();
+      video.srcObject = null;
+    };
+  }, [stream, onError, onStats]);
+  return <video ref={ref} muted autoPlay playsInline aria-label={label} />;
+}
 
 /**
  * Local screen-share test: the system picker chooses what to share and the
@@ -56,7 +83,9 @@ export function ScreenShareTest({ screen }: { screen: ScreenShareController }) {
       {status === "unavailable" && <p className="inline-error">{t("screenUnavailable")}</p>}
       <div className="video-settings">
         <div className={`video-stage ${styles.screenStage} ${live ? "is-live" : ""}`}>
-          <NativeFramePreview active={live} pull={nativeScreen.frame} label={t("screenPreview")} onError={screen.previewFailed} onStats={onStats} />
+          {screen.stream
+            ? <StreamPreview stream={screen.stream} label={t("screenPreview")} onError={screen.previewFailed} onStats={onStats} />
+            : <NativeFramePreview active={live} pull={nativeScreen.frame} label={t("screenPreview")} onError={screen.previewFailed} onStats={onStats} />}
           {!live && <div className="camera-placeholder"><MonitorUp size={36} aria-hidden="true" /><p>{picking ? t("pickInSystem") : t("screenHere")}</p>{picking && <span role="status">{t("waitingChoice")}</span>}</div>}
           {live && <span className="tile-name"><span className="live-dot" />{t("live")}</span>}
         </div>

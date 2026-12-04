@@ -190,6 +190,7 @@ export default {
   screenTakenByCall: "Compartir pantalla en la llamada tomó la captura.",
   screenSendUnsupported: "Este entorno no puede enviar la pantalla por la llamada.",
   screenAudioUnsupported: "Este entorno no puede enviar el audio de la computadora por la llamada.",
+  screenAudioBrowser: "El navegador no compartió el audio. En Chrome y Edge, activa “Compartir audio” al elegir la pantalla o la pestaña; Firefox y Safari no envían audio.",
   screenPreviewFailed: "No se pudo mostrar la pantalla. Intenta compartirla de nuevo.",
   cameraTakenByTest: "La prueba de cámara en la configuración tomó la cámara web.",
   cameraTakenByCall: "La llamada tomó la cámara. Apaga la cámara en la llamada para probarla aquí.",
