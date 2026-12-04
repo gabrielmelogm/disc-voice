@@ -20,7 +20,10 @@ sdk: org.gnome.Sdk
 command: noxxie
 finish-args:
   - --socket=wayland
-  - --socket=fallback-x11
+  # X11 too, not only as a fallback: in GNOME on Wayland the overlay over games
+  # runs through XWayland (src-tauri/src/xwayland_overlay.rs). GTK still picks
+  # Wayland for the app's own windows.
+  - --socket=x11
   - --share=ipc
   - --device=dri
   # Microphone, speakers and the screen's system audio (PulseAudio/PipeWire).

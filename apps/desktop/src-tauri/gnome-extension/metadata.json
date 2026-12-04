@@ -4,5 +4,5 @@
   "description": "Mostra o overlay do noxxie sobre os jogos e diz ao app qual janela está em primeiro plano. Instalada pelo próprio noxxie.",
   "shell-version": ["45", "46", "47", "48", "49", "50", "51"],
   "url": "https://github.com/gabrielmelogm/noxxie",
-  "version": 1
+  "version": 2
 }

@@ -202,7 +202,7 @@ pub struct GameOverlay {
     /// Increments on every start and stop of the watcher: an older thread ends.
     watch: AtomicU64,
     /// The game's window, to give it the focus back after the interactive mode.
-    game: AtomicIsize,
+    pub(crate) game: AtomicIsize,
     shortcuts: Mutex<Vec<Shortcut>>,
     /// The shortcuts bound through the portal (Wayland).
     #[cfg(target_os = "linux")]
@@ -591,7 +591,7 @@ pub mod native {
     #[derive(Clone, Copy, Debug, serde::Serialize)]
     pub struct Support {
         supported: bool,
-        setup: Option<()>,
+        gnome: Option<()>,
     }
 
     /// The overlay over games works on every supported Windows.
@@ -599,8 +599,15 @@ pub mod native {
     pub fn game_overlay_supported() -> Support {
         Support {
             supported: true,
-            setup: None,
+            gnome: None,
         }
+    }
+
+    /// Only GNOME on Linux has modes to pick.
+    #[tauri::command]
+    pub fn game_overlay_gnome_mode(mode: String) -> Result<(), String> {
+        let _ = mode;
+        Err("game_overlay_unsupported".into())
     }
 
     /// Only GNOME on Linux has an extension to set up.
@@ -1185,6 +1192,10 @@ callDBus(__SERVICE__, __PATH__, __INTERFACE__, "Report", JSON.stringify(apps));
 /// - GNOME on Wayland: the app's GNOME Shell extension says what is in front
 ///   and keeps the overlay above the game (gnome_shell.rs); the overlay is a
 ///   fullscreen window on the game's monitor.
+/// - GNOME on Wayland, by default: through XWayland, in a helper process
+///   (xwayland_overlay.rs) that shows the X11 overlay below; the window in
+///   front is read from XWayland. Or, if the person picks it, through the
+///   app's GNOME Shell extension, as above.
 /// - X11 (GNOME on Xorg and any other desktop): the window manager's
 ///   properties say what is in front (x11_windows.rs) and the overlay is an
 ///   override-redirect window, which no window manager stacks below the
@@ -1197,10 +1208,13 @@ pub mod native {
     use super::{running_apps, wm, Foreground, GameOverlay, Rect, RunningApp, LABEL};
     use crate::layer_shell::{self, is_wayland, Keyboard, LayerShell};
     use crate::overlay::{pick_monitor, Target};
-    use crate::{gnome_shell, kwin, x11_windows};
+    use crate::{gnome_shell, kwin, x11_windows, xwayland_overlay};
     use gtk::prelude::*;
     use serde::Serialize;
-    use std::sync::{atomic::Ordering, Arc, Mutex, OnceLock};
+    use std::sync::{
+        atomic::{AtomicU8, Ordering},
+        Arc, Mutex, OnceLock,
+    };
     use std::time::Duration;
     use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
@@ -1236,6 +1250,57 @@ pub mod native {
         BACKEND.get().copied().flatten()
     }
 
+    /// How the overlay works in GNOME on Wayland: through XWayland (the
+    /// default: nothing to install, for the games GNOME runs on XWayland,
+    /// nearly all of them), or through the app's GNOME Shell extension (also
+    /// for games that are Wayland windows).
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
+    #[serde(rename_all = "lowercase")]
+    pub enum GnomeMode {
+        Xwayland,
+        Extension,
+    }
+
+    /// 0 until read from its file, then 1 (XWayland) or 2 (extension).
+    static MODE: AtomicU8 = AtomicU8::new(0);
+    const MODE_FILE: &str = "game-overlay-gnome-mode";
+
+    fn mode_file<R: Runtime>(app: &AppHandle<R>) -> Option<std::path::PathBuf> {
+        app.path()
+            .app_config_dir()
+            .ok()
+            .map(|dir| dir.join(MODE_FILE))
+    }
+
+    /// The mode the person picked (XWayland until they pick the extension).
+    fn gnome_mode<R: Runtime>(app: &AppHandle<R>) -> GnomeMode {
+        match MODE.load(Ordering::SeqCst) {
+            2 => GnomeMode::Extension,
+            1 => GnomeMode::Xwayland,
+            _ => {
+                let saved = mode_file(app)
+                    .and_then(|file| std::fs::read_to_string(file).ok())
+                    .filter(|text| text.trim() == "extension")
+                    .map_or(GnomeMode::Xwayland, |_| GnomeMode::Extension);
+                store_mode(saved);
+                saved
+            }
+        }
+    }
+
+    fn store_mode(mode: GnomeMode) {
+        let value = match mode {
+            GnomeMode::Xwayland => 1,
+            GnomeMode::Extension => 2,
+        };
+        MODE.store(value, Ordering::SeqCst);
+    }
+
+    /// GNOME on Wayland through XWayland (the default mode).
+    fn xwayland<R: Runtime>(app: &AppHandle<R>) -> bool {
+        backend() == Some(Backend::Gnome) && gnome_mode(app) == GnomeMode::Xwayland
+    }
+
     /// Runs [`detect`] on the main thread.
     async fn detect_on_main<R: Runtime>(app: &AppHandle<R>) -> Option<Backend> {
         if let Some(backend) = BACKEND.get() {
@@ -1254,6 +1319,7 @@ pub mod native {
 
     /// The window the overlay gives the keyboard back to (X11).
     pub fn foreground_hwnd() -> Option<isize> {
+        // In GNOME through XWayland the helper process finds the game itself.
         if backend() != Some(Backend::X11) {
             return None;
         }
@@ -1262,35 +1328,91 @@ pub mod native {
             .map(|window| window as isize)
     }
 
-    /// Whether the overlay works here; in GNOME on Wayland, also where its
-    /// extension stands (`setup`), which the settings help to install.
+    /// Whether the overlay works here; in GNOME on Wayland, also its mode
+    /// and, in the extension's, where the extension stands (`setup`), which
+    /// the settings help to install.
     #[derive(Clone, Copy, Debug, Serialize)]
     pub struct Support {
         supported: bool,
+        gnome: Option<Gnome>,
+    }
+
+    #[derive(Clone, Copy, Debug, Serialize)]
+    pub struct Gnome {
+        mode: GnomeMode,
         setup: Option<gnome_shell::Setup>,
     }
 
     #[tauri::command]
     pub async fn game_overlay_supported<R: Runtime>(app: AppHandle<R>) -> Support {
         match detect_on_main(&app).await {
-            Some(Backend::Gnome) => {
+            Some(Backend::Gnome) => gnome_support(&app).await,
+            Some(_) => Support {
+                supported: true,
+                gnome: None,
+            },
+            None => Support {
+                supported: false,
+                gnome: None,
+            },
+        }
+    }
+
+    async fn gnome_support<R: Runtime>(app: &AppHandle<R>) -> Support {
+        let mode = gnome_mode(app);
+        match mode {
+            GnomeMode::Xwayland => {
+                // XWayland answers: the app reaches its X11 display.
+                let reachable =
+                    tauri::async_runtime::spawn_blocking(|| x11_windows::active().is_some())
+                        .await
+                        .unwrap_or(false);
+                Support {
+                    supported: reachable,
+                    gnome: Some(Gnome { mode, setup: None }),
+                }
+            }
+            GnomeMode::Extension => {
                 let setup = tauri::async_runtime::spawn_blocking(gnome_shell::setup)
                     .await
                     .unwrap_or(gnome_shell::Setup::Error);
                 Support {
                     supported: setup == gnome_shell::Setup::Ready,
-                    setup: Some(setup),
+                    gnome: Some(Gnome {
+                        mode,
+                        setup: Some(setup),
+                    }),
                 }
             }
-            Some(_) => Support {
-                supported: true,
-                setup: None,
-            },
-            None => Support {
-                supported: false,
-                setup: None,
-            },
         }
+    }
+
+    /// Picks the GNOME mode, kept for the next runs; the overlay open closes
+    /// (the page opens it again the new way).
+    #[tauri::command]
+    pub async fn game_overlay_gnome_mode<R: Runtime>(
+        app: AppHandle<R>,
+        mode: GnomeMode,
+    ) -> Result<Support, String> {
+        if detect_on_main(&app).await != Some(Backend::Gnome) {
+            return Err("game_overlay_unsupported".into());
+        }
+        let file = mode_file(&app).ok_or("game_overlay_failed")?;
+        let text = match mode {
+            GnomeMode::Xwayland => "xwayland",
+            GnomeMode::Extension => "extension",
+        };
+        if let Some(dir) = file.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        std::fs::write(&file, text).map_err(|error| {
+            eprintln!("noxxie: overlay mode: {error}");
+            "game_overlay_failed".to_string()
+        })?;
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || game_overlay_hide(handle));
+        store_mode(mode);
+        Ok(gnome_support(&app).await)
     }
 
     /// What the settings do with the GNOME Shell extension.
@@ -1329,26 +1451,27 @@ pub mod native {
     }
 
     /// How the window in front is known, while the watch runs.
-    enum Source {
+    enum Source<R: Runtime> {
         /// The KWin script's last report.
         Kde {
             latest: Arc<Mutex<Option<wm::Report>>>,
             _script: Option<kwin::Script>,
         },
-        /// Asked to the GNOME Shell extension at every look.
-        Gnome,
+        /// Asked at every look to the GNOME Shell extension, or to XWayland,
+        /// by the mode picked (which may change while the watch runs).
+        Gnome(AppHandle<R>),
         /// Read from the X11 properties at every look.
         X11,
         None,
     }
 
-    pub struct Watch {
-        source: Source,
+    pub struct Watch<R: Runtime> {
+        source: Source<R>,
         own: wm::Own,
     }
 
-    impl Watch {
-        pub fn start<R: Runtime>(app: &AppHandle<R>) -> Self {
+    impl<R: Runtime> Watch<R> {
+        pub fn start(app: &AppHandle<R>) -> Self {
             let source = match backend() {
                 Some(Backend::Kde) => {
                     let latest = Arc::new(Mutex::new(None));
@@ -1373,7 +1496,7 @@ pub mod native {
                         _script: script,
                     }
                 }
-                Some(Backend::Gnome) => Source::Gnome,
+                Some(Backend::Gnome) => Source::Gnome(app.clone()),
                 Some(Backend::X11) => Source::X11,
                 None => Source::None,
             };
@@ -1389,14 +1512,17 @@ pub mod native {
     /// for nothing worth an overlay.
     pub fn foreground<R: Runtime>(
         _app: &AppHandle<R>,
-        watch: &Watch,
+        watch: &Watch<R>,
     ) -> Option<Option<Foreground>> {
         let report = match &watch.source {
             Source::Kde { latest, .. } => latest
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner())
                 .clone(),
-            Source::Gnome => gnome_shell::active().and_then(|json| {
+            Source::Gnome(app) if gnome_mode(app) == GnomeMode::Xwayland => {
+                x11_windows::active().map(|(report, _)| report)
+            }
+            Source::Gnome(_) => gnome_shell::active().and_then(|json| {
                 serde_json::from_str::<wm::Report>(&json)
                     .map_err(|error| eprintln!("noxxie: game watch: {error}"))
                     .ok()
@@ -1416,11 +1542,15 @@ pub mod native {
         let name = script_name(&app, "app-list");
         let own = wm::Own::new(&app.config().identifier);
         let backend = detect_on_main(&app).await;
+        let xwayland_mode = xwayland(&app);
         tauri::async_runtime::spawn_blocking(move || {
             let windows = match backend {
                 Some(Backend::Kde) => {
                     kwin::ask(name, wm::LIST_SCRIPT.into(), Duration::from_secs(3))
                         .map(|json| wm::apps(&json, &own))
+                }
+                Some(Backend::Gnome) if xwayland_mode => {
+                    Ok(wm::others(x11_windows::windows(), &own))
                 }
                 Some(Backend::Gnome) => gnome_shell::windows()
                     .map(|json| wm::apps(&json, &own))
@@ -1475,7 +1605,7 @@ pub mod native {
         title: &str,
         resizable: bool,
     ) -> Result<(WebviewWindow<R>, gtk::ApplicationWindow), String> {
-        let window = WebviewWindowBuilder::new(
+        let mut builder = WebviewWindowBuilder::new(
             app,
             LABEL,
             WebviewUrl::App("index.html#game-overlay".into()),
@@ -1489,9 +1619,14 @@ pub mod native {
         .always_on_top(true)
         .focused(false)
         .focusable(false)
-        .visible(false)
-        .build()
-        .map_err(|error| error.to_string())?;
+        .visible(false);
+        // The XWayland helper is another process: its web storage apart from the app's.
+        if std::env::args().any(|arg| arg == xwayland_overlay::ARG) {
+            if let Ok(cache) = app.path().app_cache_dir() {
+                builder = builder.data_directory(cache.join("xwayland-overlay"));
+            }
+        }
+        let window = builder.build().map_err(|error| error.to_string())?;
         match window.gtk_window() {
             Ok(gtk_window) => {
                 // Clicks go to the game. On the widget, not only its GdkWindow:
@@ -1528,6 +1663,7 @@ pub mod native {
         }
         match detect() {
             Some(Backend::Kde) => show_layered(&app, monitor),
+            Some(Backend::Gnome) if xwayland(&app) => xwayland_overlay::show(&app, monitor),
             Some(Backend::Gnome) => show_gnome(&app, monitor),
             Some(Backend::X11) => show_x11(&app, monitor),
             None => Err("game_overlay_unsupported".into()),
@@ -1572,31 +1708,39 @@ pub mod native {
         })
     }
 
-    /// GNOME on Wayland: a fullscreen window on the monitor, which the
-    /// extension keeps above the game and gives the focus back from.
+    /// GNOME on Wayland with the extension: a window the size of the monitor,
+    /// which the extension puts over it, keeps above the game and gives the
+    /// focus back from. Not in fullscreen: GNOME draws fullscreen windows
+    /// over black, which covered the game behind the transparent overlay.
     fn show_gnome<R: Runtime>(app: &AppHandle<R>, monitor: Rect) -> Result<(), String> {
-        let target = gdk_monitor(monitor, false);
-        let fullscreen =
-            |gtk_window: &gtk::ApplicationWindow| match (&target, GtkWindowExt::screen(gtk_window))
-            {
-                (Some((index, _)), Some(screen)) => {
-                    gtk_window.fullscreen_on_monitor(&screen, *index)
-                }
-                _ => gtk_window.fullscreen(),
-            };
+        let size = tauri::LogicalSize::new(monitor.width, monitor.height);
+        let place = || {
+            gnome_shell::place(monitor).map_err(|error| {
+                eprintln!("noxxie: gnome overlay: {error}");
+                "game_overlay_failed".to_string()
+            })
+        };
         if let Some(window) = app.get_webview_window(LABEL) {
-            let gtk_window = window.gtk_window().map_err(|error| error.to_string())?;
-            fullscreen(&gtk_window);
-            return Ok(());
+            window.set_size(size).map_err(|error| error.to_string())?;
+            return place();
         }
-        let (window, gtk_window) = build(app, gnome_title(), true)?;
-        // Named before it appears, so the extension takes it from the start.
-        if let Err(error) = gnome_shell::track(gnome_title()) {
-            eprintln!("noxxie: gnome overlay: {error}");
+        let (window, _) = build(app, gnome_title(), true)?;
+        // Named and placed before it appears, so the extension takes it from the start.
+        let named = window
+            .set_size(size)
+            .map_err(|error| error.to_string())
+            .and_then(|()| {
+                gnome_shell::track(gnome_title()).map_err(|error| {
+                    eprintln!("noxxie: gnome overlay: {error}");
+                    "game_overlay_unsupported".to_string()
+                })
+            })
+            .and_then(|()| place());
+        if let Err(error) = named {
             let _ = window.destroy();
-            return Err("game_overlay_unsupported".into());
+            gnome_shell::untrack();
+            return Err(error);
         }
-        fullscreen(&gtk_window);
         reveal(&window).inspect_err(|_| gnome_shell::untrack())
     }
 
@@ -1633,6 +1777,7 @@ pub mod native {
     /// Closes the overlay, if open.
     #[tauri::command]
     pub fn game_overlay_hide<R: Runtime>(app: AppHandle<R>) {
+        xwayland_overlay::hide();
         if let Some(window) = app.get_webview_window(LABEL) {
             let _ = window.destroy();
             if backend() == Some(Backend::Gnome) {
@@ -1656,6 +1801,9 @@ pub mod native {
         app: AppHandle<R>,
         interactive: bool,
     ) -> Result<(), String> {
+        if xwayland(&app) {
+            return xwayland_overlay::interactive(interactive);
+        }
         let Some(window) = app.get_webview_window(LABEL) else {
             return Ok(());
         };

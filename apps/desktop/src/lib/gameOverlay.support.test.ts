@@ -27,7 +27,7 @@ describe("gameOverlay.supported", () => {
 
   it("asks the Linux app once, and tells who follows it", async () => {
     userAgent("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15");
-    tauri.invoke.mockResolvedValue({ supported: true, setup: null });
+    tauri.invoke.mockResolvedValue({ supported: true, gnome: null });
     const { gameOverlay } = await import("./gameOverlay");
     expect(gameOverlay.supported()).toBe(false);
     const listener = vi.fn();
@@ -38,13 +38,32 @@ describe("gameOverlay.supported", () => {
     expect(tauri.invoke).toHaveBeenCalledTimes(1);
     expect(tauri.invoke).toHaveBeenCalledWith("game_overlay_supported");
     expect(gameOverlay.gnomeSetup()).toBeNull();
+    expect(gameOverlay.gnomeMode()).toBeNull();
     stop();
+  });
+
+  it("in GNOME on Wayland, works through XWayland by default, and switches to the extension", async () => {
+    userAgent("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15");
+    tauri.invoke.mockImplementation(async (command: string) => command === "game_overlay_supported"
+      ? { supported: true, gnome: { mode: "xwayland", setup: null } }
+      : { supported: false, gnome: { mode: "extension", setup: "missing" } });
+    const { gameOverlay } = await import("./gameOverlay");
+    gameOverlay.onSupport(() => {});
+    await vi.waitFor(() => expect(gameOverlay.gnomeMode()).toBe("xwayland"));
+    expect(gameOverlay.supported()).toBe(true);
+    expect(gameOverlay.gnomeSetup()).toBeNull();
+
+    await gameOverlay.setGnomeMode("extension");
+    expect(tauri.invoke).toHaveBeenCalledWith("game_overlay_gnome_mode", { mode: "extension" });
+    expect(gameOverlay.gnomeMode()).toBe("extension");
+    expect(gameOverlay.gnomeSetup()).toBe("missing");
+    expect(gameOverlay.supported()).toBe(false);
   });
 
   it("in GNOME on Wayland, says where the extension stands, and asks again after setting it up", async () => {
     userAgent("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15");
     tauri.invoke.mockImplementation(async (command: string) =>
-      command === "game_overlay_supported" ? { supported: false, setup: "missing" } : "relogin");
+      command === "game_overlay_supported" ? { supported: false, gnome: { mode: "extension", setup: "missing" } } : "relogin");
     const { gameOverlay } = await import("./gameOverlay");
     const listener = vi.fn();
     gameOverlay.onSupport(listener);
@@ -52,7 +71,7 @@ describe("gameOverlay.supported", () => {
     expect(gameOverlay.supported()).toBe(false);
 
     tauri.invoke.mockImplementation(async (command: string) =>
-      command === "game_overlay_supported" ? { supported: true, setup: "ready" } : "ready");
+      command === "game_overlay_supported" ? { supported: true, gnome: { mode: "extension", setup: "ready" } } : "ready");
     await gameOverlay.setupGnome("enable");
     expect(tauri.invoke).toHaveBeenCalledWith("game_overlay_setup", { action: "enable" });
     expect(gameOverlay.gnomeSetup()).toBe("ready");
@@ -63,7 +82,7 @@ describe("gameOverlay.supported", () => {
     userAgent("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15");
     tauri.invoke.mockImplementation(async (command: string) => {
       if (command === "game_overlay_setup") throw new Error("gnome_extension_failed");
-      return { supported: false, setup: "disabled" };
+      return { supported: false, gnome: { mode: "extension", setup: "disabled" } };
     });
     const { gameOverlay } = await import("./gameOverlay");
     await expect(gameOverlay.setupGnome("enable")).rejects.toThrow();

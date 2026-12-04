@@ -203,6 +203,21 @@ impl X11 {
         let Some(window) = window else {
             return Report::None;
         };
+        let override_redirect = self
+            .connection
+            .get_window_attributes(window)
+            .ok()
+            .and_then(|cookie| cookie.reply().ok())
+            .map(|attributes| attributes.override_redirect);
+        let listed = self
+            .numbers(self.root, self.atoms._NET_CLIENT_LIST, AtomEnum::WINDOW)
+            .contains(&window);
+        let on_screen = self
+            .frame(window)
+            .is_some_and(|frame| monitor_of(frame, &self.monitors()).is_some());
+        if let Some(report) = placement(override_redirect, listed, on_screen) {
+            return report;
+        }
         match self.kind(window) {
             Kind::Desktop => return Report::None,
             Kind::Other => return Report::Other,
@@ -238,6 +253,20 @@ enum Kind {
     Desktop,
     /// A dock, a dialog, a menu, a splash...
     Other,
+}
+
+/// What the active window is before looking at it: an override-redirect one
+/// on a monitor (the overlay itself, in the interactive mode, which GNOME
+/// then calls active) changes nothing; any other the window manager doesn't
+/// list is none of the apps' (GNOME's own 1x1 window off the screen, active
+/// while a Wayland window has the focus); `None` for a window to look at.
+fn placement(override_redirect: Option<bool>, listed: bool, on_screen: bool) -> Option<Report> {
+    match (override_redirect, listed) {
+        (None, _) => Some(Report::None),
+        (Some(true), _) if on_screen => Some(Report::Other),
+        (Some(true), _) | (Some(false), false) => Some(Report::None),
+        (Some(false), true) => None,
+    }
 }
 
 /// The class of `WM_CLASS` ("instance\0Class\0"), else its instance.
@@ -339,6 +368,17 @@ mod tests {
         width: 2560,
         height: 1440,
     };
+
+    #[test]
+    fn the_overlay_and_gnomes_own_windows_are_no_game() {
+        // The overlay, in the interactive mode.
+        assert_eq!(placement(Some(true), false, true), Some(Report::Other));
+        // GNOME's own window, while a Wayland window has the focus.
+        assert_eq!(placement(Some(true), false, false), Some(Report::None));
+        assert_eq!(placement(Some(false), false, true), Some(Report::None));
+        assert_eq!(placement(None, true, true), Some(Report::None));
+        assert_eq!(placement(Some(false), true, true), None);
+    }
 
     #[test]
     fn the_class_is_the_second_part() {

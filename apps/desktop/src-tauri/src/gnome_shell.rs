@@ -20,7 +20,7 @@ use std::path::PathBuf;
 pub const UUID: &str = "noxxie-overlay@noxxie.dev";
 /// The extension's `VERSION` (and `version` in its metadata): an older one
 /// running is updated.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 const NAME: &str = "dev.noxxie.GnomeOverlay";
 const PATH: &str = "/dev/noxxie/GnomeOverlay";
@@ -258,6 +258,16 @@ pub fn track(title: &str) -> Result<(), String> {
     call_extension("Track", Some((title,).to_variant()), "()").map(|_| ())
 }
 
+/// Puts the overlay's window over the game's monitor (logical pixels).
+pub fn place(rect: crate::game_overlay::Rect) -> Result<(), String> {
+    call_extension(
+        "Place",
+        Some((rect.x, rect.y, rect.width, rect.height).to_variant()),
+        "()",
+    )
+    .map(|_| ())
+}
+
 pub fn untrack() {
     let _ = call_extension("Untrack", None, "()");
 }
@@ -284,7 +294,7 @@ mod tests {
     #[test]
     fn running_in_this_version_is_ready() {
         assert_eq!(
-            setup_of(Some(VERSION), Some((1, 1)), Some(VERSION)),
+            setup_of(Some(VERSION), Some((1, VERSION)), Some(VERSION)),
             Setup::Ready
         );
     }
@@ -313,9 +323,21 @@ mod tests {
 
     #[test]
     fn loaded_but_off_or_refused() {
-        assert_eq!(setup_of(None, Some((2, 1)), Some(VERSION)), Setup::Disabled);
-        assert_eq!(setup_of(None, Some((6, 1)), Some(VERSION)), Setup::Disabled);
-        assert_eq!(setup_of(None, Some((3, 1)), Some(VERSION)), Setup::Error);
-        assert_eq!(setup_of(None, Some((4, 1)), Some(VERSION)), Setup::Error);
+        assert_eq!(
+            setup_of(None, Some((2, VERSION)), Some(VERSION)),
+            Setup::Disabled
+        );
+        assert_eq!(
+            setup_of(None, Some((6, VERSION)), Some(VERSION)),
+            Setup::Disabled
+        );
+        assert_eq!(
+            setup_of(None, Some((3, VERSION)), Some(VERSION)),
+            Setup::Error
+        );
+        assert_eq!(
+            setup_of(None, Some((4, VERSION)), Some(VERSION)),
+            Setup::Error
+        );
     }
 }

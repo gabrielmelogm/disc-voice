@@ -117,10 +117,18 @@ const platform = (pattern: RegExp) => isTauri() && typeof navigator !== "undefin
  */
 export type GnomeSetup = "ready" | "missing" | "relogin" | "disabled" | "error";
 
-/** What the Linux app says about the overlay. */
+/**
+ * How the overlay works in GNOME on Wayland: through XWayland (the default,
+ * nothing to install, for the games GNOME runs on XWayland, nearly all of
+ * them), or through the app's GNOME Shell extension (also for games that are
+ * Wayland windows).
+ */
+export type GnomeMode = "xwayland" | "extension";
+
+/** What the Linux app says about the overlay; `gnome` only in GNOME on Wayland. */
 interface Support {
   supported: boolean;
-  setup: GnomeSetup | null;
+  gnome: { mode: GnomeMode; setup: GnomeSetup | null } | null;
 }
 
 /**
@@ -142,15 +150,21 @@ function askLinux(force = false) {
   if ((linuxAsked && !force) || !platform(/Linux/)) return Promise.resolve();
   linuxAsked = true;
   return invoke<Support>("game_overlay_supported")
-    .catch((): Support => ({ supported: false, setup: null }))
+    .catch((): Support => ({ supported: false, gnome: null }))
     .then(setLinuxSupport);
 }
 
 export const gameOverlay = {
   /** The Windows app shows an overlay over games; the Linux one, where its session allows (see `askLinux`). */
   supported: () => platform(/Windows/) || linuxSupport?.supported === true,
-  /** In GNOME on Wayland, where the extension the overlay needs stands; `null` elsewhere. */
-  gnomeSetup: (): GnomeSetup | null => linuxSupport?.setup ?? null,
+  /** In GNOME on Wayland, how the overlay works; `null` elsewhere. */
+  gnomeMode: (): GnomeMode | null => linuxSupport?.gnome?.mode ?? null,
+  /** In GNOME on Wayland with the extension, where it stands; `null` elsewhere. */
+  gnomeSetup: (): GnomeSetup | null => linuxSupport?.gnome?.setup ?? null,
+  /** Picks how the overlay works in GNOME on Wayland; the support follows. */
+  setGnomeMode: async (mode: GnomeMode) => {
+    setLinuxSupport(await invoke<Support>("game_overlay_gnome_mode", { mode }));
+  },
   /** Follows `supported` (the Linux answer arrives later). */
   onSupport: (listener: () => void) => {
     supportListeners.add(listener);
