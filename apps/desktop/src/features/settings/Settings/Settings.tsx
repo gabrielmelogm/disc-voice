@@ -5,7 +5,7 @@ import type { BannerColor, DiscordStatus, GifChoice, ProfileUpdate, User } from 
 import { DeviceSettings } from "@/features/settings/DeviceSettings";
 import { RestoreAllShortcuts, Shortcuts } from "@/features/settings/Shortcuts";
 import { GameOverlaySettings } from "@/features/settings/GameOverlaySettings";
-import { useGameOverlaySupported, useGnomeOverlaySetup } from "@/hooks/useGameOverlay";
+import { useGameOverlaySupported, useGnomeOverlayMode } from "@/hooks/useGameOverlay";
 import { version as bundledVersion } from "../../../../package.json";
 import { api, message } from "@/lib/api";
 import { CHANGELOG, releaseDate } from "@/lib/changelog";
@@ -84,10 +84,10 @@ export function Settings({ user, page, onPage, onClose, onLogout, onDeleteAccoun
   const title = t(pages.find(item => item.id === page)!.label);
   const terms = normalize(filter).split(/\s+/).filter(Boolean);
   // The overlay over games exists in the Windows app and in the Linux sessions
-  // that allow it; in GNOME on Wayland the page also helps to install its extension.
+  // that allow it; in GNOME on Wayland the page also picks how it works.
   const overlaySupported = useGameOverlaySupported();
-  const gnomeSetup = useGnomeOverlaySetup();
-  const overlay = overlaySupported || gnomeSetup !== null;
+  const gnomeMode = useGnomeOverlayMode();
+  const overlay = overlaySupported || gnomeMode !== null;
   const visible = pages.filter(item => item.id !== "overlay" || overlay).filter(item => terms.every(term => normalize(`${t(item.label)} ${t(item.keywords)}`).includes(term)));
 
   useEffect(() => {

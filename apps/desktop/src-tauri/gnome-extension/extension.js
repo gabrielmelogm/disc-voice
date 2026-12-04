@@ -12,7 +12,9 @@
 //   it, a clone of it is drawn in the Shell's top chrome, above every
 //   window, the fullscreen game included; the window itself is made
 //   transparent below. In the interactive mode the window itself takes the
-//   focus and the mouse, above the game. Whoever called `Track` is the only
+//   focus and the mouse, above the game. `Place` puts the window over the
+//   game's monitor: not in fullscreen, which GNOME draws over black, hiding
+//   the game behind the transparent overlay. Whoever called `Track` is the only
 //   one who may drive the overlay, and when it leaves the bus all is undone.
 //
 // Nothing else is exposed: no code runs on request.
@@ -29,7 +31,7 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 const BUS_NAME = 'dev.noxxie.GnomeOverlay';
 const OBJECT_PATH = '/dev/noxxie/GnomeOverlay';
 /** Raised whenever the app needs something new from the extension. */
-const VERSION = 1;
+const VERSION = 2;
 const MAX_TITLE = 256;
 const MAX_WINDOWS = 200;
 
@@ -39,6 +41,10 @@ const INTERFACE = `<node>
     <method name="Active"><arg type="s" direction="out" name="json"/></method>
     <method name="Windows"><arg type="s" direction="out" name="json"/></method>
     <method name="Track"><arg type="s" direction="in" name="title"/></method>
+    <method name="Place">
+      <arg type="i" direction="in" name="x"/><arg type="i" direction="in" name="y"/>
+      <arg type="i" direction="in" name="width"/><arg type="i" direction="in" name="height"/>
+    </method>
     <method name="Untrack"/>
     <method name="SetInteractive"><arg type="b" direction="in" name="interactive"/></method>
   </interface>
@@ -81,6 +87,7 @@ function enableUnredirect() {
 export default class NoxxieOverlayExtension extends Extension {
     enable() {
         this._title = null;
+        this._place = null;
         this._owner = null;
         this._ownerWatch = 0;
         this._overlay = null;
@@ -157,6 +164,20 @@ export default class NoxxieOverlayExtension extends Extension {
         this._title = title;
         for (const actor of global.get_window_actors())
             this._consider(actor.meta_window);
+        invocation.return_value(null);
+    }
+
+    PlaceAsync([x, y, width, height], invocation) {
+        if (this._owner !== invocation.get_sender()) {
+            invocation.return_dbus_error('org.freedesktop.DBus.Error.AccessDenied', 'not tracking');
+            return;
+        }
+        if (![x, y, width, height].every(Number.isInteger) || width < 1 || height < 1 || width > 100000 || height > 100000) {
+            invocation.return_dbus_error('org.freedesktop.DBus.Error.InvalidArgs', 'bad rectangle');
+            return;
+        }
+        this._place = {x, y, width, height};
+        this._applyPlace();
         invocation.return_value(null);
     }
 
@@ -268,13 +289,27 @@ export default class NoxxieOverlayExtension extends Extension {
             actor.bind_property(property, this._clone, property, GObject.BindingFlags.SYNC_CREATE);
         this._overlaySignals = [
             [win, win.connect('unmanaged', () => this._release())],
+            // GNOME places a new window when it first shows: put it back over the game.
+            [win, win.connect('shown', () => this._applyPlace())],
             // The Shell's map animation fades windows in: the window stays invisible under the clone.
             [actor, actor.connect('notify::opacity', () => this._syncClone())],
         ];
         // A new window may get the focus: the game keeps it.
         if (global.display.focus_window === win)
             this._focusChanged();
+        this._applyPlace();
         this._syncClone();
+    }
+
+    /** Over the game's monitor, never in fullscreen (see `Place`). */
+    _applyPlace() {
+        const win = this._overlay;
+        if (!win || !this._place)
+            return;
+        if (win.is_fullscreen())
+            win.unmake_fullscreen();
+        const {x, y, width, height} = this._place;
+        win.move_resize_frame(false, x, y, width, height);
     }
 
     /** The clone over everything while the clicks go through; the window itself in the interactive mode, or in the overview. */
@@ -325,6 +360,7 @@ export default class NoxxieOverlayExtension extends Extension {
         }
         this._owner = null;
         this._title = null;
+        this._place = null;
         this._interactive = false;
     }
 }

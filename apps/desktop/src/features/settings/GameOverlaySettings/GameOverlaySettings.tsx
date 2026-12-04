@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { Puzzle, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
 import { useT } from "@/i18n";
 import { gameOverlayMessages } from "@/locales/gameOverlay";
-import { gameOverlay, type GnomeSetup, type OverlayPerson, type RunningApp } from "@/lib/gameOverlay";
-import { useGnomeOverlaySetup } from "@/hooks/useGameOverlay";
+import { gameOverlay, type GnomeMode, type GnomeSetup, type OverlayPerson, type RunningApp } from "@/lib/gameOverlay";
+import { useGnomeOverlayMode, useGnomeOverlaySetup } from "@/hooks/useGameOverlay";
 import {
   MIN_OPACITY, OVERLAY_LAYOUTS, addGame, chooseLayout, resetOverlayPosition, useGameOverlayPrefs, type GameOverlayLayout,
   type GameOverlayPrefs,
@@ -132,9 +132,34 @@ export function GnomeSetupCard({ setup }: { setup: Exclude<GnomeSetup, "ready"> 
   </section>;
 }
 
+/** GNOME on Wayland: XWayland by default, or the GNOME Shell extension. */
+export function GnomeModePicker({ mode }: { mode: GnomeMode }) {
+  const t = useT(gameOverlayMessages);
+  const [failed, setFailed] = useState(false);
+  const pick = (next: GnomeMode) => {
+    setFailed(false);
+    void gameOverlay.setGnomeMode(next).catch(() => setFailed(true));
+  };
+  return <section aria-labelledby="overlay-gnome-mode-title">
+    <h2 id="overlay-gnome-mode-title" className="settings-section-title">{t("gnomeMode")}</h2>
+    <div className={styles.layoutCards}>
+      <RadioCards<GnomeMode> name="overlay-gnome-mode" value={mode} onChange={pick}
+        options={(["xwayland", "extension"] as const).map(value => ({
+          value,
+          label: <span className={`choice-text ${styles.layoutOption}`}>
+            <strong>{t(value === "xwayland" ? "gnomeModeXwayland" : "gnomeModeExtension")}</strong>
+            <small>{t(value === "xwayland" ? "gnomeModeXwaylandHint" : "gnomeModeExtensionHint")}</small>
+          </span>,
+        }))} />
+    </div>
+    {failed && <p className="field-error" role="alert">{t("gnomeModeFailed")}</p>}
+  </section>;
+}
+
 /** Settings of the overlay over games (Windows, and the Linux sessions that allow it). */
 export function GameOverlaySettings({ userName, onShortcuts }: { userName: string; onShortcuts?: () => void }) {
   const t = useT(gameOverlayMessages);
+  const gnomeMode = useGnomeOverlayMode();
   const gnomeSetup = useGnomeOverlaySetup();
   const [prefs, setPrefs] = useGameOverlayPrefs();
   const [adding, setAdding] = useState(false);
@@ -144,7 +169,8 @@ export function GameOverlaySettings({ userName, onShortcuts }: { userName: strin
   </p>;
 
   return <>
-    {gnomeSetup && gnomeSetup !== "ready" && <GnomeSetupCard setup={gnomeSetup} />}
+    {gnomeMode && <GnomeModePicker mode={gnomeMode} />}
+    {gnomeMode === "extension" && gnomeSetup && gnomeSetup !== "ready" && <GnomeSetupCard setup={gnomeSetup} />}
 
     <section aria-labelledby="overlay-enable-title">
       <h2 id="overlay-enable-title" className="sr-only">{t("enable")}</h2>

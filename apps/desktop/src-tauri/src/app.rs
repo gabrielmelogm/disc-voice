@@ -238,6 +238,12 @@ fn updater_platform<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Option<Strin
     Some(format!("{os}-{}", std::env::consts::ARCH))
 }
 
+/// The app's configuration and assets, once in the binary for the app and
+/// for the helper of the overlay over games (xwayland_overlay.rs).
+pub fn context() -> tauri::Context<tauri::Wry> {
+    tauri::generate_context!()
+}
+
 pub fn run() {
     tauri::Builder::default()
         // Opening the app again while it sits in the tray brings back the running one.
@@ -258,6 +264,8 @@ pub fn run() {
             call::manage(app).map_err(std::io::Error::other)?;
             ptt::manage(app);
             game_overlay::manage(app);
+            #[cfg(target_os = "linux")]
+            crate::xwayland_overlay::manage(app);
             notify::manage(app);
             discord_rpc::manage(app);
             tray::manage(app);
@@ -363,6 +371,7 @@ pub fn run() {
             game_overlay::native::game_list_apps,
             game_overlay::native::game_overlay_supported,
             game_overlay::native::game_overlay_setup,
+            game_overlay::native::game_overlay_gnome_mode,
             game_overlay::game_watch_start,
             game_overlay::game_watch_stop,
             game_overlay::game_overlay_bind,
@@ -375,6 +384,6 @@ pub fn run() {
             tray::set_tray_labels,
             tray::set_tray_asleep,
         ])
-        .run(tauri::generate_context!())
+        .run(context())
         .expect("Não foi possível iniciar o noxxie");
 }
