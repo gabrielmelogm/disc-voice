@@ -130,9 +130,11 @@ fn spawn<R: Runtime>(app: &AppHandle<R>) -> Result<Helper, String> {
         .arg(ARG)
         .env("GDK_BACKEND", "x11")
         // WebKit's DMA-BUF renderer finds no GBM buffer on XWayland (NVIDIA's
-        // driver at least), and the transparent page then shows nothing or
-        // black: it draws through shared memory instead.
-        .env("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
+        // driver at least): it renders whole frames to shared memory instead.
+        // Not WEBKIT_DISABLE_DMABUF_RENDERER: the older renderer it falls back
+        // to fills the transparent window in steps, and GNOME showed the
+        // overlay half drawn (the widget cut, a ring without its middle).
+        .env("WEBKIT_DMABUF_RENDERER_FORCE_SHM", "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())
