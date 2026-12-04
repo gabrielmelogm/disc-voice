@@ -497,6 +497,8 @@ export interface DirectConversation {
   lastMessageId: string | null;
   /** Preview of the newest message. Absent from older servers. */
   lastMessage?: MessagePreview | null;
+  /** When the conversation was opened. Absent from older servers. */
+  startedAt?: string;
 }
 
 export interface MessagePreview {

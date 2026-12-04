@@ -3,12 +3,23 @@ import type { DirectConversation } from "@noxxie/shared";
 import { api, message } from "@/lib/api";
 import type { Realtime } from "@/lib/realtime";
 
-const newest = (a: DirectConversation, b: DirectConversation) => {
-  if (a.lastMessageId === b.lastMessageId) return 0;
-  // Empty conversations were just started: they go first.
-  if (!a.lastMessageId) return -1;
-  if (!b.lastMessageId) return 1;
-  return BigInt(b.lastMessageId) > BigInt(a.lastMessageId) ? 1 : -1;
+/** The latest activity: the newest message, or when the conversation was opened. */
+const activity = (c: DirectConversation) => {
+  const at = Date.parse(c.lastMessage?.createdAt ?? c.startedAt ?? "");
+  // Older servers send neither time: keep their order, newest message first.
+  return Number.isNaN(at) ? Infinity : at;
+};
+
+/** Most recent activity first, the same order the API lists them in. */
+export const newest = (a: DirectConversation, b: DirectConversation) => {
+  const byActivity = activity(b) - activity(a);
+  if (byActivity && !Number.isNaN(byActivity)) return byActivity;
+  if (a.lastMessageId !== b.lastMessageId) {
+    if (!a.lastMessageId) return -1;
+    if (!b.lastMessageId) return 1;
+    return BigInt(b.lastMessageId) > BigInt(a.lastMessageId) ? 1 : -1;
+  }
+  return a.channel.id < b.channel.id ? -1 : a.channel.id > b.channel.id ? 1 : 0;
 };
 
 /** The user's direct conversations, most recent first, kept live. */
@@ -23,7 +34,7 @@ export function useDirectMessages(realtime: Realtime, revision: number) {
     const controller = new AbortController();
     setError("");
     void api.dms(controller.signal)
-      .then(result => { if (!controller.signal.aborted) setConversations(result); })
+      .then(result => { if (!controller.signal.aborted) setConversations([...result].sort(newest)); })
       .catch(cause => { if (!controller.signal.aborted) setError(message(cause)); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
@@ -31,7 +42,7 @@ export function useDirectMessages(realtime: Realtime, revision: number) {
 
   const add = useCallback((conversation: DirectConversation) => {
     setConversations(current => current.some(c => c.channel.id === conversation.channel.id)
-      ? current : [conversation, ...current]);
+      ? current : [conversation, ...current].sort(newest));
   }, []);
 
   useEffect(() => realtime.onEvent(event => {

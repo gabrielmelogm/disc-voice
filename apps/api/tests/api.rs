@@ -3190,6 +3190,8 @@ async fn direct_messages_read_state_and_typing() {
     let listed = call(&app, "GET", "/dms", Some(&guest), None).await.1;
     assert_eq!(listed.as_array().unwrap().len(), 1);
     assert_eq!(listed[0]["user"]["id"], owner_id);
+    // An empty conversation is ordered by when it was opened.
+    assert!(listed[0]["startedAt"].is_string(), "{listed}");
 
     // Only the two people can read or write it.
     let dm_messages = format!("/channels/{dm_id}/messages");
