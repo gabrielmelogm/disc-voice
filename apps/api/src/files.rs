@@ -716,6 +716,83 @@ pub(crate) async fn serve(
     Ok(Response::from_parts(parts, body))
 }
 
+/// Image types `serve_raw` hands over: the ones the chat shows as images.
+const RAW_IMAGES: [&str; 5] = [
+    "image/png",
+    "image/jpeg",
+    "image/gif",
+    "image/webp",
+    "image/avif",
+];
+/// Largest image `serve_raw` hands over: the chat's upload limit.
+const RAW_MAX_BYTES: usize = 15 * 1024 * 1024;
+
+/// The bytes of an image from the API itself, instead of [`serve`]'s redirect
+/// to the bucket. The bucket has no CORS, so the app and the web client could
+/// not read a redirected image ("Copiar imagem", "Fazer download"); here the
+/// API's own CORS applies. Only images up to the upload limit, since each
+/// request goes through the API.
+pub(crate) async fn serve_raw(
+    State(state): State<AppState>,
+    Path((id, _name)): Path<(Uuid, String)>,
+) -> ApiResult<Response> {
+    let file = file::Entity::find_by_id(id)
+        .one(&state.db)
+        .await?
+        .ok_or_else(|| ApiError(StatusCode::NOT_FOUND, "Arquivo não encontrado.".into()))?;
+    if !RAW_IMAGES.contains(&file.content_type.as_str()) {
+        return Err(ApiError(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "Este arquivo não é uma imagem.".into(),
+        ));
+    }
+    if usize::try_from(file.size).map_or(true, |size| size > RAW_MAX_BYTES) {
+        return Err(ApiError(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "A imagem é grande demais.".into(),
+        ));
+    }
+    let bytes = if file.storage == "s3" {
+        let bucket = state.bucket.as_ref().ok_or_else(|| {
+            ApiError(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Os arquivos estão indisponíveis no momento.".into(),
+            )
+        })?;
+        bucket
+            .get(file.id, RAW_MAX_BYTES)
+            .await
+            .map_err(ApiError::internal)?
+    } else {
+        let bytes = tokio::fs::read(path(&state, id))
+            .await
+            .map_err(ApiError::internal)?;
+        if bytes.len() > RAW_MAX_BYTES {
+            return Err(ApiError(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "A imagem é grande demais.".into(),
+            ));
+        }
+        bytes
+    };
+    let value = |v: &str| HeaderValue::from_str(v).map_err(ApiError::internal);
+    let mut response = Body::from(bytes).into_response();
+    let headers = response.headers_mut();
+    headers.insert(header::CONTENT_TYPE, value(&file.content_type)?);
+    headers.insert(
+        header::CONTENT_DISPOSITION,
+        value(&format!("inline; filename*=UTF-8''{}", encode(&file.name)))?,
+    );
+    headers.insert(header::X_CONTENT_TYPE_OPTIONS, value("nosniff")?);
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        value("default-src 'none'; sandbox")?,
+    );
+    // Same as `serve`: only the viewer's own cache, never a shared one.
+    headers.insert(header::CACHE_CONTROL, value("private, max-age=86400")?);
+    Ok(response)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

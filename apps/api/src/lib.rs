@@ -296,6 +296,8 @@ pub fn router(state: AppState, origins: Vec<HeaderValue>) -> Router {
                 get(discord::routes::callback).post(discord::routes::confirm),
             )
             .route("/releases/notify", post(releases::notify))
+            // The bytes of an image instead of the redirect to the bucket, which has no CORS.
+            .route("/files/{id}/{name}/raw", get(files::serve_raw))
             .route(
                 "/realtime",
                 get(move |state, headers, ws| {

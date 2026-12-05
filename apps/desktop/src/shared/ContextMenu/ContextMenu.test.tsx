@@ -219,10 +219,13 @@ describe("media menu", () => {
     vi.stubGlobal("ClipboardItem", class { constructor(public items: Record<string, Promise<Blob>>) { written.push(items); } });
     const write = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { write } });
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("png", { headers: { "content-type": "image/png" } })));
+    const fetch = vi.fn().mockResolvedValue(new Response("png", { headers: { "content-type": "image/png" } }));
+    vi.stubGlobal("fetch", fetch);
     vi.stubGlobal("createImageBitmap", vi.fn().mockResolvedValue({ width: 64, height: 48, close: vi.fn() }));
     try {
-      await files.copyImage("/api/files/gato.png");
+      await files.copyImage("/api/files/id-1/gato.png");
+      // The bytes come from the API itself: the bucket it redirects to has no CORS.
+      expect(fetch).toHaveBeenCalledWith(`${window.location.origin}/api/files/id-1/gato.png/raw`, expect.anything());
       expect(write).toHaveBeenCalledTimes(1);
       const png = await written[0]["image/png"];
       expect(png.type).toBe("image/png");

@@ -96,6 +96,32 @@ impl Bucket {
         Ok(())
     }
 
+    /// The file's bytes, refused when larger than `max_bytes`.
+    pub(crate) async fn get(&self, id: Uuid, max_bytes: usize) -> Result<Vec<u8>, String> {
+        let url = self.presign("GET", &Self::key(id), Utc::now(), REQUEST_EXPIRY, &[]);
+        let response = self
+            .http
+            .get(url)
+            .timeout(std::time::Duration::from_secs(60))
+            .send()
+            .await
+            .map_err(|e| e.to_string())?;
+        if !response.status().is_success() {
+            return Err(format!("S3 GET {}", response.status()));
+        }
+        if response
+            .content_length()
+            .is_some_and(|length| length > max_bytes as u64)
+        {
+            return Err("S3 GET: file larger than allowed".into());
+        }
+        let bytes = response.bytes().await.map_err(|e| e.to_string())?;
+        if bytes.len() > max_bytes {
+            return Err("S3 GET: file larger than allowed".into());
+        }
+        Ok(bytes.to_vec())
+    }
+
     /// A link that opens the file with these response headers.
     pub(crate) fn link(&self, id: Uuid, content_type: &str, disposition: &str) -> String {
         let window = Utc::now()
