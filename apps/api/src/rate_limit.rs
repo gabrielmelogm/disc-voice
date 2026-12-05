@@ -48,6 +48,8 @@ pub fn rule(method: &Method, path: &str) -> Option<Rule> {
         // Renaming or deleting a channel reaches every member of the server.
         ("PATCH" | "DELETE", "/channels/{id}") => per(10, 60),
         ("POST", "/files") => per(20, 60),
+        // Public, and each one reads the image from the bucket through the API.
+        ("GET", "/files/{id}/{name}/raw") => per(30, 60),
         // Each search spends the paid Klipy quota.
         ("GET", "/gifs") => per(30, 60),
         ("GET", "/search") => per(30, 60),
@@ -336,6 +338,7 @@ mod tests {
             (Method::POST, "/api/discord/imports/{channel}/retry"),
             (Method::GET, "/api/discord/callback"),
             (Method::GET, "/api/voice/config"),
+            (Method::GET, "/api/files/{id}/{name}/raw"),
             (Method::GET, "/api/invites/{code}"),
             (Method::GET, "/api/servers/{id}/invite"),
             (Method::POST, "/api/servers/{id}/invites"),

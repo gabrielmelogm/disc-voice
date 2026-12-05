@@ -187,6 +187,67 @@ describe("media menu", () => {
     expect(save).toHaveBeenCalledWith("https://cdn.example/gato.png", "gato.png");
   });
 
+  it("copies an image the app hosts and confirms it", async () => {
+    const user = userEvent.setup();
+    const copy = vi.spyOn(files, "copyImage").mockResolvedValue();
+    render(<ImageThumb url="/api/files/gato.png" name="gato.png" onView={() => {}} />);
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Ver imagem gato.png" }));
+    expect(screen.getAllByRole("menuitem").map(item => item.textContent)).toEqual(["Copiar imagem", "Fazer download"]);
+    await user.click(screen.getByRole("menuitem", { name: "Copiar imagem" }));
+    expect(copy).toHaveBeenCalledWith("/api/files/gato.png");
+    expect(await screen.findByRole("status")).toHaveTextContent("Imagem copiada");
+  });
+
+  it("shows a generic error when the image can't be copied", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(files, "copyImage").mockRejectedValue(new DOMException("Document is not focused.", "NotAllowedError"));
+    render(<ImageThumb url="/api/files/gato.png" name="gato.png" onView={() => {}} />);
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Ver imagem gato.png" }));
+    await user.click(screen.getByRole("menuitem", { name: "Copiar imagem" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível copiar a imagem. Tente de novo.");
+  });
+
+  it("offers copying only images from the app's own files", () => {
+    render(<ImageThumb url="https://cdn.example/gato.png" name="gato.png" onView={() => {}} />);
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Ver imagem gato.png" }));
+    expect(screen.getAllByRole("menuitem").map(item => item.textContent)).toEqual(["Fazer download"]);
+  });
+
+  it("puts a PNG of the image on the browser's clipboard", async () => {
+    const written: Record<string, Promise<Blob>>[] = [];
+    vi.stubGlobal("ClipboardItem", class { constructor(public items: Record<string, Promise<Blob>>) { written.push(items); } });
+    const write = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { write } });
+    const fetch = vi.fn().mockResolvedValue(new Response("png", { headers: { "content-type": "image/png" } }));
+    vi.stubGlobal("fetch", fetch);
+    vi.stubGlobal("createImageBitmap", vi.fn().mockResolvedValue({ width: 64, height: 48, close: vi.fn() }));
+    try {
+      await files.copyImage("/api/files/id-1/gato.png");
+      // The bytes come from the API itself: the bucket it redirects to has no CORS.
+      expect(fetch).toHaveBeenCalledWith(`${window.location.origin}/api/files/id-1/gato.png/raw`, expect.anything());
+      expect(write).toHaveBeenCalledTimes(1);
+      const png = await written[0]["image/png"];
+      expect(png.type).toBe("image/png");
+      expect(png.size).toBe(3);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("refuses images too large to copy", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("png", { headers: { "content-type": "image/png" } })));
+    vi.stubGlobal("createImageBitmap", vi.fn().mockResolvedValue({ width: 20_000, height: 20_000, close: vi.fn() }));
+    let item: Promise<Blob> | undefined;
+    vi.stubGlobal("ClipboardItem", class { constructor(items: Record<string, Promise<Blob>>) { item = items["image/png"]; } });
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { write: async () => { await item; } } });
+    try {
+      await expect(files.copyImage("/api/files/enorme.png")).rejects.toThrow("image too large");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("names the file by its type", () => {
     expect(mediaFileName("Gato dançando.gif", "image/webp")).toBe("Gato dançando.webp");
     expect(mediaFileName("foto", "image/jpeg")).toBe("foto.jpg");

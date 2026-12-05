@@ -95,6 +95,9 @@ export default {
 
   mediaActions: "Acciones de {name}",
   downloadAction: "Descargar",
+  copyImageAction: "Copiar imagen",
+  imageCopied: "Imagen copiada",
+  copyImageFailed: "No se pudo copiar la imagen. Inténtalo de nuevo.",
   inviteCard: "Invitación a un servidor",
   inviteReceived: "Recibiste una invitación a un servidor",
   inviteLoading: "Cargando invitación",
