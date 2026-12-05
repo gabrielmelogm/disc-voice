@@ -1,8 +1,30 @@
-.app-bar { --avatar-cutout: var(--surface-raised); display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 6px; border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--shadow-md), 0 0 0 1px var(--line); }
-.server-switch { display: flex; align-items: center; gap: 8px; height: 44px; max-width: 240px; padding: 0 12px 0 6px; border: 0; border-radius: var(--radius-full); background: var(--fill); color: var(--ink); font-weight: 700; }
-.server-switch:hover { background: var(--fill-hover); }
-.server-switch :global(.avatar) { --avatar-cutout: var(--fill); }
-.server-switch-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app-bar { position: relative; --avatar-cutout: var(--surface-raised); display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 6px; border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--shadow-md), 0 0 0 1px var(--line); }
+/* B · the switch shows only the open server; the servers come up in a row above the bar. */
+.server-dock { position: relative; display: flex; flex: none; }
+.server-switch { display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 8px 0 2px; border: 0; border-radius: var(--radius-full); background: transparent; color: var(--ink); }
+.server-switch:hover, .open > .server-switch { background: var(--fill); }
+.server-switch :global(.avatar) { --avatar-cutout: var(--surface-raised); }
+.server-switch:hover :global(.avatar), .open > .server-switch :global(.avatar) { --avatar-cutout: var(--fill); }
+.server-switch :global(.call-mark) { box-shadow: 0 0 0 2px var(--surface-raised); }
+.server-switch-chevron { color: var(--ink-muted); transition: transform .18s; }
+.server-row { position: absolute; left: 22px; bottom: 100%; z-index: 10; translate: calc(-50% + var(--row-shift, 0px)) 0; width: max-content; padding-bottom: 12px; opacity: 0; transform: translateY(10px) scale(.96); pointer-events: none; transition: opacity .18s ease .25s, transform .18s ease .25s; }
+.server-dock:hover > .server-row, .server-dock:has(:focus-visible) > .server-row, .open > .server-row { opacity: 1; transform: none; pointer-events: auto; transition-delay: 0s; }
+.server-dock:hover .server-switch-chevron, .server-dock:has(:focus-visible) .server-switch-chevron, .open .server-switch-chevron { transform: rotate(180deg); }
+.server-pill { --avatar-cutout: var(--surface-raised); display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 32px); padding: 5px 6px; box-sizing: border-box; overflow-x: auto; scrollbar-width: none; border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--shadow-md), 0 0 0 1px var(--line); }
+.server-tile { position: relative; display: grid; place-items: center; flex: none; padding: 0; border: 0; border-radius: var(--radius-full); background: none; }
+.server-tile :global(.avatar) { transition: border-radius .15s; }
+.server-tile:hover :global(.avatar) { border-radius: 10px; }
+.server-tile[aria-current] :global(.avatar) { box-shadow: 0 0 0 2px var(--surface-raised), 0 0 0 4px var(--brand); }
+.server-tile :global(.call-mark) { width: 13px; height: 13px; box-shadow: 0 0 0 2px var(--surface-raised); }
+.server-tile :global(.call-mark) svg { width: 8px; height: 8px; }
+.server-add { display: grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0; border: 1.5px dashed var(--line); border-radius: var(--radius-full); background: transparent; color: var(--ink-muted); }
+.server-add:hover { border-style: solid; background: var(--fill); color: var(--ink); }
+.server-row-empty { padding: 0 8px; color: var(--ink-muted); font-size: 13px; white-space: nowrap; }
+/* In a call, browsing elsewhere: the green strip on the bar's top edge; the row of servers goes above it. */
+.call-banner { position: absolute; left: 50%; bottom: 100%; translate: -50% 0; }
+.has-banner { margin-top: 28px; }
+.has-banner .server-row { padding-bottom: 40px; }
+@media (prefers-reduced-motion: reduce) { .server-row, .server-switch-chevron { transition: none; } }
 .bar-divider { width: 1px; height: 24px; flex: none; margin: 0 4px; background: var(--line); }
 .bar-group { display: flex; align-items: center; gap: 6px; }
 :global(.bar-button) { position: relative; display: grid; place-items: center; width: 44px; height: 44px; flex: none; padding: 0; border: 0; border-radius: var(--radius-full); background: var(--fill); color: var(--ink); }
@@ -26,8 +48,6 @@
 .bar-tip-anchor:hover .bar-tip, .bar-tip-anchor:focus-within .bar-tip { opacity: 1; visibility: visible; }
 .bar-avatar { display: grid; place-items: center; width: 44px; height: 44px; flex: none; padding: 0; border: 0; border-radius: var(--radius-full); background: none; }
 /* Steps the bar takes when it runs out of room (`FIT` and `useBarFit` in AppBar.tsx). */
-.no-name .server-switch-name { display: none; }
-.no-name .server-switch { gap: 4px; padding-right: 8px; }
 .no-arrows .split-button > :global(.menu-anchor) { display: none; }
 .no-arrows .split-button > :global(.bar-button), .no-arrows .split-button > .bar-tip-anchor > :global(.bar-button) { width: 44px; padding: 0; border-radius: var(--radius-full); }
 /* Dense: smaller buttons, closer together. The bar keeps the size of what it holds (centered by the dock). */
@@ -35,7 +55,7 @@
 .dense .bar-group { gap: 4px; }
 .dense .bar-divider { display: none; }
 /* The buttons keep their full size (easy to tap); only the gaps and the dividers go. */
-.dense .server-switch { flex: none; gap: 2px; padding: 0 6px; }
+.dense .server-switch { flex: none; gap: 2px; padding: 0 4px 0 2px; }
 .dense :global(.bar-button).wide { width: 52px; }
 /* Last resort: the buttons shrink, down to a size still easy to tap. */
 .squeeze > *, .squeeze .bar-group, .squeeze .bar-group > * { min-width: 0; }
@@ -52,6 +72,5 @@
 :global(.call-mark-host) { position: relative; display: inline-flex; flex: none; }
 :global(.call-mark) { position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; width: 16px; height: 16px; border-radius: var(--radius-full); background: var(--speaking); color: #fff; box-shadow: 0 0 0 2px var(--fill); }
 :global(.popover-menu) :global(.call-mark) { box-shadow: 0 0 0 2px var(--surface-raised); }
-.server-menu-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :global(.call-tag) { display: inline-flex; flex: none; align-items: center; gap: 5px; height: 20px; padding: 0 8px; border-radius: var(--radius-full); background: var(--success-soft); color: var(--success-text); font-size: 11px; font-weight: 700; white-space: nowrap; }
 :global(.call-tag-dot) { width: 6px; height: 6px; border-radius: var(--radius-full); background: var(--speaking); }

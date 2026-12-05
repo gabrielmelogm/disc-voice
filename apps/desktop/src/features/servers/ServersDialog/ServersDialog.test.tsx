@@ -145,13 +145,14 @@ describe("opening the grid and its actions", () => {
     render(<AppBar user={me} servers={servers} server={servers[0]} view="server" voice={{} as Voice} voiceState={idle}
       onSelectServer={() => {}} onCreateServer={() => {}} onJoinServer={() => {}} onManageServers={onManageServers} onDms={() => {}} onVoice={() => {}}
       onSettings={() => {}} onVoiceSettings={() => {}} onSearch={() => {}} />);
-    await user.click(screen.getByRole("button", { name: /^Trocar de servidor/ }));
-    await user.click(within(screen.getByRole("menu", { name: "Servidores" })).getByRole("menuitem", { name: "Gerenciar servidores" }));
+    const toggle = screen.getByRole("button", { name: /^Trocar de servidor/ });
+    await user.click(toggle);
+    await user.click(within(screen.getByRole("navigation", { name: "Seus servidores" })).getByRole("button", { name: "Gerenciar servidores" }));
     expect(onManageServers).toHaveBeenCalled();
-    expect(screen.queryByRole("menu", { name: "Servidores" })).not.toBeInTheDocument();
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
   });
 
-  it("offers to leave the open server from the switcher", async () => {
+  it("offers to leave the open server from the account menu", async () => {
     const user = userEvent.setup();
     const onLeaveServer = vi.fn();
     const me: User = { id: "u1", email: "levi@example.com", name: "Levi" };
@@ -159,10 +160,10 @@ describe("opening the grid and its actions", () => {
     render(<AppBar user={me} servers={servers} server={servers[0]} view="server" voice={{} as Voice} voiceState={idle}
       onSelectServer={() => {}} onCreateServer={() => {}} onJoinServer={() => {}} onLeaveServer={onLeaveServer} onDms={() => {}} onVoice={() => {}}
       onSettings={() => {}} onVoiceSettings={() => {}} onSearch={() => {}} />);
-    await user.click(screen.getByRole("button", { name: /^Trocar de servidor/ }));
+    await user.click(screen.getByRole("button", { name: "Sua conta e configurações" }));
     await user.click(screen.getByRole("menuitem", { name: `Sair de ${servers[0].name}` }));
     expect(onLeaveServer).toHaveBeenCalled();
-    expect(screen.queryByRole("menu", { name: "Servidores" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menu", { name: "Sua conta" })).not.toBeInTheDocument();
   });
 
   it("goes straight to importing from Discord", async () => {

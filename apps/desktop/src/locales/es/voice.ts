@@ -12,18 +12,14 @@ export default {
   enablePlayback: "Activar reproducción de audio",
 
   // Call controls
-  inCall: "Estás en una llamada",
   backToCall: "Volver a la llamada",
   backToCallIn: "Volver a la llamada en {room}",
   backToCallInServer: "Volver a la llamada en {room}, {server}",
-  soundDisabled: "Sonido desactivado",
   micOff: "Micrófono apagado",
   unmuteMic: "Activar micrófono",
   muteMic: "Silenciar micrófono",
   undeafen: "Activar audio recibido",
   deafen: "Desactivar audio recibido",
-  collapseControls: "Ocultar controles de la llamada",
-  showControls: "Mostrar controles de la llamada",
   leaveCall: "Salir de la llamada",
   callControls: "Controles de la llamada",
   pipLabel: "Picture-in-picture de la llamada",

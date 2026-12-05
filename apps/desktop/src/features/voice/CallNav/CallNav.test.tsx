@@ -1,5 +1,5 @@
 import { DEFAULT_INPUT } from "@/lib/voiceInput";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Channel, RealtimeEvent, Server, VoiceParticipant } from "@noxxie/shared";
@@ -8,7 +8,7 @@ import { api } from "@/lib/api";
 import type { Realtime } from "@/lib/realtime";
 import type { Voice, VoiceState } from "@/lib/voice";
 import { AppBar } from "@/features/workspace/AppBar";
-import { CallChip, formatElapsed } from "./CallNav";
+import { CallBanner, formatElapsed } from "./CallNav";
 import { ChannelSidebar } from "@/features/workspace/ChannelSidebar";
 import { ChannelDetails } from "@/features/workspace/ChannelDetails";
 import { VoiceChannel } from "@/features/voice/VoiceChannel";
@@ -54,28 +54,43 @@ describe("in-call navigation", () => {
     expect(formatElapsed(3_725_000)).toBe("1:02:05");
   });
 
-  it("shows the full controls on the call screen and the green chip elsewhere", async () => {
+  it("keeps the call controls in the bar everywhere and shows the green strip away from the room", async () => {
     const onOpenCall = vi.fn();
     const { rerender } = render(bar(state(), true, onOpenCall));
-    expect(screen.getByRole("toolbar", { name: "Controles da chamada" })).toBeInTheDocument();
-    expect(screen.queryByRole("group", { name: "Você está em uma chamada" })).not.toBeInTheDocument();
+    const onCall = screen.getByRole("toolbar", { name: "Controles da chamada" });
+    expect(within(onCall).getByRole("button", { name: "Ligar câmera" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Voltar para a chamada/ })).not.toBeInTheDocument();
 
     rerender(bar(state(), false, onOpenCall));
-    expect(screen.queryByRole("toolbar", { name: "Controles da chamada" })).not.toBeInTheDocument();
+    const away = screen.getByRole("toolbar", { name: "Controles da chamada" });
+    for (const name of ["Silenciar microfone", "Desativar áudio recebido", "Compartilhar tela", "Sair da chamada"]) {
+      expect(within(away).getByRole("button", { name })).toBeInTheDocument();
+    }
+    expect(within(away).queryByRole("button", { name: "Ligar câmera" })).not.toBeInTheDocument();
     expect(screen.getByText("Estúdio Norte · 1:05")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Voltar para a chamada em Sala de reunião, Estúdio Norte" }));
     expect(onOpenCall).toHaveBeenCalled();
   });
 
-  it("marks the server with the call in the switcher menu", async () => {
+  it("keeps only the mic and the sound outside a call", () => {
+    render(bar(state({ status: "idle", channel: null, since: null, participants: [] }), false));
+    const controls = screen.getByRole("toolbar", { name: "Microfone e áudio" });
+    expect(within(controls).getByRole("button", { name: "Silenciar microfone" })).toBeInTheDocument();
+    expect(within(controls).getByRole("button", { name: "Desativar áudio recebido" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Compartilhar tela" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sair da chamada" })).not.toBeInTheDocument();
+  });
+
+  it("marks the server with the call in the row of servers", async () => {
     render(bar(state(), false));
-    expect(screen.getByRole("button", { name: /Trocar de servidor.*Em chamada em Estúdio Norte/ })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: /Trocar de servidor/ }));
-    const callServer = screen.getByRole("menuitem", { name: "Abrir servidor Estúdio Norte, em chamada" });
-    expect(callServer).toHaveTextContent("Sala de reunião");
-    expect(callServer).not.toHaveTextContent("você está lá");
-    expect(callServer).not.toHaveTextContent("Em chamada");
-    expect(screen.getByRole("menuitem", { name: "Abrir servidor Clube do Livro" })).not.toHaveTextContent("Em chamada");
+    const toggle = screen.getByRole("button", { name: /Trocar de servidor.*Em chamada em Estúdio Norte/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const row = screen.getByRole("navigation", { name: "Seus servidores" });
+    const callServer = within(row).getByRole("button", { name: "Abrir servidor Estúdio Norte, em chamada" });
+    expect(callServer.querySelector(".call-mark")).not.toBeNull();
+    expect(within(row).getByRole("button", { name: "Abrir servidor Clube do Livro" }).querySelector(".call-mark")).toBeNull();
   });
 
   it("fits a phone: search moves into the account menu and an unsupported screen share leaves the bar", async () => {
@@ -96,42 +111,12 @@ describe("in-call navigation", () => {
     expect(screen.getByRole("button", { name: "Trocar de servidor. Atual: Estúdio Norte" })).toBeInTheDocument();
   });
 
-  it("opens and collapses the chip's quick controls", async () => {
-    const controls = voice();
-    render(<CallChip voice={controls as unknown as Voice} state={state()} serverName="Estúdio Norte" onOpen={vi.fn()} />);
-    const toggle = screen.getByRole("button", { name: "Mostrar controles da chamada" });
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await userEvent.click(toggle);
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    await userEvent.click(screen.getByRole("button", { name: "Silenciar microfone" }));
-    expect(controls.toggleMute).toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: "Desativar áudio recebido" }));
-    expect(controls.toggleDeafen).toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: "Sair da chamada" }));
-    expect(controls.hangUp).toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: "Recolher controles da chamada" }));
-    expect(screen.queryByRole("button", { name: "Sair da chamada" })).not.toBeInTheDocument();
-  });
-
-  it("says the microphone is off while muted", () => {
-    render(<CallChip voice={voice() as unknown as Voice} state={state({ muted: true })} serverName="Estúdio Norte" onOpen={vi.fn()} />);
-    expect(screen.getByText("Microfone desligado")).toHaveClass("is-muted");
-  });
-
   it("follows the chosen language", () => {
     setLanguagePreference("en");
-    render(<CallChip voice={voice() as unknown as Voice} state={state({ muted: true })} serverName="Estúdio Norte" onOpen={vi.fn()} />);
-    expect(screen.getByRole("group", { name: "You're in a call" })).toBeInTheDocument();
-    expect(screen.getByText("Microphone off")).toBeInTheDocument();
+    render(<CallBanner state={state()} serverName="Estúdio Norte" onOpen={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Back to the call in Sala de reunião, Estúdio Norte" })).toBeInTheDocument();
     act(() => setLanguagePreference("es"));
-    expect(screen.getByText("Micrófono apagado")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Volver a la llamada en Sala de reunião, Estúdio Norte" })).toBeInTheDocument();
-  });
-
-  it("says the sound is off while deafened", () => {
-    render(<CallChip voice={voice() as unknown as Voice} state={state({ muted: true, deafened: true })} serverName="Estúdio Norte" onOpen={vi.fn()} />);
-    expect(screen.getByText("Som desativado")).toHaveClass("is-muted");
-    expect(screen.getByRole("button", { name: "Ativar áudio recebido", hidden: true })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("shows no call banner on any sidebar and only the green highlight on the room card", () => {
