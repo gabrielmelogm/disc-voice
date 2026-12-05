@@ -1,34 +1,48 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
-import { Ban, Download, ExternalLink, FileText, FileX, Link2Off, X } from "lucide-react";
+import { Ban, Copy, Download, ExternalLink, FileText, FileX, Link2Off, X } from "lucide-react";
 import type { Attachment, Invite, Server, User } from "@noxxie/shared";
 import { formatNumber, useT } from "@/i18n";
 import { ApiError, api, cachedInvite, inviteLinkCode, mediaUrl, message } from "@/lib/api";
 import { openExternal } from "@/lib/external";
-import { downloadFile, saveMedia } from "@/lib/files";
-import { useContextMenu } from "@/shared/ContextMenu";
+import { canCopyImage, copyImage, downloadFile, saveMedia } from "@/lib/files";
+import { useContextMenu, type MenuItem } from "@/shared/ContextMenu";
 import { Avatar } from "@/shared/ui";
 import { GifImage } from "@/features/chat/GifPicker";
 import { chat } from "@/locales/chat";
 import { common } from "@/locales/common";
 import styles from "./MessageContent.module.css";
 
-/** The right-click menu of an image, GIF or video: "Fazer download". Render `element` next to where `open` is called. */
+/**
+ * The right-click menu of an image, GIF or video: "Copiar imagem" (images we
+ * host) and "Fazer download". Render `element` next to where `open` is called.
+ */
 export function useMediaMenu() {
   const t = useT(chat);
   const menu = useContextMenu();
-  const [error, setError] = useState("");
+  const [notice, setNotice] = useState<{ text: string; ok: boolean } | null>(null);
   useEffect(() => {
-    if (!error) return;
-    const timer = setTimeout(() => setError(""), 5000);
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), notice.ok ? 2500 : 5000);
     return () => clearTimeout(timer);
-  }, [error]);
-  const open = useCallback((event: ReactMouseEvent, url: string, name: string) => {
-    menu.open(event, t("mediaActions", { name }), [{
+  }, [notice]);
+  const open = useCallback((event: ReactMouseEvent, url: string, name: string, kind: Media["kind"] = "image") => {
+    const copy: MenuItem[] = kind === "image" && canCopyImage(url) ? [{
+      label: t("copyImageAction"), icon: Copy,
+      onSelect: () => {
+        setNotice(null);
+        copyImage(url).then(
+          () => setNotice({ text: t("imageCopied"), ok: true }),
+          cause => { console.error("Copiar imagem", cause); setNotice({ text: t("copyImageFailed"), ok: false }); });
+      },
+    }] : [];
+    menu.open(event, t("mediaActions", { name }), [...copy, {
       label: t("downloadAction"), icon: Download,
-      onSelect: () => { setError(""); void saveMedia(url, name).catch(cause => setError(message(cause))); },
+      onSelect: () => { setNotice(null); void saveMedia(url, name).catch(cause => setNotice({ text: message(cause), ok: false })); },
     }]);
   }, [menu.open, t]);
-  const element = <>{menu.element}{error && <div className="floating-notice" role="alert">{error}</div>}</>;
+  const element = <>{menu.element}{notice && (notice.ok
+    ? <div className="floating-notice success" role="status">{notice.text}</div>
+    : <div className="floating-notice" role="alert">{notice.text}</div>)}</>;
   return { open, element };
 }
 
@@ -405,7 +419,7 @@ export function Attachments({ files, onView }: { files: Attachment[]; onView: (m
       </div>;
       if (kind === "video") return <div key={file.id} className={styles.mediaVideo}>
         <video src={url} controls preload="none" style={thumbStyle(file.width, file.height)} aria-label={file.filename}
-          onContextMenu={event => menu.open(event, url, file.filename)} />
+          onContextMenu={event => menu.open(event, url, file.filename, "video")} />
         <span className={styles.mediaActions}>
           <button type="button" className="link-button subtle" onClick={() => onView({ url, name: file.filename, kind: "video" })}>{t("enlarge")}</button>
           {stored(file) && <button type="button" className="link-button subtle" onClick={() => downloadFile(url)}><Download size={14} />{t("download")}</button>}
@@ -439,7 +453,7 @@ export function MediaViewer({ media, onClose }: { media: Media; onClose: () => v
     </header>
     {media.kind === "image"
       ? <img src={media.url} alt={media.name} referrerPolicy="no-referrer" onContextMenu={event => menu.open(event, media.url, media.name)} />
-      : <video src={media.url} controls autoPlay aria-label={media.name} onContextMenu={event => menu.open(event, media.url, media.name)} />}
+      : <video src={media.url} controls autoPlay aria-label={media.name} onContextMenu={event => menu.open(event, media.url, media.name, "video")} />}
     {menu.element}
   </dialog>;
 }

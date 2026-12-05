@@ -21,6 +21,8 @@ tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 # Push-to-talk while the app is in the background (Windows and X11; Wayland uses the portal, ptt.rs).
 tauri-plugin-global-shortcut = "2"
+# "Copiar imagem" in the chat: only its Rust API, through the copy_image command.
+tauri-plugin-clipboard-manager = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 disc-audio = { path = "../../../packages/audio-engine" }

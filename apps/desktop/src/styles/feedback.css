@@ -19,3 +19,4 @@
 .notice.warning { background: var(--warning-soft); }
 .notice.warning svg { color: var(--warning-text); }
 .floating-notice { position: fixed; left: 50%; bottom: 24px; z-index: 1001; max-width: min(480px, calc(100vw - 32px)); margin: 0; padding: 10px 14px; transform: translateX(-50%); border-radius: var(--radius-md); background: var(--danger-soft); color: var(--danger-text); font-size: 13px; font-weight: 600; box-shadow: var(--shadow-md); }
+.floating-notice.success { background: var(--success-soft); color: var(--success-text); }

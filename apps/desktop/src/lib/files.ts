@@ -98,6 +98,53 @@ export async function saveMedia(url: string, name: string): Promise<string | nul
   return null;
 }
 
+/** Whether "Copiar imagem" can fetch the image: only files from our API (the web client's CSP allows nothing else). */
+export function canCopyImage(url: string) {
+  return url.includes("/api/files/");
+}
+
+/** Largest image "Copiar imagem" decodes, so a huge one doesn't freeze the app. */
+const MAX_COPY_PIXELS = 40_000_000;
+
+/** The image at `url` as a PNG, the one image type every clipboard takes. GIFs give their first frame. */
+async function imagePng(url: string): Promise<Blob> {
+  const response = await fetch(url, { referrerPolicy: "no-referrer" });
+  if (!response.ok) throw new Error(`fetch ${response.status}`);
+  const blob = await response.blob();
+  if (!blob.size || blob.size > MAX_FILE_BYTES) throw new Error("image too large");
+  const bitmap = await createImageBitmap(blob);
+  try {
+    if (bitmap.width * bitmap.height > MAX_COPY_PIXELS) throw new Error("image too large");
+    if (blob.type === "image/png") return blob;
+    const canvas = document.createElement("canvas");
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("no canvas");
+    context.drawImage(bitmap, 0, 0);
+    return await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob(png => png ? resolve(png) : reject(new Error("png encode")), "image/png"));
+  } finally {
+    bitmap.close();
+  }
+}
+
+/**
+ * "Copiar imagem" of an image in the chat. The app writes it to the system
+ * clipboard natively (the webviews differ in what `ClipboardItem` takes); the
+ * browser gets a `ClipboardItem` holding the PNG while it is still loading,
+ * so the click still counts as the user's gesture.
+ */
+export async function copyImage(url: string): Promise<void> {
+  if ("__TAURI_INTERNALS__" in window) {
+    const png = await imagePng(url);
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("copy_image", new Uint8Array(await png.arrayBuffer()));
+    return;
+  }
+  await navigator.clipboard.write([new ClipboardItem({ "image/png": imagePng(url) })]);
+}
+
 /** Saves a file to the computer: the browser downloads it from the API. */
 export function downloadFile(url: string) {
   const target = new URL(url, window.location.href);
